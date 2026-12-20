@@ -5,6 +5,9 @@ using RoyalApps.Areas.api.Filters;
 using RoyalApps.Areas.api.Models.AccountModel;
 using RoyalApps.Areas.API.Models;
 using RoyalApps.Repositories;
+using RoyalApps.Infrastructure.Notifications;
+using RoyalApps.Infrastructure.Localization;
+using RoyalApps.Areas.api.Models.NotificationsModel;
 
 namespace RoyalApps.Areas.API;
 
@@ -13,11 +16,18 @@ public class ProviderController : ApiControllerBase
 {
     private readonly IProviderOrderRepository _providerRepository;
     private readonly IUserDetailsRepository _userDetailsRepository;
+    private readonly INotificationsRepository _notificationsRepository;
+    private readonly IPushNotificationAdapter _pushNotifications;
+    private readonly ILocalizationService _localization;
 
-    public ProviderController(IProviderOrderRepository providerRepository, IUserDetailsRepository userDetailsRepository)
+    public ProviderController(IProviderOrderRepository providerRepository, IUserDetailsRepository userDetailsRepository,
+        INotificationsRepository notificationsRepository, IPushNotificationAdapter pushNotifications, ILocalizationService localization)
     {
         _providerRepository = providerRepository;
         _userDetailsRepository = userDetailsRepository;
+        _notificationsRepository = notificationsRepository;
+        _pushNotifications = pushNotifications;
+        _localization = localization;
     }
 
     private Guid? GetContactId()
@@ -45,23 +55,27 @@ public class ProviderController : ApiControllerBase
     }
 
     [HttpPost]
-    public IActionResult AcceptOrder([FromBody] OrderRequestBase request)
+    public async Task<IActionResult> AcceptOrder([FromBody] OrderRequestBase request)
     {
         if (request == null || request.OrderId == Guid.Empty) return ErrorResponse(CommonConsts.E502, HttpStatusCode.BadRequest);
         var contactId = GetContactId();
         if (!contactId.HasValue) return ErrorResponse(CommonConsts.E501, HttpStatusCode.Unauthorized);
         var result = _providerRepository.AcceptOrder(contactId.Value, request.OrderId);
-        return result.IsSuccess ? NoContent() : BadRequest(result.ErrorMessage);
+        if (!result.IsSuccess) return BadRequest(result.ErrorMessage);
+        await NotifyClientAsync(request.OrderId, PushActionType.None, null);
+        return NoContent();
     }
 
     [HttpPost]
-    public IActionResult MarkOrderAsPaid([FromBody] OrderRequestBase request)
+    public async Task<IActionResult> MarkOrderAsPaid([FromBody] OrderRequestBase request)
     {
         if (request == null || request.OrderId == Guid.Empty) return ErrorResponse(CommonConsts.E502, HttpStatusCode.BadRequest);
         var contactId = GetContactId();
         if (!contactId.HasValue) return ErrorResponse(CommonConsts.E501, HttpStatusCode.Unauthorized);
         var result = _providerRepository.MarkOrderAsPaid(contactId.Value, request.OrderId);
-        return result.IsSuccess ? NoContent() : BadRequest(result.ErrorMessage);
+        if (!result.IsSuccess) return BadRequest(result.ErrorMessage);
+        await NotifyClientAsync(request.OrderId, PushActionType.ClientServiceAccepted, request.OrderId.ToString());
+        return NoContent();
     }
 
     [HttpPost]
@@ -117,4 +131,15 @@ public class ProviderController : ApiControllerBase
         if (!contactId.HasValue) return ErrorResponse(CommonConsts.E501, HttpStatusCode.Unauthorized);
         return Ok(_providerRepository.GetOrderAcceptCost(contactId.Value));
     }
+
+    private async Task NotifyClientAsync(Guid orderId, PushActionType action, string identifier)
+    {
+        var clientContactId = _providerRepository.GetOrderClientContactId(orderId);
+        if (!clientContactId.HasValue) return;
+        var devices = _notificationsRepository.GetUserDeviceRegistrations(clientContactId.Value);
+        var message = _localization.GetString("PushProviderAcceptedYourServiceMessageText", Culture);
+        await _pushNotifications.SendPushAsync(devices, message, action, identifier, HttpContext.RequestAborted);
+    }
+
+
 }
