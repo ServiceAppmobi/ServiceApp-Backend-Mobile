@@ -113,3 +113,24 @@ These findings were confirmed by reading the legacy and target Receptionist/Paym
 4. Restore Provider acceptance card/verify/cancel/PIX operations and push side effects.
 5. Add route/auth/contract tests for all restored behaviour; run build and tests in CI.
 6. Continue remaining controller parity work. Production and infrastructure remain untouched throughout this branch work.
+
+
+## Remediation progress (branch `migration/legacy-parity-audit`)
+
+### Implemented in branch
+
+- Added `ReceptionistTenantAuthorizeAttribute` and applied it to all 18 tenant-scoped Receptionist routes. Access now requires either the tenant-specific `x-api-key` (constant-time comparison) or a validated bearer identity matching the stored owner through the target store's server-side account-linkage lookup. The shared app `Api-Key` and a request-body `UserId` are not accepted as proof for tenant access.
+- Hardened `POST /api/tenants/provision`: a body-supplied owner ID can no longer disclose an existing tenant or its API key. Anonymous first-time provisioning requires the configured shared app key; recovery of an existing tenant requires its tenant key or an authenticated owner. Authenticated users create/recover under their token identity; an unrelated body tenant is left untouched.
+- Changed tenant read responses to omit the private tenant API key; only the provision/recovery response returns it, consistent with the legacy controller's `BuildTenantInfo(..., includeApiKey)` contract.
+- Added `PATCH` alongside `PUT` for `/api/tenants/{tenantId}/calls/{callId}` so the legacy HTTP verb remains supported.
+
+### Verification
+
+- Initial CI run for the unmodified parity branch completed successfully: restore, Release build, and tests all passed (run `50689786262`).
+- CI was triggered again after the tenant-authorization/provisioning changes. The latest run is still in progress at the time of this update; no success is claimed until it completes.
+
+### Still open
+
+- Tenant provisioning does not yet port the complete legacy Stripe/account-based recovery and safe paid-tenant relinking algorithm; the new logic intentionally avoids disclosing or stealing an unproven tenant.
+- Receptionist and Payment Stripe webhooks remain incomplete in target; Twilio callbacks remain incomplete. No webhook URL should be switched to this backend.
+- Continue with full legacy parity and dedicated authorization/webhook integration tests before any production exposure.
