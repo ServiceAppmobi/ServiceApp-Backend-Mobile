@@ -48,9 +48,8 @@ public class ProviderController : ApiControllerBase
     public IActionResult AcceptOrder([FromBody] OrderRequestBase request)
     {
         if (request == null || request.OrderId == Guid.Empty) return ErrorResponse(CommonConsts.E502, HttpStatusCode.BadRequest);
-        var accountId = GetAccountId();
-        if (!accountId.HasValue) return ErrorResponse(CommonConsts.E501, HttpStatusCode.Unauthorized);
-
+        var contactId = GetContactId();
+        if (!contactId.HasValue) return ErrorResponse(CommonConsts.E501, HttpStatusCode.Unauthorized);
         var result = _providerRepository.AcceptOrder(contactId.Value, request.OrderId);
         return result.IsSuccess ? NoContent() : BadRequest(result.ErrorMessage);
     }
@@ -69,9 +68,8 @@ public class ProviderController : ApiControllerBase
     public IActionResult RejectOrder([FromBody] OrderRequestBase request)
     {
         if (request == null || request.OrderId == Guid.Empty) return ErrorResponse(CommonConsts.E502, HttpStatusCode.BadRequest);
-        var accountId = GetAccountId();
-        if (!accountId.HasValue) return ErrorResponse(CommonConsts.E501, HttpStatusCode.Unauthorized);
-
+        var contactId = GetContactId();
+        if (!contactId.HasValue) return ErrorResponse(CommonConsts.E501, HttpStatusCode.Unauthorized);
         var result = _providerRepository.RejectOrder(contactId.Value, request.OrderId);
         return result.IsSuccess ? NoContent() : BadRequest(result.ErrorMessage);
     }
@@ -79,17 +77,17 @@ public class ProviderController : ApiControllerBase
     [HttpGet]
     public IActionResult GetPendingOrders()
     {
-        var accountId = GetAccountId();
-        if (!accountId.HasValue) return ErrorResponse(CommonConsts.E501, HttpStatusCode.Unauthorized);
-        return Ok(_providerRepository.GetProviderOrders(accountId.Value, 1));
+        var contactId = GetContactId();
+        if (!contactId.HasValue) return ErrorResponse(CommonConsts.E501, HttpStatusCode.Unauthorized);
+        return Ok(_providerRepository.GetProviderOrders(contactId.Value, 1));
     }
 
     [HttpGet]
     public IActionResult GetAcceptedOrders()
     {
-        var accountId = GetAccountId();
-        if (!accountId.HasValue) return ErrorResponse(CommonConsts.E501, HttpStatusCode.Unauthorized);
-        return Ok(_providerRepository.GetProviderOrders(accountId.Value, 1));
+        var contactId = GetContactId();
+        if (!contactId.HasValue) return ErrorResponse(CommonConsts.E501, HttpStatusCode.Unauthorized);
+        return Ok(_providerRepository.GetProviderOrders(contactId.Value, 1));
     }
 
     [HttpPost]
@@ -115,8 +113,8 @@ public class ProviderController : ApiControllerBase
     [HttpGet]
     public IActionResult GetOrderAcceptCost()
     {
-        var accountId = GetAccountId();
-        if (!accountId.HasValue) return ErrorResponse(CommonConsts.E501, HttpStatusCode.Unauthorized);
+        var contactId = GetContactId();
+        if (!contactId.HasValue) return ErrorResponse(CommonConsts.E501, HttpStatusCode.Unauthorized);
         return Ok(new { cost = _providerRepository.GetOrderAcceptCost(contactId.Value) });
     }
 }
