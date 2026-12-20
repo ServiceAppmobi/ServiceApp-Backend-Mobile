@@ -36,9 +36,9 @@ public class AccountRepository : IAccountRepository
     {
         var service = _crmFactory.CreateOrganizationService();
         var cols = new ColumnSet(
-            "contactid", "new_login", "firstname", "lastname", "emailaddress1",
+            "contactid", "middlename", "firstname", "lastname", "emailaddress1",
             "mobilephone", "new_kraj", "address1_line1", "address1_city",
-            "address1_postalcode", "new_typ_konta", "new_stripecustomerid", "entityimage");
+            "address1_postalcode", "new_stanowisko", "new_stripecustomerid", "entityimage");
 
         var entity = service.Retrieve("contact", contactId, cols);
         return MapContact(entity);

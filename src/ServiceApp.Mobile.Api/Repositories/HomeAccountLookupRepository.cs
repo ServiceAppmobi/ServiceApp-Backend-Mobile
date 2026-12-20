@@ -24,25 +24,25 @@ public class HomeAccountLookupRepository : IHomeAccountLookupRepository
         var service = _crmFactory.CreateOrganizationService();
         var query = new QueryExpression("contact")
         {
-            ColumnSet = new ColumnSet("new_typ_konta"),
+            ColumnSet = new ColumnSet("new_stanowisko"),
             TopCount = 1,
             Criteria = new FilterExpression
             {
                 Conditions =
                 {
-                    new ConditionExpression("new_login", ConditionOperator.Equal, userName)
+                    new ConditionExpression("middlename", ConditionOperator.Equal, userName)
                 }
             }
         };
 
         var result = service.RetrieveMultiple(query);
         var entity = result.Entities.FirstOrDefault();
-        if (entity != null && entity.Contains("new_typ_konta") && entity["new_typ_konta"] is OptionSetValue opt)
+        if (entity != null && entity.Contains("new_stanowisko") && entity["new_stanowisko"] is OptionSetValue opt)
         {
             return new AccountTypeModel
             {
                 id = opt.Value,
-                name = entity.FormattedValues.TryGetValue("new_typ_konta", out var label) ? label : null
+                name = entity.FormattedValues.TryGetValue("new_stanowisko", out var label) ? label : null
             };
         }
 
