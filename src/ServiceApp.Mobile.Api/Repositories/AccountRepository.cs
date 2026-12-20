@@ -15,7 +15,7 @@ public interface IAccountRepository
     UserProfileExtend GetUserData(Guid contactId, CultureInfo culture);
     UserProfileExtend GetUserDataByPhone(string phoneNumber);
     BaseOperationResult UpdateUserData(Guid contactId, UserProfileExtend profile, CultureInfo culture);
-    object GetServiceArea(Guid contactId);
+    ServiceAreaModel GetServiceArea(Guid contactId);
     BaseOperationResult UpdateServiceArea(Guid contactId, double distanceKm);
     BaseOperationResult DeleteContact(Guid contactId);
     BaseOperationResult UploadUserPhoto(Guid contactId, string imageBase64);
@@ -77,7 +77,7 @@ public class AccountRepository : IAccountRepository
     }
 
 
-    public object GetServiceArea(Guid contactId)
+    public ServiceAreaModel GetServiceArea(Guid contactId)
     {
         var service = _crmFactory.CreateOrganizationService();
         var accountQuery = new QueryExpression("account")
@@ -90,13 +90,13 @@ public class AccountRepository : IAccountRepository
             }
         };
         var account = service.RetrieveMultiple(accountQuery).Entities.FirstOrDefault();
-        if (account == null) return new { distance = (double?)null, radiusKm = (double?)null };
+        if (account == null) return new ServiceAreaModel();
         var optionValue = account.GetAttributeValue<OptionSetValue>("new_obszardzialalnosci")?.Value;
-        if (!optionValue.HasValue) return new { distance = (double?)null, radiusKm = (double?)null };
+        if (!optionValue.HasValue) return new ServiceAreaModel();
         var option = RetrieveBusinessAreaOptions(service)
             .FirstOrDefault(x => x.Value == optionValue.Value);
         var radius = option == null ? (double?)null : ParseRadiusKilometers(option.Label?.LocalizedLabels?.FirstOrDefault()?.Label);
-        return new { distance = radius, radiusKm = radius };
+        return new ServiceAreaModel { Distance = radius, RadiusKm = radius };
     }
 
     public BaseOperationResult UpdateServiceArea(Guid contactId, double distanceKm)
