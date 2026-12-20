@@ -4,8 +4,9 @@ public class CountryModel
 {
     public Guid id { get; set; }
     public string name { get; set; }
-    public string prefix { get; set; }
+    public string areaCode { get; set; }
     public string countryCode { get; set; }
+    public bool aiReceptionist { get; set; }
 }
 
 public class ServiceIdModel

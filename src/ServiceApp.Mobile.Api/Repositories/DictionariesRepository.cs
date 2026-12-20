@@ -45,9 +45,13 @@ public class DictionariesRepository : IDictionariesRepository
     public List<CountryModel> GetCountries()
     {
         var service = _crmFactory.CreateOrganizationService();
-        var query = new QueryExpression("new_kraj")
+        var query = new QueryExpression("new_panstwo")
         {
-            ColumnSet = new ColumnSet("new_krajid", "new_name", "new_prefiks", "new_kodkraju")
+            ColumnSet = new ColumnSet("new_panstwoid", "new_name", "new_kodpanstwa", "new_prefix"),
+            Criteria = new FilterExpression
+            {
+                Conditions = { new ConditionExpression("new_udostepnij", ConditionOperator.Equal, true) }
+            }
         };
         query.AddOrder("new_name", OrderType.Ascending);
 
@@ -55,8 +59,9 @@ public class DictionariesRepository : IDictionariesRepository
         {
             id = e.Id,
             name = e.GetAttributeValue<string>("new_name"),
-            prefix = e.GetAttributeValue<string>("new_prefiks"),
-            countryCode = e.GetAttributeValue<string>("new_kodkraju")
+            countryCode = e.GetAttributeValue<string>("new_kodpanstwa"),
+            areaCode = e.GetAttributeValue<EntityReference>("new_prefix")?.Name ?? string.Empty,
+            aiReceptionist = false
         }).ToList();
     }
 
@@ -64,54 +69,83 @@ public class DictionariesRepository : IDictionariesRepository
     {
         var service = _crmFactory.CreateOrganizationService();
         var langCode = GetLanguageOptionValue(culture);
+        var rootId = new Guid("E43D2DF3-DA6D-E511-80EA-3863BB35AF60");
 
-        var query = new QueryExpression("new_typyuslug_tlumaczenia")
+        var groups = service.RetrieveMultiple(new QueryExpression("subject")
         {
-            ColumnSet = new ColumnSet("new_typuslugi", "new_name"),
+            ColumnSet = new ColumnSet("subjectid"),
             Criteria = new FilterExpression
             {
-                Conditions =
-                {
-                    new ConditionExpression("new_jezyk", ConditionOperator.Equal, langCode)
-                }
+                Conditions = { new ConditionExpression("parentsubject", ConditionOperator.Equal, rootId) }
             }
-        };
-        query.AddOrder("new_name", OrderType.Ascending);
+        }).Entities.Select(e => e.Id).ToList();
 
-        return service.RetrieveMultiple(query).Entities
-            .Where(e => e.Contains("new_typuslugi") && e["new_typuslugi"] is EntityReference)
-            .Select(e => new ServiceIdModel
+        if (groups.Count == 0) return new List<ServiceIdModel>();
+
+        var translations = GetSubjectTranslations(service, langCode);
+        var subjects = service.RetrieveMultiple(new QueryExpression("subject")
+        {
+            ColumnSet = new ColumnSet("subjectid", "title"),
+            Criteria = new FilterExpression
             {
-                id = ((EntityReference)e["new_typuslugi"]).Id,
-                name = e.GetAttributeValue<string>("new_name")
-            }).ToList();
+                Conditions = { new ConditionExpression("parentsubject", ConditionOperator.In, groups.Cast<object>().ToArray()) }
+            }
+        }).Entities;
+
+        return subjects.Select(e => new ServiceIdModel
+        {
+            id = e.Id,
+            name = translations.TryGetValue(e.Id, out var t) ? t : e.GetAttributeValue<string>("title")
+        }).OrderBy(x => x.name).ToList();
     }
 
     public List<FailureSubject> GetFailureSubjects(CultureInfo culture)
     {
         var service = _crmFactory.CreateOrganizationService();
         var langCode = GetLanguageOptionValue(culture);
+        var rootId = new Guid("785d1889-63ef-e111-8c45-984be17c9a93");
 
+        var translations = GetSubjectTranslations(service, langCode);
+        var subjects = service.RetrieveMultiple(new QueryExpression("subject")
+        {
+            ColumnSet = new ColumnSet("subjectid", "title"),
+            Criteria = new FilterExpression
+            {
+                Conditions = { new ConditionExpression("parentsubject", ConditionOperator.Equal, rootId) }
+            }
+        }).Entities;
+
+        return subjects.Select(e => new FailureSubject
+        {
+            Id = e.Id,
+            Name = translations.TryGetValue(e.Id, out var t) ? t : e.GetAttributeValue<string>("title")
+        }).OrderBy(x => x.Name).ToList();
+    }
+
+    private static Dictionary<Guid, string> GetSubjectTranslations(IOrganizationService service, int langCode)
+    {
         var query = new QueryExpression("new_tematy_tlumaczenia")
         {
-            ColumnSet = new ColumnSet("new_temat", "new_name"),
+            ColumnSet = new ColumnSet("new_temat", "new_tlumaczenie"),
             Criteria = new FilterExpression
             {
                 Conditions =
                 {
-                    new ConditionExpression("new_jezyk", ConditionOperator.Equal, langCode)
+                    new ConditionExpression("new_jezyk", ConditionOperator.Equal, langCode),
+                    new ConditionExpression("new_temat", ConditionOperator.NotNull)
                 }
             }
         };
-        query.AddOrder("new_name", OrderType.Ascending);
 
-        return service.RetrieveMultiple(query).Entities
-            .Where(e => e.Contains("new_temat") && e["new_temat"] is EntityReference)
-            .Select(e => new FailureSubject
-            {
-                Id = ((EntityReference)e["new_temat"]).Id,
-                Name = e.GetAttributeValue<string>("new_name")
-            }).ToList();
+        var dict = new Dictionary<Guid, string>();
+        foreach (var e in service.RetrieveMultiple(query).Entities)
+        {
+            var refId = e.GetAttributeValue<EntityReference>("new_temat")?.Id;
+            var text = e.GetAttributeValue<string>("new_tlumaczenie");
+            if (refId.HasValue && !string.IsNullOrWhiteSpace(text))
+                dict[refId.Value] = text;
+        }
+        return dict;
     }
 
     public List<DistanceAreaModel> GetDistanceArea()
