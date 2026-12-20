@@ -145,7 +145,7 @@ public class ProviderController : ApiControllerBase
 
     [HttpGet]
     [ApiAuthorize(AccountType.ServiceProvider)]
-    [Route("Arrival/Orders")]
+    [Route("/api/Provider/Arrival/Orders")]
     public IActionResult GetArrivalOrders()
     {
         var contactId = GetContactId();
@@ -155,7 +155,7 @@ public class ProviderController : ApiControllerBase
 
     [HttpPost]
     [ApiAuthorize(AccountType.ServiceProvider)]
-    [Route("Arrival/{orderId:guid}/Location")]
+    [Route("/api/Provider/Arrival/{orderId:guid}/Location")]
     public IActionResult UploadArrivalLocation([FromRoute] Guid orderId, [FromBody] ArrivalLocationRequest request)
     {
         if (request == null || orderId == Guid.Empty || !double.IsFinite(request.Latitude) ||
