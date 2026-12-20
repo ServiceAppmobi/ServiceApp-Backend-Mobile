@@ -13,7 +13,7 @@ public interface IClientOrderRepository
     BaseOperationResult SetDatesAndIssueDescription(Guid contactId, OrderRealizationDateRequest request);
     BaseOperationResult SetOrderOpinion(Guid contactId, OrderOpinionRequest request);
     BaseOperationResult CloseOrder(Guid contactId, Guid orderId);
-    BaseOperationResult DeletePendingOrder(Guid contactId, Guid orderId);
+    BaseOperationResult DeletePendingOrder(Guid contactId, Guid orderId);\n    Guid? GetOrderProviderContactId(Guid orderId);
 }
 
 public interface IServiceRepository
@@ -108,7 +108,17 @@ public class ClientOrderRepository : IClientOrderRepository
         return new BaseOperationResult(true);
     }
 
-    internal static OrderSummaryModel MapOrder(Entity e)
+
+    public Guid? GetOrderProviderContactId(Guid orderId)
+    {
+        var service = _crmFactory.CreateOrganizationService();
+        var order = service.Retrieve("new_zlecenieuslugi", orderId, new ColumnSet("new_firmaprzyjmujacazlecenie"));
+        var accountId = order.GetAttributeValue<EntityReference>("new_firmaprzyjmujacazlecenie")?.Id;
+        if (!accountId.HasValue) return null;
+        var account = service.Retrieve("account", accountId.Value, new ColumnSet("primarycontactid"));
+        return account.GetAttributeValue<EntityReference>("primarycontactid")?.Id;
+    }
+\n    internal static OrderSummaryModel MapOrder(Entity e)
     {
         var serviceRef = e.GetAttributeValue<EntityReference>("new_rodzajuslugi");
         var providerRef = e.GetAttributeValue<EntityReference>("new_firmaprzyjmujacazlecenie");
