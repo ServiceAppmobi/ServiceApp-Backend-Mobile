@@ -2,23 +2,28 @@ namespace RoyalApps.Areas.API.Models;
 
 public class OrderSummaryModel
 {
-    public Guid OrderId { get; set; }
+    public Guid id { get; set; }
+    public Guid OrderId => id;
+    public string serviceId { get; set; }
+    public string serviceName { get; set; }
+    public string serviceProvider { get; set; }
+    public string startDateTime { get; set; }
+    public string endDateTime { get; set; }
+    public string closedDateTime { get; set; }
+    public string street { get; set; }
+    public string number { get; set; }
+    public string postalCode { get; set; }
+    public string city { get; set; }
+    public string country { get; set; }
+    public string countryId { get; set; }
     public string Subject { get; set; }
     public string Description { get; set; }
-    public string ServiceName { get; set; }
-    public Guid? ServiceTypeId { get; set; }
-    public string ClientName { get; set; }
-    public string ClientPhone { get; set; }
-    public string ProviderName { get; set; }
-    public string ProviderPhone { get; set; }
     public string Address { get; set; }
-    public double? Latitude { get; set; }
-    public double? Longitude { get; set; }
     public DateTime? CreatedOn { get; set; }
     public DateTime? RealizationDate { get; set; }
     public int? StatusCode { get; set; }
-    public int Rating { get; set; } = -1;
-    public string Opinion { get; set; }
+    public int rating { get; set; } = -1;
+    public string opinion { get; set; }
     public bool IsPaid { get; set; }
 }
 

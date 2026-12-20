@@ -48,9 +48,7 @@ public class ClientOrderRepository : IClientOrderRepository
         var service = _crmFactory.CreateOrganizationService();
         var query = new QueryExpression("new_zlecenieuslugi")
         {
-            ColumnSet = new ColumnSet(
-                "new_zlecenieuslugiid", "new_name", "createdon",
-                "new_datarozpoczeciazlecenia", "statuscode", "new_zadowoleniezuslugi"),
+            ColumnSet = new ColumnSet(true),
             Criteria = new FilterExpression
             {
                 Conditions =
@@ -58,7 +56,8 @@ public class ClientOrderRepository : IClientOrderRepository
                     new ConditionExpression("new_uslugazleconaprzez", ConditionOperator.Equal, contactId),
                     new ConditionExpression("statuscode", ConditionOperator.Equal, statusCode)
                 }
-            }
+            },
+            TopCount = 50
         };
         query.AddOrder("createdon", OrderType.Descending);
 
@@ -106,15 +105,42 @@ public class ClientOrderRepository : IClientOrderRepository
         return new BaseOperationResult(true);
     }
 
-    internal static OrderSummaryModel MapOrder(Entity e) => new()
+    internal static OrderSummaryModel MapOrder(Entity e)
     {
-        OrderId = e.Id,
-        Subject = e.GetAttributeValue<string>("new_name"),
-        CreatedOn = e.GetAttributeValue<DateTime?>("createdon"),
-        RealizationDate = e.GetAttributeValue<DateTime?>("new_datarozpoczeciazlecenia"),
-        StatusCode = e.GetAttributeValue<OptionSetValue>("statuscode")?.Value,
-        Rating = FromCrmRating(e.GetAttributeValue<OptionSetValue>("new_zadowoleniezuslugi"))
-    };
+        var serviceRef = e.GetAttributeValue<EntityReference>("new_rodzajuslugi");
+        var providerRef = e.GetAttributeValue<EntityReference>("new_firmaprzyjmujacazlecenie");
+        var countryRef = e.GetAttributeValue<EntityReference>("new_panstwo");
+        var startDt = e.GetAttributeValue<DateTime?>("new_datarozpoczeciazlecenia");
+        var endDt = e.GetAttributeValue<DateTime?>("new_datazakonczeniazlecenia");
+        var closedDt = e.GetAttributeValue<DateTime?>("new_datazamknieciazlecenia");
+        var street = e.GetAttributeValue<string>("new_ulica");
+        var number = e.GetAttributeValue<string>("new_numer");
+        var city = e.GetAttributeValue<string>("new_miejscowosc");
+        var postal = e.GetAttributeValue<string>("new_kodpocztowy");
+
+        return new OrderSummaryModel
+        {
+            id = e.Id,
+            serviceId = serviceRef?.Id.ToString(),
+            serviceName = serviceRef?.Name ?? e.GetAttributeValue<string>("new_name"),
+            serviceProvider = providerRef?.Name,
+            startDateTime = startDt?.ToString("yyyy-MM-dd HH:mm"),
+            endDateTime = endDt?.ToString("yyyy-MM-dd HH:mm"),
+            closedDateTime = closedDt?.ToString("yyyy-MM-dd HH:mm"),
+            street = street,
+            number = number,
+            postalCode = postal,
+            city = city,
+            country = countryRef?.Name,
+            countryId = countryRef?.Id.ToString(),
+            Subject = e.GetAttributeValue<string>("new_name"),
+            Address = $"{street} {number}, {city}".Trim(' ', ','),
+            CreatedOn = e.GetAttributeValue<DateTime?>("createdon"),
+            RealizationDate = startDt,
+            StatusCode = e.GetAttributeValue<OptionSetValue>("statuscode")?.Value,
+            rating = FromCrmRating(e.GetAttributeValue<OptionSetValue>("new_zadowoleniezuslugi"))
+        };
+    }
 
     private static int FromCrmRating(OptionSetValue val) => val?.Value switch
     {
