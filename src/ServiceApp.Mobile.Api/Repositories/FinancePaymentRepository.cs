@@ -158,7 +158,7 @@ public class PaymentRepository : IPaymentRepository
         var currency = (price.Currency ?? string.Empty).ToLowerInvariant();
         var zeroDecimal = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
         { "bif", "clp", "djf", "gnf", "jpy", "kmf", "krw", "mga", "pyg", "rwf", "ugx", "vnd", "vuv", "xaf", "xof", "xpf" };
-        var unitAmount = price.UnitAmountDecimal ?? price.UnitAmount ?? 0m;
+        var unitAmount = price.UnitAmountDecimal.HasValue ? price.UnitAmountDecimal.Value : Convert.ToDecimal(price.UnitAmount.GetValueOrDefault());
         return new PromotionPriceInfo
         {
             UnitAmountMinor = Convert.ToInt64(decimal.Round(unitAmount, 0, MidpointRounding.AwayFromZero)),
