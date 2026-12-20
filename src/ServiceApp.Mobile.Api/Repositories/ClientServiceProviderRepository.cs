@@ -387,13 +387,13 @@ public class ProviderOrderRepository : IProviderOrderRepository
                 new ConditionExpression("new_potwierdzenieprzyjecia", ConditionOperator.NotNull)
             }
         };
-        var pendingConfirmation = new FilterExpression(LogicalOperator.Or);
-        pendingConfirmation.AddCondition("new_potwierdzenieprzyjecia", ConditionOperator.Equal, false);
+        var dispatchConfirmation = new FilterExpression(LogicalOperator.Or);
+        dispatchConfirmation.AddCondition("new_potwierdzenieprzyjecia", ConditionOperator.Equal, false);
         var paymentStarted = new FilterExpression(LogicalOperator.And);
         paymentStarted.AddCondition("new_potwierdzenieprzyjecia", ConditionOperator.Equal, true);
         paymentStarted.AddCondition("new_rozpoczeta_platnosc", ConditionOperator.Equal, true);
-        pendingConfirmation.AddFilter(paymentStarted);
-        query.Criteria.AddFilter(pendingConfirmation);
+        dispatchConfirmation.AddFilter(paymentStarted);
+        dispatch.LinkCriteria.AddFilter(dispatchConfirmation);
         query.Criteria.AddCondition("statuscode", ConditionOperator.Equal, AcceptedOrderStatus);
         query.Criteria.AddCondition("new_potwierdzenieprzyjeciazlecenia", ConditionOperator.Equal, false);
         query.AddOrder("new_datarozpoczeciazlecenia", OrderType.Descending);
