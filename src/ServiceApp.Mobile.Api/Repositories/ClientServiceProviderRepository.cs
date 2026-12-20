@@ -216,46 +216,74 @@ public class ServiceRepository : IServiceRepository
     {
         var service = _crmFactory.CreateOrganizationService();
         var langCode = DictionariesRepository.GetLanguageOptionValue(culture);
-        var query = new QueryExpression("new_grupyuslug_tlumaczenia")
+        var rootId = new Guid("E43D2DF3-DA6D-E511-80EA-3863BB35AF60");
+
+        var subjects = service.RetrieveMultiple(new QueryExpression("subject")
         {
-            ColumnSet = new ColumnSet("new_grupauslug", "new_name"),
+            ColumnSet = new ColumnSet("subjectid", "title"),
             Criteria = new FilterExpression
             {
-                Conditions = { new ConditionExpression("new_jezyk", ConditionOperator.Equal, langCode) }
+                Conditions = { new ConditionExpression("parentsubject", ConditionOperator.Equal, rootId) }
             }
-        };
-        query.AddOrder("new_name", OrderType.Ascending);
+        }).Entities;
 
-        return service.RetrieveMultiple(query).Entities
-            .Where(e => e.Contains("new_grupauslug") && e["new_grupauslug"] is EntityReference)
-            .Select(e => new ServiceGroupModel
-            {
-                Id = ((EntityReference)e["new_grupauslug"]).Id,
-                Name = e.GetAttributeValue<string>("new_name")
-            }).ToList();
+        var translations = GetSubjectTranslations(service, langCode);
+
+        return subjects.Select(e => new ServiceGroupModel
+        {
+            Id = e.Id,
+            Name = translations.TryGetValue(e.Id, out var t) ? t : e.GetAttributeValue<string>("title")
+        }).OrderBy(x => x.Name).ToList();
     }
 
     public List<ServiceIdModel> GetServices(Guid? groupId, CultureInfo culture)
     {
         var service = _crmFactory.CreateOrganizationService();
         var langCode = DictionariesRepository.GetLanguageOptionValue(culture);
-        var query = new QueryExpression("new_typyuslug_tlumaczenia")
+
+        var query = new QueryExpression("subject")
         {
-            ColumnSet = new ColumnSet("new_typuslugi", "new_name"),
+            ColumnSet = new ColumnSet("subjectid", "title")
+        };
+        if (groupId.HasValue && groupId.Value != Guid.Empty)
+        {
+            query.Criteria.AddCondition("parentsubject", ConditionOperator.Equal, groupId.Value);
+        }
+
+        var subjects = service.RetrieveMultiple(query).Entities;
+        var translations = GetSubjectTranslations(service, langCode);
+
+        return subjects.Select(e => new ServiceIdModel
+        {
+            id = e.Id,
+            name = translations.TryGetValue(e.Id, out var t) ? t : e.GetAttributeValue<string>("title")
+        }).OrderBy(x => x.name).ToList();
+    }
+
+    private static Dictionary<Guid, string> GetSubjectTranslations(IOrganizationService service, int langCode)
+    {
+        var query = new QueryExpression("new_tematy_tlumaczenia")
+        {
+            ColumnSet = new ColumnSet("new_temat", "new_tlumaczenie"),
             Criteria = new FilterExpression
             {
-                Conditions = { new ConditionExpression("new_jezyk", ConditionOperator.Equal, langCode) }
+                Conditions =
+                {
+                    new ConditionExpression("new_jezyk", ConditionOperator.Equal, langCode),
+                    new ConditionExpression("new_temat", ConditionOperator.NotNull)
+                }
             }
         };
-        query.AddOrder("new_name", OrderType.Ascending);
 
-        return service.RetrieveMultiple(query).Entities
-            .Where(e => e.Contains("new_typuslugi") && e["new_typuslugi"] is EntityReference)
-            .Select(e => new ServiceIdModel
-            {
-                id = ((EntityReference)e["new_typuslugi"]).Id,
-                name = e.GetAttributeValue<string>("new_name")
-            }).ToList();
+        var dict = new Dictionary<Guid, string>();
+        foreach (var e in service.RetrieveMultiple(query).Entities)
+        {
+            var refId = e.GetAttributeValue<EntityReference>("new_temat")?.Id;
+            var text = e.GetAttributeValue<string>("new_tlumaczenie");
+            if (refId.HasValue && !string.IsNullOrWhiteSpace(text))
+                dict[refId.Value] = text;
+        }
+        return dict;
     }
 
     private static ServiceProviderSummaryModel MapProvider(Entity e) => new()
