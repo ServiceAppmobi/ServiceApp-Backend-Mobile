@@ -127,7 +127,7 @@ These findings were confirmed by reading the legacy and target Receptionist/Paym
 ### Verification
 
 - Initial CI run for the unmodified parity branch completed successfully: restore, Release build, and tests all passed (run `50689786262`).
-- CI was triggered again after the tenant-authorization/provisioning changes. The latest run is still in progress at the time of this update; no success is claimed until it completes.
+- CI after the tenant-authorization, route-verb, provisioning and API-key response changes completed successfully: restore, Release build and the existing test suite all passed on code commit `94f937f3dcc8b7c9e72ea89ba8c5b12334dc12f8` (run `50690318916`). The subsequent documentation-only commit does not change compiled code.
 
 ### Still open
 
