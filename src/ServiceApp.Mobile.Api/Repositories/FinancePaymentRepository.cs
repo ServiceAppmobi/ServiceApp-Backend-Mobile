@@ -19,7 +19,8 @@ public interface IFinanceRepository
 public interface IPaymentRepository
 {
     Task<object> CreatePaymentIntentAsync(string stripeCustomerId, BeginPaymentRequest request, CancellationToken ct = default);
-    Task<object> CreatePromotionPaymentIntentAsync(string stripeCustomerId, Guid providerContactId, SendServicePromotionRequest request, CancellationToken ct = default);
+    Task<object> CreatePromotionPaymentIntentAsync(string stripeCustomerId, Guid providerContactId, SendServicePromotionRequest request, CancellationToken ct = default, string idempotencyKey = null);
+    PromotionPriceInfo GetPromotionPriceInfo(Guid providerContactId);
     Task<object> ConfirmPaymentIntentAsync(string paymentIntentId, CancellationToken ct = default);
     Task<object> ListPaymentMethodsAsync(string stripeCustomerId, CancellationToken ct = default);
 }
@@ -76,8 +77,13 @@ public class FinanceRepository : IFinanceRepository
 public class PaymentRepository : IPaymentRepository
 {
     private readonly IConfiguration _configuration;
+    private readonly ICrmClientFactory _crmFactory;
 
-    public PaymentRepository(IConfiguration configuration) => _configuration = configuration;
+    public PaymentRepository(IConfiguration configuration, ICrmClientFactory crmFactory)
+    {
+        _configuration = configuration;
+        _crmFactory = crmFactory;
+    }
 
     private StripeClient CreateStripeClient()
     {
@@ -112,8 +118,58 @@ public class PaymentRepository : IPaymentRepository
     }
 
 
+    public PromotionPriceInfo GetPromotionPriceInfo(Guid providerContactId)
+    {
+        var crm = _crmFactory.CreateOrganizationService();
+        var provider = crm.Retrieve("contact", providerContactId, new ColumnSet("new_kraj"));
+        var countryName = provider.GetAttributeValue<EntityReference>("new_kraj")?.Name;
+        if (string.IsNullOrWhiteSpace(countryName)) return null;
+
+        var stripe = CreateStripeClient();
+        var productsApi = new ProductService(stripe);
+        var productOptions = new ProductListOptions { Limit = 100 };
+        Stripe.Product product = null;
+        do
+        {
+            var products = productsApi.List(productOptions);
+            product = products.Data.FirstOrDefault(x => x.Active == true &&
+                string.Equals(x.Description, "Service Promotion", StringComparison.OrdinalIgnoreCase) &&
+                string.Equals(x.UnitLabel, countryName, StringComparison.OrdinalIgnoreCase));
+            if (product != null || products.Data.Count == 0) break;
+            productOptions.StartingAfter = products.Data.Last().Id;
+        } while (true);
+        if (product == null) return null;
+
+        var pricesApi = new PriceService(stripe);
+        var priceOptions = new PriceListOptions { Limit = 100 };
+        priceOptions.AddExpand("data.product");
+        Stripe.Price price = null;
+        do
+        {
+            var prices = pricesApi.List(priceOptions);
+            price = prices.Data.FirstOrDefault(x => x.Active == true && x.Product?.Id == product.Id);
+            if (price != null || prices.Data.Count == 0) break;
+            priceOptions.StartingAfter = prices.Data.Last().Id;
+        } while (true);
+        if (price == null) return null;
+
+        var currency = (price.Currency ?? string.Empty).ToLowerInvariant();
+        var zeroDecimal = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        { "bif", "clp", "djf", "gnf", "jpy", "kmf", "krw", "mga", "pyg", "rwf", "ugx", "vnd", "vuv", "xaf", "xof", "xpf" };
+        var unitAmount = price.UnitAmountDecimal ?? price.UnitAmount ?? 0m;
+        return new PromotionPriceInfo
+        {
+            UnitAmountMinor = Convert.ToInt64(decimal.Round(unitAmount, 0, MidpointRounding.AwayFromZero)),
+            Currency = currency,
+            PriceId = price.Id,
+            ProductId = product.Id,
+            CountryName = countryName,
+            CurrencyDecimals = zeroDecimal.Contains(currency) ? 0 : 2
+        };
+    }
+
     public async Task<object> CreatePromotionPaymentIntentAsync(string stripeCustomerId, Guid providerContactId,
-        SendServicePromotionRequest request, CancellationToken ct = default)
+        SendServicePromotionRequest request, CancellationToken ct = default, string idempotencyKey = null)
     {
         if (providerContactId == Guid.Empty || !request.ServiceTypeId.HasValue || request.ServiceTypeId.Value == Guid.Empty)
             throw new ArgumentException("A provider and service type are required for a promotion.");
@@ -140,7 +196,7 @@ public class PaymentRepository : IPaymentRepository
             Description = "ServiceApp Promotion",
             AutomaticPaymentMethods = new PaymentIntentAutomaticPaymentMethodsOptions { Enabled = true },
             Metadata = metadata
-        }, cancellationToken: ct);
+        }, requestOptions: string.IsNullOrWhiteSpace(idempotencyKey) ? null : new RequestOptions { IdempotencyKey = idempotencyKey }, cancellationToken: ct);
 
         return new
         {
