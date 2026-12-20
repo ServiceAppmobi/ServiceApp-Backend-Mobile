@@ -22,6 +22,19 @@ public class MobileApiCompatibilityTests : IClassFixture<MobileApiCompatibilityT
     }
 
     [Fact]
+    public async Task PaymentStripeWebhook_DoesNotAcknowledgeWhenWebhookSecretIsMissing()
+    {
+        var client = _factory.CreateClient();
+        using var content = new StringContent("{\\"type\\":\\"payment_intent.succeeded\\",\\"data\\":{\\"object\\":{\\"metadata\\":{}}}}");
+
+        var response = await client.PostAsync("/api/Payment/webhook", content);
+
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, response.StatusCode);
+        var json = JObject.Parse(await response.Content.ReadAsStringAsync());
+        Assert.Equal("stripe_webhook_secret_not_configured", json["error"]?.ToString());
+    }
+
+    [Fact]
     public async Task HealthEndpoint_ReturnsHealthyOnDotNet10Linux()
     {
         var client = _factory.CreateClient();
