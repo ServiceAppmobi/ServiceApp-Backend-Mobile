@@ -1,3 +1,4 @@
+using System.Globalization;
 using Braintree;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Xrm.Sdk;
@@ -18,6 +19,7 @@ public interface IFinanceRepository
 public interface IPaymentRepository
 {
     Task<object> CreatePaymentIntentAsync(string stripeCustomerId, BeginPaymentRequest request, CancellationToken ct = default);
+    Task<object> CreatePromotionPaymentIntentAsync(string stripeCustomerId, Guid providerContactId, SendServicePromotionRequest request, CancellationToken ct = default);
     Task<object> ConfirmPaymentIntentAsync(string paymentIntentId, CancellationToken ct = default);
     Task<object> ListPaymentMethodsAsync(string stripeCustomerId, CancellationToken ct = default);
 }
@@ -106,6 +108,48 @@ public class PaymentRepository : IPaymentRepository
             status = intent.Status,
             amount = intent.Amount,
             currency = intent.Currency
+        };
+    }
+
+
+    public async Task<object> CreatePromotionPaymentIntentAsync(string stripeCustomerId, Guid providerContactId,
+        SendServicePromotionRequest request, CancellationToken ct = default)
+    {
+        if (providerContactId == Guid.Empty || !request.ServiceTypeId.HasValue || request.ServiceTypeId.Value == Guid.Empty)
+            throw new ArgumentException("A provider and service type are required for a promotion.");
+
+        var validUntil = DateTime.UtcNow.AddDays(5);
+        var metadata = new Dictionary<string, string>
+        {
+            ["purpose"] = "service_promotion",
+            ["provider_id"] = providerContactId.ToString(),
+            ["service_id"] = request.ServiceTypeId.Value.ToString(),
+            ["description"] = request.Message ?? string.Empty,
+            ["radius_km"] = Math.Max(0, request.RadiusKm).ToString(CultureInfo.InvariantCulture),
+            ["valid_until"] = validUntil.ToString("O", CultureInfo.InvariantCulture)
+        };
+        if (request.MaxRecipients.HasValue)
+            metadata["max_recipients"] = request.MaxRecipients.Value.ToString(CultureInfo.InvariantCulture);
+
+        var service = new PaymentIntentService(CreateStripeClient());
+        var intent = await service.CreateAsync(new PaymentIntentCreateOptions
+        {
+            Amount = request.Amount,
+            Currency = string.IsNullOrWhiteSpace(request.Currency) ? "eur" : request.Currency.ToLowerInvariant(),
+            Customer = string.IsNullOrWhiteSpace(stripeCustomerId) ? null : stripeCustomerId,
+            Description = "ServiceApp Promotion",
+            AutomaticPaymentMethods = new PaymentIntentAutomaticPaymentMethodsOptions { Enabled = true },
+            Metadata = metadata
+        }, cancellationToken: ct);
+
+        return new
+        {
+            id = intent.Id,
+            clientSecret = intent.ClientSecret,
+            status = intent.Status,
+            amount = intent.Amount,
+            currency = intent.Currency,
+            validUntil
         };
     }
 
