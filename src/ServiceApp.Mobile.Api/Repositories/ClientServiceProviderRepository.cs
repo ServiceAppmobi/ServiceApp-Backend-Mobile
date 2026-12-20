@@ -44,6 +44,9 @@ public interface IProviderOrderRepository
     BaseOperationResult RejectOrder(Guid contactId, Guid orderId);
     BaseOperationResult MarkOrderAsPaid(Guid contactId, Guid orderId);
     Guid? GetOrderClientContactId(Guid orderId);
+    List<ArrivalOrderModel> GetArrivalOrders(Guid contactId);
+    bool IsActiveAcceptedOrder(Guid contactId, Guid orderId);
+    List<object> GetNearbyProviderMapPins(double latitude, double longitude, int radiusMeters);
     OrderAcceptCostModel GetOrderAcceptCost(Guid contactId);
 }
 
@@ -392,6 +395,60 @@ public class ServiceRepository : IServiceRepository
             TopCount = 100
         };
         return service.RetrieveMultiple(query).Entities.Select(MapProvider).ToList();
+    }
+
+
+    public List<object> GetNearbyProviderMapPins(double latitude, double longitude, int radiusMeters)
+    {
+        if (!double.IsFinite(latitude) || !double.IsFinite(longitude) ||
+            Math.Abs(latitude) > 90 || Math.Abs(longitude) > 180)
+            return new List<object>();
+
+        var service = _crmFactory.CreateOrganizationService();
+        var query = new QueryExpression("account")
+        {
+            ColumnSet = new ColumnSet("accountid", "name", "businesstypecode", "statecode"),
+            Criteria = new FilterExpression
+            {
+                Conditions =
+                {
+                    new ConditionExpression("statecode", ConditionOperator.Equal, 0),
+                    new ConditionExpression("businesstypecode", ConditionOperator.Equal, 100000001)
+                }
+            },
+            TopCount = 500
+        };
+        var contact = query.AddLink("contact", "primarycontactid", "contactid", JoinOperator.Inner);
+        contact.Columns = new ColumnSet("contactid", "new_latgeo", "new_lnggeo");
+        contact.EntityAlias = "provider";
+        var pins = new List<object>();
+        foreach (var account in service.RetrieveMultiple(query).Entities)
+        {
+            var lat = ParseCrmCoordinate(account.GetAttributeValue<AliasedValue>("provider.new_latgeo")?.Value);
+            var lng = ParseCrmCoordinate(account.GetAttributeValue<AliasedValue>("provider.new_lnggeo")?.Value);
+            if (Math.Abs(lat) > 90 || Math.Abs(lng) > 180 || (Math.Abs(lat) < 0.0001 && Math.Abs(lng) < 0.0001)) continue;
+            if (DistanceMeters(latitude, longitude, lat, lng) > Math.Clamp(radiusMeters, 100, 50000)) continue;
+            pins.Add(new
+            {
+                id = account.GetAttributeValue<AliasedValue>("provider.contactid")?.Value is Guid id ? id.ToString() : string.Empty,
+                serviceName = account.GetAttributeValue<string>("name") ?? "ServiceApp",
+                lat,
+                lng,
+                openFrom = 0,
+                openTo = 24
+            });
+        }
+        return pins;
+    }
+
+    private static double DistanceMeters(double lat1, double lng1, double lat2, double lng2)
+    {
+        const double r = 6371008.8;
+        var dLat = (lat2 - lat1) * Math.PI / 180d;
+        var dLng = (lng2 - lng1) * Math.PI / 180d;
+        var a = Math.Pow(Math.Sin(dLat / 2), 2) + Math.Cos(lat1 * Math.PI / 180d) *
+            Math.Cos(lat2 * Math.PI / 180d) * Math.Pow(Math.Sin(dLng / 2), 2);
+        return r * 2 * Math.Atan2(Math.Sqrt(a), Math.Sqrt(1 - a));
     }
 
     public List<ServiceGroupModel> GetServicesGroups(CultureInfo culture)
@@ -765,6 +822,79 @@ public class ProviderOrderRepository : IProviderOrderRepository
         var service = _crmFactory.CreateOrganizationService();
         var order = service.Retrieve("new_zlecenieuslugi", orderId, new ColumnSet("new_uslugazleconaprzez"));
         return order.GetAttributeValue<EntityReference>("new_uslugazleconaprzez")?.Id;
+    }
+
+
+    public List<ArrivalOrderModel> GetArrivalOrders(Guid contactId)
+    {
+        var service = _crmFactory.CreateOrganizationService();
+        var accountId = ResolveProviderAccountId(service, contactId);
+        if (!accountId.HasValue) return new List<ArrivalOrderModel>();
+
+        var query = new QueryExpression("new_zlecenieuslugi")
+        {
+            ColumnSet = new ColumnSet("new_latgeo", "new_lnggeo", "new_datarozpoczeciazlecenia", "new_datazakonczeniazlecenia", "statuscode", "new_potwierdzenieprzyjeciazlecenia"),
+            Criteria = new FilterExpression
+            {
+                Conditions =
+                {
+                    new ConditionExpression("new_firmaprzyjmujacazlecenie", ConditionOperator.Equal, accountId.Value),
+                    new ConditionExpression("statuscode", ConditionOperator.Equal, AcceptedOrderStatus),
+                    new ConditionExpression("new_potwierdzenieprzyjeciazlecenia", ConditionOperator.Equal, true)
+                }
+            },
+            TopCount = 100
+        };
+        query.AddOrder("new_datarozpoczeciazlecenia", OrderType.Ascending);
+        return service.RetrieveMultiple(query).Entities.Select(e =>
+        {
+            var lat = ParseCrmCoordinate(e.GetAttributeValue<object>("new_latgeo"));
+            var lng = ParseCrmCoordinate(e.GetAttributeValue<object>("new_lnggeo"));
+            var start = e.GetAttributeValue<DateTime?>("new_datarozpoczeciazlecenia");
+            var end = e.GetAttributeValue<DateTime?>("new_datazakonczeniazlecenia");
+            return new ArrivalOrderModel
+            {
+                id = e.Id,
+                latitude = lat,
+                longitude = lng,
+                active = true,
+                dayStartUtc = start.HasValue ? DateTime.SpecifyKind(start.Value, DateTimeKind.Utc) : null,
+                dayEndUtc = end.HasValue ? DateTime.SpecifyKind(end.Value, DateTimeKind.Utc) : null,
+                appointmentUtc = start.HasValue ? DateTime.SpecifyKind(start.Value, DateTimeKind.Utc) : null
+            };
+        }).Where(x => Math.Abs(x.latitude) <= 90 && Math.Abs(x.longitude) <= 180 &&
+                      (Math.Abs(x.latitude) > 0.0001 || Math.Abs(x.longitude) > 0.0001)).ToList();
+    }
+
+    public bool IsActiveAcceptedOrder(Guid contactId, Guid orderId)
+    {
+        var service = _crmFactory.CreateOrganizationService();
+        var accountId = ResolveProviderAccountId(service, contactId);
+        if (!accountId.HasValue) return false;
+        var query = new QueryExpression("new_zlecenieuslugi")
+        {
+            ColumnSet = new ColumnSet("new_zlecenieuslugiid"),
+            TopCount = 1,
+            Criteria = new FilterExpression
+            {
+                Conditions =
+                {
+                    new ConditionExpression("new_zlecenieuslugiid", ConditionOperator.Equal, orderId),
+                    new ConditionExpression("new_firmaprzyjmujacazlecenie", ConditionOperator.Equal, accountId.Value),
+                    new ConditionExpression("statuscode", ConditionOperator.Equal, AcceptedOrderStatus),
+                    new ConditionExpression("new_potwierdzenieprzyjeciazlecenia", ConditionOperator.Equal, true)
+                }
+            }
+        };
+        return service.RetrieveMultiple(query).Entities.Count > 0;
+    }
+
+    private static double ParseCrmCoordinate(object raw)
+    {
+        if (raw is double d) return d;
+        if (raw is decimal m) return (double)m;
+        return double.TryParse(Convert.ToString(raw, CultureInfo.InvariantCulture), NumberStyles.Float,
+            CultureInfo.InvariantCulture, out var value) ? value : 0d;
     }
 
     public OrderAcceptCostModel GetOrderAcceptCost(Guid contactId)
