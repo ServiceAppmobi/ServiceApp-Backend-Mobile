@@ -127,7 +127,7 @@ public class PaymentController : ApiControllerBase
         // the legacy recipient lookup + push adapter, so fail closed and let
         // Stripe retry instead of acknowledging a paid promotion that was
         // never delivered.
-        if (string.Equals(stripeEvent.Type, Stripe.Events.PaymentIntentSucceeded, StringComparison.Ordinal))
+        if (string.Equals(stripeEvent.Type, "payment_intent.succeeded", StringComparison.Ordinal))
         {
             var purpose = JObject.Parse(payload)["data"]?["object"]?["metadata"]?["purpose"]?.ToString();
             if (string.Equals(purpose, "service_promotion", StringComparison.Ordinal))
