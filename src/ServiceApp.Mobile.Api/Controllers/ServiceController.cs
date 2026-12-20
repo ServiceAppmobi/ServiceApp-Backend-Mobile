@@ -106,4 +106,16 @@ public class ServiceController : ApiControllerBase
             return ErrorResponse(CommonConsts.E501, HttpStatusCode.Unauthorized);
         return Ok(_serviceRepository.GetPromotionRecipients(contactId, radius, maxRecipients));
     }
+
+    [HttpGet]
+    [Route("/api/Service/GetOpenRequestsMap")]
+    public IActionResult GetOpenRequestsMap([FromQuery] double latitude, [FromQuery] double longitude, [FromQuery] int radius = 2000)
+    {
+        if (!double.IsFinite(latitude) || !double.IsFinite(longitude) ||
+            Math.Abs(latitude) > 90 || Math.Abs(longitude) > 180)
+            return ErrorResponse(CommonConsts.E502, HttpStatusCode.BadRequest);
+        return Ok(_serviceRepository.GetNearbyProviderMapPins(latitude, longitude, radius));
+    }
+
+
 }
