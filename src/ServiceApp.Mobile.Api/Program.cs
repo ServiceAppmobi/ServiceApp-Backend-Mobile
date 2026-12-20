@@ -8,6 +8,7 @@ using RoyalApps.Infrastructure.Auth;
 using RoyalApps.Infrastructure.Crm;
 using RoyalApps.Infrastructure.Identity;
 using RoyalApps.Infrastructure.Localization;
+using RoyalApps.Infrastructure.Notifications;
 using RoyalApps.Repositories;
 
 var builder = WebApplication.CreateBuilder(args);
