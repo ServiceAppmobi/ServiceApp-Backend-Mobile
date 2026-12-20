@@ -23,16 +23,28 @@ public class RealEstateRequest
 
 public class PresupuestoCreatePaymentIntentRequest
 {
-    public Guid OrderId { get; set; }
-    public long Amount { get; set; }
-    public string Currency { get; set; } = "eur";
-    public string Description { get; set; }
+    public string Plan { get; set; }
+    public string Tier { get; set; }
+    public int? DocumentCount { get; set; }
+    public string CountryCode { get; set; }
+    public string Country { get; set; }
+    public string CompanyEmail { get; set; }
+    public string ClientEmail { get; set; }
+    public string DocumentNumber { get; set; }
+    public string Trade { get; set; }
+    public long? Amount { get; set; }
+    public string Currency { get; set; }
 }
 
 public class PresupuestoConfirmPaymentRequest
 {
-    public Guid OrderId { get; set; }
     public string PaymentIntentId { get; set; }
+    public string Plan { get; set; }
+    public int? DocumentCount { get; set; }
+    public string Country { get; set; }
+    public string CompanyEmail { get; set; }
+    public string ClientEmail { get; set; }
+    public string DocumentNumber { get; set; }
 }
 
 public class ReceptionistProvisionRequest
