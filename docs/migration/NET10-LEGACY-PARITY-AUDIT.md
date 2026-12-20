@@ -135,6 +135,10 @@ These findings were confirmed by reading the legacy and target Receptionist/Paym
 - The target Payment webhook no longer falsely acknowledges every request. It now requires a configured Stripe webhook signing secret, verifies the exact raw request body against `Stripe-Signature`, rejects missing/invalid signatures, and returns `503` for a verified `service_promotion` success event because recipient recomputation and push delivery are not yet ported. This deliberately prevents Stripe from treating an unfulfilled paid promotion as delivered. The legacy endpoint's actual promotion side effect is to recompute recipients and send `ServicePromotion` push notifications; the target currently has placeholder recipient lookup and no equivalent push adapter.
 - Added a regression test asserting that the Payment webhook returns `503` when its signing secret is not configured. This is a fail-closed safety guard, not completion of webhook parity.
 
+### Receptionist webhook safety guard
+
+- The Receptionist Stripe webhook now verifies the raw body/signature, fails with `503` when the signing secret is missing, rejects invalid signatures, and exposes the legacy `POST /api/billing/stripe-webhook` path as an alias. For verified invoice, subscription, and tenant PaymentIntent events that require state mutation, it returns `503` until the legacy idempotent subscription lifecycle is ported; it no longer falsely acknowledges those events. A regression test covers the missing-secret case.
+
 ### Still open
 
 - Tenant provisioning does not yet port the complete legacy Stripe/account-based recovery and safe paid-tenant relinking algorithm; the new logic intentionally avoids disclosing or stealing an unproven tenant.
