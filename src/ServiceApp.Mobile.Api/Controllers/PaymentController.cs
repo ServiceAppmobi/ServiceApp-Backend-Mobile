@@ -1,4 +1,7 @@
 using System.Net;
+using System.Text;
+using Newtonsoft.Json.Linq;
+using Stripe;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using RoyalApps.Areas.api.Consts;
@@ -14,15 +17,18 @@ public class PaymentController : ApiControllerBase
     private readonly IPaymentRepository _paymentRepository;
     private readonly IAccountRepository _accountRepository;
     private readonly IUserDetailsRepository _userDetailsRepository;
+    private readonly IConfiguration _configuration;
 
     public PaymentController(
         IPaymentRepository paymentRepository,
         IAccountRepository accountRepository,
-        IUserDetailsRepository userDetailsRepository)
+        IUserDetailsRepository userDetailsRepository,
+        IConfiguration configuration)
     {
         _paymentRepository = paymentRepository;
         _accountRepository = accountRepository;
         _userDetailsRepository = userDetailsRepository;
+        _configuration = configuration;
     }
 
     private string GetStripeCustomerId()
@@ -78,9 +84,62 @@ public class PaymentController : ApiControllerBase
     [HttpPost]
     [AllowAnonymous]
     [Route("/api/Payment/webhook")]
-    public IActionResult StripeWebhook()
+    public async Task<IActionResult> StripeWebhook()
     {
-        return Ok(new { received = true });
+        var webhookSecret = _configuration["AppSettings:StripeWebhookSecret"]
+            ?? _configuration["Stripe:WebhookSecret"]
+            ?? Environment.GetEnvironmentVariable("AppSettings__StripeWebhookSecret")
+            ?? Environment.GetEnvironmentVariable("STRIPE_WEBHOOK_SECRET");
+
+        if (string.IsNullOrWhiteSpace(webhookSecret)
+            || webhookSecret.Contains("REPLACE_ON_SERVER", StringComparison.OrdinalIgnoreCase)
+            || webhookSecret.TrimStart().StartsWith("__", StringComparison.Ordinal))
+        {
+            return StatusCode((int)HttpStatusCode.ServiceUnavailable,
+                new { error = "stripe_webhook_secret_not_configured" });
+        }
+
+        var signature = Request.Headers["Stripe-Signature"].FirstOrDefault();
+        if (string.IsNullOrWhiteSpace(signature))
+            return BadRequest(new { error = "stripe_signature_missing" });
+
+        using var reader = new StreamReader(Request.Body, Encoding.UTF8, leaveOpen: true);
+        var payload = await reader.ReadToEndAsync();
+        if (string.IsNullOrWhiteSpace(payload))
+            return BadRequest(new { error = "stripe_payload_empty" });
+
+        Stripe.Event stripeEvent;
+        try
+        {
+            // Signature verification must use the exact raw request body.
+            stripeEvent = EventUtility.ConstructEvent(payload, signature, webhookSecret);
+        }
+        catch (StripeException)
+        {
+            return BadRequest(new { error = "stripe_signature_invalid" });
+        }
+        catch (Exception)
+        {
+            return BadRequest(new { error = "stripe_payload_invalid" });
+        }
+
+        // Legacy behaviour sends ServicePromotion pushes only after a verified
+        // payment_intent.succeeded event. The target backend does not yet have
+        // the legacy recipient lookup + push adapter, so fail closed and let
+        // Stripe retry instead of acknowledging a paid promotion that was
+        // never delivered.
+        if (string.Equals(stripeEvent.Type, Events.PaymentIntentSucceeded, StringComparison.Ordinal))
+        {
+            var purpose = JObject.Parse(payload)["data"]?["object"]?["metadata"]?["purpose"]?.ToString();
+            if (string.Equals(purpose, "service_promotion", StringComparison.Ordinal))
+            {
+                return StatusCode((int)HttpStatusCode.ServiceUnavailable,
+                    new { error = "service_promotion_fulfilment_not_available" });
+            }
+        }
+
+        // The legacy Payment webhook ignores all other event types.
+        return Ok();
     }
 
     [HttpGet]
