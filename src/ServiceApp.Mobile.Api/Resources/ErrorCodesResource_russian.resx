@@ -1,0 +1,792 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <!-- 
+    Microsoft ResX Schema 
+    
+    Version 2.0
+    
+    The primary goals of this format is to allow a simple XML format 
+    that is mostly human readable. The generation and parsing of the 
+    various data types are done through the TypeConverter classes 
+    associated with the data types.
+    
+    Example:
+    
+    ... ado.net/XML headers & schema ...
+    <resheader name="resmimetype">text/microsoft-resx</resheader>
+    <resheader name="version">2.0</resheader>
+    <resheader name="reader">System.Resources.ResXResourceReader, System.Windows.Forms, ...</resheader>
+    <resheader name="writer">System.Resources.ResXResourceWriter, System.Windows.Forms, ...</resheader>
+    <data name="Name1"><value>this is my long string</value><comment>this is a comment</comment></data>
+    <data name="Color1" type="System.Drawing.Color, System.Drawing">Blue</data>
+    <data name="Bitmap1" mimetype="application/x-microsoft.net.object.binary.base64">
+        <value>[base64 mime encoded serialized .NET Framework object]</value>
+    </data>
+    <data name="Icon1" type="System.Drawing.Icon, System.Drawing" mimetype="application/x-microsoft.net.object.bytearray.base64">
+        <value>[base64 mime encoded string representing a byte array form of the .NET Framework object]</value>
+        <comment>This is a comment</comment>
+    </data>
+                
+    There are any number of "resheader" rows that contain simple 
+    name/value pairs.
+    
+    Each data row contains a name, and value. The row also contains a 
+    type or mimetype. Type corresponds to a .NET class that support 
+    text/value conversion through the TypeConverter architecture. 
+    Classes that don't support this are serialized and stored with the 
+    mimetype set.
+    
+    The mimetype is used for serialized objects, and tells the 
+    ResXResourceReader how to depersist the object. This is currently not 
+    extensible. For a given mimetype the value must be set accordingly:
+    
+    Note - application/x-microsoft.net.object.binary.base64 is the format 
+    that the ResXResourceWriter will generate, however the reader can 
+    read any of the formats listed below.
+    
+    mimetype: application/x-microsoft.net.object.binary.base64
+    value   : The object must be serialized with 
+            : System.Runtime.Serialization.Formatters.Binary.BinaryFormatter
+            : and then encoded with base64 encoding.
+    
+    mimetype: application/x-microsoft.net.object.soap.base64
+    value   : The object must be serialized with 
+            : System.Runtime.Serialization.Formatters.Soap.SoapFormatter
+            : and then encoded with base64 encoding.
+
+    mimetype: application/x-microsoft.net.object.bytearray.base64
+    value   : The object must be serialized into a byte array 
+            : using a System.ComponentModel.TypeConverter
+            : and then encoded with base64 encoding.
+    -->
+  <xsd:schema id="root" xmlns="" xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:msdata="urn:schemas-microsoft-com:xml-msdata">
+    <xsd:import namespace="http://www.w3.org/XML/1998/namespace" />
+    <xsd:element name="root" msdata:IsDataSet="true">
+      <xsd:complexType>
+        <xsd:choice maxOccurs="unbounded">
+          <xsd:element name="metadata">
+            <xsd:complexType>
+              <xsd:sequence>
+                <xsd:element name="value" type="xsd:string" minOccurs="0" />
+              </xsd:sequence>
+              <xsd:attribute name="name" use="required" type="xsd:string" />
+              <xsd:attribute name="type" type="xsd:string" />
+              <xsd:attribute name="mimetype" type="xsd:string" />
+              <xsd:attribute ref="xml:space" />
+            </xsd:complexType>
+          </xsd:element>
+          <xsd:element name="assembly">
+            <xsd:complexType>
+              <xsd:attribute name="alias" type="xsd:string" />
+              <xsd:attribute name="name" type="xsd:string" />
+            </xsd:complexType>
+          </xsd:element>
+          <xsd:element name="data">
+            <xsd:complexType>
+              <xsd:sequence>
+                <xsd:element name="value" type="xsd:string" minOccurs="0" msdata:Ordinal="1" />
+                <xsd:element name="comment" type="xsd:string" minOccurs="0" msdata:Ordinal="2" />
+              </xsd:sequence>
+              <xsd:attribute name="name" type="xsd:string" use="required" msdata:Ordinal="1" />
+              <xsd:attribute name="type" type="xsd:string" msdata:Ordinal="3" />
+              <xsd:attribute name="mimetype" type="xsd:string" msdata:Ordinal="4" />
+              <xsd:attribute ref="xml:space" />
+            </xsd:complexType>
+          </xsd:element>
+          <xsd:element name="resheader">
+            <xsd:complexType>
+              <xsd:sequence>
+                <xsd:element name="value" type="xsd:string" minOccurs="0" msdata:Ordinal="1" />
+              </xsd:sequence>
+              <xsd:attribute name="name" type="xsd:string" use="required" />
+            </xsd:complexType>
+          </xsd:element>
+        </xsd:choice>
+      </xsd:complexType>
+    </xsd:element>
+  </xsd:schema>
+  <resheader name="resmimetype">
+    <value>text/microsoft-resx</value>
+  </resheader>
+  <resheader name="version">
+    <value>2.0</value>
+  </resheader>
+  <resheader name="reader">
+    <value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <resheader name="writer">
+    <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <data name="E004" xml:space="preserve">
+    <value>Неверный номер телефона</value>
+  </data>
+  <data name="E006" xml:space="preserve">
+    <value>Неверный код SMS</value>
+  </data>
+  <data name="E007" xml:space="preserve">
+    <value>SMS-код пуст</value>
+  </data>
+  <data name="E030" xml:space="preserve">
+    <value>Неверный код подтверждения</value>
+  </data>
+  <data name="E031" xml:space="preserve">
+    <value>Пользователь уже существует</value>
+  </data>
+  <data name="E036" xml:space="preserve">
+    <value>Пользователь с запрошенной авторизацией уже существует</value>
+  </data>
+  <data name="E039" xml:space="preserve">
+    <value>Недопустимый идентификатор заказа</value>
+  </data>
+  <data name="E072" xml:space="preserve">
+    <value>Язык не найден</value>
+  </data>
+  <data name="E074" xml:space="preserve">
+    <value>Отсутствие логина</value>
+  </data>
+  <data name="E075" xml:space="preserve">
+    <value>Неверный формат входа</value>
+  </data>
+  <data name="E076" xml:space="preserve">
+    <value>Неверная длина логина</value>
+  </data>
+  <data name="E077" xml:space="preserve">
+    <value>Отсутствие телефона</value>
+  </data>
+  <data name="E078" xml:space="preserve">
+    <value>Недопустимый формат телефона</value>
+  </data>
+  <data name="E079" xml:space="preserve">
+    <value>Недопустимая длина телефона</value>
+  </data>
+  <data name="E080" xml:space="preserve">
+    <value>Отсутствие пароля</value>
+  </data>
+  <data name="E081" xml:space="preserve">
+    <value>Пароль слишком короткий</value>
+  </data>
+  <data name="E082" xml:space="preserve">
+    <value>Пароль слишком длинный</value>
+  </data>
+  <data name="E083" xml:space="preserve">
+    <value>Неиспользуемый идентификатор страны</value>
+  </data>
+  <data name="E084" xml:space="preserve">
+    <value>Отсутствие имени</value>
+  </data>
+  <data name="E085" xml:space="preserve">
+    <value>Неверный формат имени</value>
+  </data>
+  <data name="E086" xml:space="preserve">
+    <value>Недопустимая длина имени</value>
+  </data>
+  <data name="E087" xml:space="preserve">
+    <value>Отсутствие lasname</value>
+  </data>
+  <data name="E088" xml:space="preserve">
+    <value>Неверный формат lasname</value>
+  </data>
+  <data name="E089" xml:space="preserve">
+    <value>Недопустимая длина имени лазера</value>
+  </data>
+  <data name="E090" xml:space="preserve">
+    <value>Отсутствие улицы</value>
+  </data>
+  <data name="E091" xml:space="preserve">
+    <value>Неверный формат улицы</value>
+  </data>
+  <data name="E092" xml:space="preserve">
+    <value>Неверная длина улицы</value>
+  </data>
+  <data name="E093" xml:space="preserve">
+    <value>Отсутствие почтового индекса</value>
+  </data>
+  <data name="E094" xml:space="preserve">
+    <value>Неверная длина почтового индекса</value>
+  </data>
+  <data name="E095" xml:space="preserve">
+    <value>Отсутствие кода проверки</value>
+  </data>
+  <data name="E096" xml:space="preserve">
+    <value>Неверная длина кода подтверждения</value>
+  </data>
+  <data name="E097" xml:space="preserve">
+    <value>Отсутствие города</value>
+  </data>
+  <data name="E098" xml:space="preserve">
+    <value>Неверный формат города</value>
+  </data>
+  <data name="E099" xml:space="preserve">
+    <value>Неверная длина города</value>
+  </data>
+  <data name="E100" xml:space="preserve">
+    <value>Отсутствие типа учетной записи</value>
+  </data>
+  <data name="E101" xml:space="preserve">
+    <value>Отсутствие кода страны</value>
+  </data>
+  <data name="E102" xml:space="preserve">
+    <value>Недостаток номера</value>
+  </data>
+  <data name="E103" xml:space="preserve">
+    <value>Неверный формат номера</value>
+  </data>
+  <data name="E104" xml:space="preserve">
+    <value>Неверная длина номера</value>
+  </data>
+  <data name="E105" xml:space="preserve">
+    <value>отсутствие идентификатора страны</value>
+  </data>
+  <data name="E106" xml:space="preserve">
+    <value>Неверный формат идентификатора страны</value>
+  </data>
+  <data name="E107" xml:space="preserve">
+    <value>Неверное имя пользователя или пароль</value>
+  </data>
+  <data name="E112" xml:space="preserve">
+    <value>Язык не найден</value>
+  </data>
+  <data name="E113" xml:space="preserve">
+    <value>Не работает serviceId</value>
+  </data>
+  <data name="E114" xml:space="preserve">
+    <value>Расстояние не найдено</value>
+  </data>
+  <data name="E116" xml:space="preserve">
+    <value>Отсутствие логина</value>
+  </data>
+  <data name="E117" xml:space="preserve">
+    <value>Неверный формат входа</value>
+  </data>
+  <data name="E118" xml:space="preserve">
+    <value>Неверная длина логина</value>
+  </data>
+  <data name="E119" xml:space="preserve">
+    <value>Отсутствие номера телефона</value>
+  </data>
+  <data name="E120" xml:space="preserve">
+    <value>Неверный формат номера телефона</value>
+  </data>
+  <data name="E121" xml:space="preserve">
+    <value>Недопустимая длина номера телефона</value>
+  </data>
+  <data name="E122" xml:space="preserve">
+    <value>Лак пароля</value>
+  </data>
+  <data name="E123" xml:space="preserve">
+    <value>Пароль слишком короткий</value>
+  </data>
+  <data name="E124" xml:space="preserve">
+    <value>Пароль слишком длинный</value>
+  </data>
+  <data name="E125" xml:space="preserve">
+    <value>Отсутствие имени</value>
+  </data>
+  <data name="E126" xml:space="preserve">
+    <value>Неверный формат имени</value>
+  </data>
+  <data name="E127" xml:space="preserve">
+    <value>Неверная длина имени</value>
+  </data>
+  <data name="E128" xml:space="preserve">
+    <value>Отсутствие фамилии</value>
+  </data>
+  <data name="E129" xml:space="preserve">
+    <value>Неверный формат имени</value>
+  </data>
+  <data name="E130" xml:space="preserve">
+    <value>Неверная длина фамилии</value>
+  </data>
+  <data name="E131" xml:space="preserve">
+    <value>Отсутствие улицы</value>
+  </data>
+  <data name="E132" xml:space="preserve">
+    <value>Неверная уличная игра</value>
+  </data>
+  <data name="E133" xml:space="preserve">
+    <value>Недопустимая длина улицы</value>
+  </data>
+  <data name="E134" xml:space="preserve">
+    <value>Отсутствие почтового индекса</value>
+  </data>
+  <data name="E135" xml:space="preserve">
+    <value>Недопустимая длина почтового индекса</value>
+  </data>
+  <data name="E136" xml:space="preserve">
+    <value>Отсутствие кода проверки</value>
+  </data>
+  <data name="E137" xml:space="preserve">
+    <value>Неверная длина кода проверки</value>
+  </data>
+  <data name="E138" xml:space="preserve">
+    <value>Отсутствие города</value>
+  </data>
+  <data name="E139" xml:space="preserve">
+    <value>Неверный формат города</value>
+  </data>
+  <data name="E140" xml:space="preserve">
+    <value>Недопустимая длина города</value>
+  </data>
+  <data name="E141" xml:space="preserve">
+    <value>Отсутствие типа учетной записи</value>
+  </data>
+  <data name="E142" xml:space="preserve">
+    <value>Отсутствие кода страны</value>
+  </data>
+  <data name="E143" xml:space="preserve">
+    <value>Недостаток номера</value>
+  </data>
+  <data name="E144" xml:space="preserve">
+    <value>Неверный формат номера</value>
+  </data>
+  <data name="E145" xml:space="preserve">
+    <value>Недопустимая длина номера</value>
+  </data>
+  <data name="E146" xml:space="preserve">
+    <value>Отсутствие countryId</value>
+  </data>
+  <data name="E147" xml:space="preserve">
+    <value>Недопустимый идентификатор идентификатора страны</value>
+  </data>
+  <data name="E148" xml:space="preserve">
+    <value>Отсутствие названия компании</value>
+  </data>
+  <data name="E149" xml:space="preserve">
+    <value>Недопустимая длина имени компании</value>
+  </data>
+  <data name="E150" xml:space="preserve">
+    <value>Отсутствие электронной почты компании</value>
+  </data>
+  <data name="E151" xml:space="preserve">
+    <value>Неправильная компания e-mial</value>
+  </data>
+  <data name="E152" xml:space="preserve">
+    <value>Отсутствие описания компании</value>
+  </data>
+  <data name="E153" xml:space="preserve">
+    <value>Недопустимая длина описания компании</value>
+  </data>
+  <data name="E154" xml:space="preserve">
+    <value>Отсутствие сферы деятельности компании</value>
+  </data>
+  <data name="E155" xml:space="preserve">
+    <value>Недопустимая область деятельности компании</value>
+  </data>
+  <data name="E156" xml:space="preserve">
+    <value>Не существующая область бизнеса компании</value>
+  </data>
+  <data name="E157" xml:space="preserve">
+    <value>Неверный формат типа услуги</value>
+  </data>
+  <data name="E158" xml:space="preserve">
+    <value>Отсутствие налога</value>
+  </data>
+  <data name="E159" xml:space="preserve">
+    <value>Недопустимая длина TAX</value>
+  </data>
+  <data name="E160" xml:space="preserve">
+    <value>Неверный формат TAX</value>
+  </data>
+  <data name="E161" xml:space="preserve">
+    <value>Неправильный код уточнения</value>
+  </data>
+  <data name="E162" xml:space="preserve">
+    <value>Пользователь уже существует</value>
+  </data>
+  <data name="E164" xml:space="preserve">
+    <value>Страна не найдена</value>
+  </data>
+  <data name="E165" xml:space="preserve">
+    <value>Недопустимая длина электронной почты компании</value>
+  </data>
+  <data name="E166" xml:space="preserve">
+    <value>Адрес не найден в google API</value>
+  </data>
+  <data name="E167" xml:space="preserve">
+    <value>Адрес не работает в Google API</value>
+  </data>
+  <data name="E168" xml:space="preserve">
+    <value>Отсутствие идентификатора входного параметра (служебный идентификатор)</value>
+  </data>
+  <data name="E176" xml:space="preserve">
+    <value>Отсутствие места Тип</value>
+  </data>
+  <data name="E177" xml:space="preserve">
+    <value>Тип места не является числом</value>
+  </data>
+  <data name="E178" xml:space="preserve">
+    <value>Место Тип вне диапазона 100000000 - 100000002</value>
+  </data>
+  <data name="E179" xml:space="preserve">
+    <value>Отсутствие страны (происходит, когда место Тип равно 100000000)</value>
+  </data>
+  <data name="E180" xml:space="preserve">
+    <value>Недопустимый формат страны - не Guid (возникает, когда место Тип равно 100000000)</value>
+  </data>
+  <data name="E181" xml:space="preserve">
+    <value>Отсутствие улицы (происходит, когда место Тип равно 100000000)</value>
+  </data>
+  <data name="E182" xml:space="preserve">
+    <value>Неверная длина улицы (возникает, когда placeType равно 100000000)</value>
+  </data>
+  <data name="E183" xml:space="preserve">
+    <value>Отсутствие почтового кода (возникает, когда место Тип равно 100000000)</value>
+  </data>
+  <data name="E184" xml:space="preserve">
+    <value>Неверная длина почтового кода (возникает, когда место Тип равно 100000000)</value>
+  </data>
+  <data name="E185" xml:space="preserve">
+    <value>Отсутствие города (происходит, когда место Тип равно 100000000)</value>
+  </data>
+  <data name="E186" xml:space="preserve">
+    <value>Неверная длина города (возникает, когда место Тип равно 100000000)</value>
+  </data>
+  <data name="E187" xml:space="preserve">
+    <value>Недостаток номера (возникает, когда место Тип равно 100000000)</value>
+  </data>
+  <data name="E188" xml:space="preserve">
+    <value>Недопустимый формат номера (появляется, когда место Тип равно 100000000)</value>
+  </data>
+  <data name="E189" xml:space="preserve">
+    <value>Неверная длина номера (возникает, когда место Тип равно 100000000)</value>
+  </data>
+  <data name="E190" xml:space="preserve">
+    <value>Отсутствие lng (происходит, когда место Тип равно 100000002)</value>
+  </data>
+  <data name="E191" xml:space="preserve">
+    <value>Недопустимый формат lng (возникает, когда место Тип равно 100000002)</value>
+  </data>
+  <data name="E192" xml:space="preserve">
+    <value>Отсутствие lat (происходит, когда место Тип равно 100000002)</value>
+  </data>
+  <data name="E193" xml:space="preserve">
+    <value>Недопустимый формат латинского шрифта (появляется, когда место Тип равно 100000002)</value>
+  </data>
+  <data name="E194" xml:space="preserve">
+    <value>Недействительные координаты (происходит, когда место Тип равно 100000002)</value>
+  </data>
+  <data name="E195" xml:space="preserve">
+    <value>Координаты не найдены (происходит, когда место Тип равно 100000000)</value>
+  </data>
+  <data name="E196" xml:space="preserve">
+    <value>Недействительная дата начала</value>
+  </data>
+  <data name="E197" xml:space="preserve">
+    <value>Более 3 фотографий</value>
+  </data>
+  <data name="E200" xml:space="preserve">
+    <value>Файл не в формате JPG</value>
+  </data>
+  <data name="E201" xml:space="preserve">
+    <value>Не найдено в базе данных</value>
+  </data>
+  <data name="E202" xml:space="preserve">
+    <value>Недопустимая дата окончания</value>
+  </data>
+  <data name="E203" xml:space="preserve">
+    <value>Отсутствие обслуживания Провайдеры или поставщики услуг пусты</value>
+  </data>
+  <data name="E204" xml:space="preserve">
+    <value>Неверный формат поставщиков услуг (не ориентирован)</value>
+  </data>
+  <data name="E207" xml:space="preserve">
+    <value>Отсутствие идентификатора пользователя</value>
+  </data>
+  <data name="E208" xml:space="preserve">
+    <value>Недопустимое значение параметра идентификатора пользователя</value>
+  </data>
+  <data name="E214" xml:space="preserve">
+    <value>Пользователь не найден</value>
+  </data>
+  <data name="E215" xml:space="preserve">
+    <value>Отсутствие входного параметра</value>
+  </data>
+  <data name="E216" xml:space="preserve">
+    <value>Отсутствие места Тип</value>
+  </data>
+  <data name="E217" xml:space="preserve">
+    <value>Тип места не является числом</value>
+  </data>
+  <data name="E218" xml:space="preserve">
+    <value>Отсутствие страны (происходит, когда место Тип равно 100000000)</value>
+  </data>
+  <data name="E219" xml:space="preserve">
+    <value>Недопустимый формат страны (не Guid) (возникает, когда место Тип равно 100000000)</value>
+  </data>
+  <data name="E220" xml:space="preserve">
+    <value>Отсутствие улицы (происходит, когда место Тип равно 100000000)</value>
+  </data>
+  <data name="E221" xml:space="preserve">
+    <value>Неверная длина улицы (появляется, когда место Тип равно 100000000)</value>
+  </data>
+  <data name="E222" xml:space="preserve">
+    <value>Отсутствие почтового кода (возникает, когда место Тип равно 100000000)</value>
+  </data>
+  <data name="E223" xml:space="preserve">
+    <value>Неверная длина почтового кода (возникает, когда место Тип равно 100000000)</value>
+  </data>
+  <data name="E224" xml:space="preserve">
+    <value>Отсутствие города (происходит, когда место Тип равно 100000000)</value>
+  </data>
+  <data name="E225" xml:space="preserve">
+    <value>Неверная длина города (возникает, когда место Тип равно 100000000)</value>
+  </data>
+  <data name="E226" xml:space="preserve">
+    <value>Недостаток номера (возникает, когда место Тип равно 100000000)</value>
+  </data>
+  <data name="E227" xml:space="preserve">
+    <value>Недопустимый формат номера (появляется, когда место Тип равно 100000000)</value>
+  </data>
+  <data name="E228" xml:space="preserve">
+    <value>Неверная длина номера (возникает, когда место Тип равно 100000000)</value>
+  </data>
+  <data name="E229" xml:space="preserve">
+    <value>Отсутствие lng (происходит, когда место Тип равно 100000002)</value>
+  </data>
+  <data name="E230" xml:space="preserve">
+    <value>Недопустимый формат lng (возникает, когда место Тип равно 100000002)</value>
+  </data>
+  <data name="E231" xml:space="preserve">
+    <value>Отсутствие lat (происходит, когда место Тип равно 100000002)</value>
+  </data>
+  <data name="E232" xml:space="preserve">
+    <value>Недопустимый формат латинского шрифта (появляется, когда место Тип равно 100000002)</value>
+  </data>
+  <data name="E233" xml:space="preserve">
+    <value>Недопустимые координаты (возникает, когда место Тип равно 100000002)</value>
+  </data>
+  <data name="E235" xml:space="preserve">
+    <value>Координаты не найдены (происходит, когда место Тип равно 100000000)</value>
+  </data>
+  <data name="E236" xml:space="preserve">
+    <value>Сервис не существует в базе данных</value>
+  </data>
+  <data name="E237" xml:space="preserve">
+    <value>Описание проблемы содержит более 5000 символов</value>
+  </data>
+  <data name="E238" xml:space="preserve">
+    <value>Отсутствие требуемого идентификатора группы обслуживания</value>
+  </data>
+  <data name="E239" xml:space="preserve">
+    <value>Недопустимое значение параметра Service GroupId</value>
+  </data>
+  <data name="E243" xml:space="preserve">
+    <value>Место Тип spoza zakresu 100000000 - 100000002</value>
+  </data>
+  <data name="E246" xml:space="preserve">
+    <value>Ошибка проверки токена</value>
+  </data>
+  <data name="E248" xml:space="preserve">
+    <value>Отсутствие идентификатора запроса на обслуживание</value>
+  </data>
+  <data name="E249" xml:space="preserve">
+    <value>Недопустимое значение параметра Id запроса службы</value>
+  </data>
+  <data name="E252" xml:space="preserve">
+    <value>Неверная дата начала службы</value>
+  </data>
+  <data name="E253" xml:space="preserve">
+    <value>Сервис уже оценен</value>
+  </data>
+  <data name="E254" xml:space="preserve">
+    <value>Рейтинг необходим</value>
+  </data>
+  <data name="E255" xml:space="preserve">
+    <value>Рейтинг должен быть от 1 до 5</value>
+  </data>
+  <data name="E256" xml:space="preserve">
+    <value>Требуется мнение</value>
+  </data>
+  <data name="E257" xml:space="preserve">
+    <value>Недопустимый идентификатор страны</value>
+  </data>
+  <data name="E258" xml:space="preserve">
+    <value>Идентификатор службы не существует</value>
+  </data>
+  <data name="E259" xml:space="preserve">
+    <value>Заказ уже отклонен</value>
+  </data>
+  <data name="E260" xml:space="preserve">
+    <value>Заказ уже принят</value>
+  </data>
+  <data name="E261" xml:space="preserve">
+    <value>Отсутствие электронной почты</value>
+  </data>
+  <data name="E262" xml:space="preserve">
+    <value>Неверный почтовый ящик</value>
+  </data>
+  <data name="E263" xml:space="preserve">
+    <value>Длительная электронная почта</value>
+  </data>
+  <data name="E264" xml:space="preserve">
+    <value>Не существующий идентификатор типа учетной записи</value>
+  </data>
+  <data name="E265" xml:space="preserve">
+    <value>Отсутствие идентификаторов обслуживания</value>
+  </data>
+  <data name="E266" xml:space="preserve">
+    <value>Недействительный идентификатор службы</value>
+  </data>
+  <data name="E267" xml:space="preserve">
+    <value>Неиспользуемый идентификатор страны</value>
+  </data>
+  <data name="E268" xml:space="preserve">
+    <value>Невозможно изменить тип учетной записи от поставщика к клиенту</value>
+  </data>
+  <data name="E269" xml:space="preserve">
+    <value>Электронная почта уже существует для другого клиента</value>
+  </data>
+  <data name="E270" xml:space="preserve">
+    <value>Вход не существует</value>
+  </data>
+  <data name="E271" xml:space="preserve">
+    <value>Отсутствие адреса электронной почты в профиле</value>
+  </data>
+  <data name="E272" xml:space="preserve">
+    <value>В CRM для этой учетной записи не существует электронной почты</value>
+  </data>
+  <data name="E273" xml:space="preserve">
+    <value>Учетная запись в CRM для отправки сообщений не существует</value>
+  </data>
+  <data name="E274" xml:space="preserve">
+    <value>Имя пользователя требуется</value>
+  </data>
+  <data name="E275" xml:space="preserve">
+    <value>необходим пароль</value>
+  </data>
+  <data name="E276" xml:space="preserve">
+    <value>Отсутствие идентификатора устройства</value>
+  </data>
+  <data name="E277" xml:space="preserve">
+    <value>Отсутствие ручки</value>
+  </data>
+  <data name="E278" xml:space="preserve">
+    <value>Недопустимое значение платформы</value>
+  </data>
+  <data name="E279" xml:space="preserve">
+    <value>Регистрация для данного устройства не существует</value>
+  </data>
+  <data name="E280" xml:space="preserve">
+    <value>Недопустимый токен!</value>
+  </data>
+  <data name="E281" xml:space="preserve">
+    <value>Допустимая учетная запись. Значение типа 100000009.</value>
+  </data>
+  <data name="E282" xml:space="preserve">
+    <value>Допустимая учетная запись. Значение типа 100000006</value>
+  </data>
+  <data name="E283" xml:space="preserve">
+    <value>Отсутствие имени</value>
+  </data>
+  <data name="E284" xml:space="preserve">
+    <value>Недопустимая длина имени</value>
+  </data>
+  <data name="E285" xml:space="preserve">
+    <value>Недостаток номера карты</value>
+  </data>
+  <data name="E286" xml:space="preserve">
+    <value>Неверная длина номера кредитной карты</value>
+  </data>
+  <data name="E287" xml:space="preserve">
+    <value>Недопустимый формат кредитной карты</value>
+  </data>
+  <data name="E288" xml:space="preserve">
+    <value>Доступное значение Exp Month находится в диапазоне 1-12</value>
+  </data>
+  <data name="E289" xml:space="preserve">
+    <value>Доступное значение Exp Year находится в диапазоне 11-50</value>
+  </data>
+  <data name="E290" xml:space="preserve">
+    <value>Неверный тип кредитной карты. Доступные значения: {0}</value>
+  </data>
+  <data name="E291" xml:space="preserve">
+    <value>Отсутствие кода страны</value>
+  </data>
+  <data name="E292" xml:space="preserve">
+    <value>Неверный формат кода CVV</value>
+  </data>
+  <data name="E293" xml:space="preserve">
+    <value>Пользователь уже зарегистрировал кредитную карту</value>
+  </data>
+  <data name="E294" xml:space="preserve">
+    <value>Пользователь не зарегистрировал открытку</value>
+  </data>
+  <data name="E295" xml:space="preserve">
+    <value>У вас нет зарегистрированной кредитной карты, необходимой для принятия заказа</value>
+  </data>
+  <data name="E296" xml:space="preserve">
+    <value>Статус вашей кредитной карты недействителен</value>
+  </data>
+  <data name="E297" xml:space="preserve">
+    <value>неверный пароль</value>
+  </data>
+  <data name="E298" xml:space="preserve">
+    <value>Вы не привязаны к сообществу</value>
+  </data>
+  <data name="E299" xml:space="preserve">
+    <value>Отсутствие темы</value>
+  </data>
+  <data name="E300" xml:space="preserve">
+    <value>Отсутствие описания</value>
+  </data>
+  <data name="E301" xml:space="preserve">
+    <value>Отсутствие субъектного идентификатора</value>
+  </data>
+  <data name="E302" xml:space="preserve">
+    <value>Недопустимый идентификатор объекта</value>
+  </data>
+  <data name="E303" xml:space="preserve">
+    <value>Несуществующий идентификатор транзакции</value>
+  </data>
+  <data name="E304" xml:space="preserve">
+    <value>Идентификатор транзакции требуется</value>
+  </data>
+  <data name="E305" xml:space="preserve">
+    <value>Неверное значение широты</value>
+  </data>
+  <data name="E306" xml:space="preserve">
+    <value>Неверное значение долготы</value>
+  </data>
+  <data name="E310" xml:space="preserve">
+    <value>Недопустимое значение суммы</value>
+  </data>
+  <data name="E500" xml:space="preserve">
+    <value>Неожиданная ошибка</value>
+  </data>
+  <data name="E501" xml:space="preserve">
+    <value>Доступ закрыт</value>
+  </data>
+  <data name="E502" xml:space="preserve">
+    <value>Отсутствие требуемого входного параметра</value>
+  </data>
+  <data name="E503" xml:space="preserve">
+    <value>Отказано в доступе API</value>
+  </data>
+  <data name="E605" xml:space="preserve">
+    <value>Пользователь с указанным вами адресом электронной почты уже существует</value>
+  </data>
+  <data name="E606" xml:space="preserve">
+    <value>Отправитель не найден в CRM</value>
+  </data>
+  <data name="E607" xml:space="preserve">
+    <value>Ошибка при отправке письма</value>
+  </data>
+  <data name="E608" xml:space="preserve">
+    <value>Электронная почта не указана с этим токеном</value>
+  </data>
+  <data name="E609" xml:space="preserve">
+    <value>Не могу найти или зарегистрировать пользователя</value>
+  </data>
+  <data name="E610" xml:space="preserve">
+    <value>Не удается получить данные из Facebook с помощью этого токена</value>
+  </data>
+  <data name="E611" xml:space="preserve">
+    <value>Пользователь с указанным вами телефоном уже существует</value>
+  </data>
+  <data name="E612" xml:space="preserve">
+    <value>Не могу найти пользователя в базе данных</value>
+  </data>
+  <data name="E613" xml:space="preserve">
+    <value>Получатель не найден в CRM</value>
+  </data>
+</root>

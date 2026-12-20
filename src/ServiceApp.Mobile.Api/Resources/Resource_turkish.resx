@@ -1,0 +1,1326 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <!-- 
+    Microsoft ResX Schema 
+    
+    Version 2.0
+    
+    The primary goals of this format is to allow a simple XML format 
+    that is mostly human readable. The generation and parsing of the 
+    various data types are done through the TypeConverter classes 
+    associated with the data types.
+    
+    Example:
+    
+    ... ado.net/XML headers & schema ...
+    <resheader name="resmimetype">text/microsoft-resx</resheader>
+    <resheader name="version">2.0</resheader>
+    <resheader name="reader">System.Resources.ResXResourceReader, System.Windows.Forms, ...</resheader>
+    <resheader name="writer">System.Resources.ResXResourceWriter, System.Windows.Forms, ...</resheader>
+    <data name="Name1"><value>this is my long string</value><comment>this is a comment</comment></data>
+    <data name="Color1" type="System.Drawing.Color, System.Drawing">Blue</data>
+    <data name="Bitmap1" mimetype="application/x-microsoft.net.object.binary.base64">
+        <value>[base64 mime encoded serialized .NET Framework object]</value>
+    </data>
+    <data name="Icon1" type="System.Drawing.Icon, System.Drawing" mimetype="application/x-microsoft.net.object.bytearray.base64">
+        <value>[base64 mime encoded string representing a byte array form of the .NET Framework object]</value>
+        <comment>This is a comment</comment>
+    </data>
+                
+    There are any number of "resheader" rows that contain simple 
+    name/value pairs.
+    
+    Each data row contains a name, and value. The row also contains a 
+    type or mimetype. Type corresponds to a .NET class that support 
+    text/value conversion through the TypeConverter architecture. 
+    Classes that don't support this are serialized and stored with the 
+    mimetype set.
+    
+    The mimetype is used for serialized objects, and tells the 
+    ResXResourceReader how to depersist the object. This is currently not 
+    extensible. For a given mimetype the value must be set accordingly:
+    
+    Note - application/x-microsoft.net.object.binary.base64 is the format 
+    that the ResXResourceWriter will generate, however the reader can 
+    read any of the formats listed below.
+    
+    mimetype: application/x-microsoft.net.object.binary.base64
+    value   : The object must be serialized with 
+            : System.Runtime.Serialization.Formatters.Binary.BinaryFormatter
+            : and then encoded with base64 encoding.
+    
+    mimetype: application/x-microsoft.net.object.soap.base64
+    value   : The object must be serialized with 
+            : System.Runtime.Serialization.Formatters.Soap.SoapFormatter
+            : and then encoded with base64 encoding.
+
+    mimetype: application/x-microsoft.net.object.bytearray.base64
+    value   : The object must be serialized into a byte array 
+            : using a System.ComponentModel.TypeConverter
+            : and then encoded with base64 encoding.
+    -->
+  <xsd:schema id="root" xmlns="" xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:msdata="urn:schemas-microsoft-com:xml-msdata">
+    <xsd:import namespace="http://www.w3.org/XML/1998/namespace" />
+    <xsd:element name="root" msdata:IsDataSet="true">
+      <xsd:complexType>
+        <xsd:choice maxOccurs="unbounded">
+          <xsd:element name="metadata">
+            <xsd:complexType>
+              <xsd:sequence>
+                <xsd:element name="value" type="xsd:string" minOccurs="0" />
+              </xsd:sequence>
+              <xsd:attribute name="name" use="required" type="xsd:string" />
+              <xsd:attribute name="type" type="xsd:string" />
+              <xsd:attribute name="mimetype" type="xsd:string" />
+              <xsd:attribute ref="xml:space" />
+            </xsd:complexType>
+          </xsd:element>
+          <xsd:element name="assembly">
+            <xsd:complexType>
+              <xsd:attribute name="alias" type="xsd:string" />
+              <xsd:attribute name="name" type="xsd:string" />
+            </xsd:complexType>
+          </xsd:element>
+          <xsd:element name="data">
+            <xsd:complexType>
+              <xsd:sequence>
+                <xsd:element name="value" type="xsd:string" minOccurs="0" msdata:Ordinal="1" />
+                <xsd:element name="comment" type="xsd:string" minOccurs="0" msdata:Ordinal="2" />
+              </xsd:sequence>
+              <xsd:attribute name="name" type="xsd:string" use="required" msdata:Ordinal="1" />
+              <xsd:attribute name="type" type="xsd:string" msdata:Ordinal="3" />
+              <xsd:attribute name="mimetype" type="xsd:string" msdata:Ordinal="4" />
+              <xsd:attribute ref="xml:space" />
+            </xsd:complexType>
+          </xsd:element>
+          <xsd:element name="resheader">
+            <xsd:complexType>
+              <xsd:sequence>
+                <xsd:element name="value" type="xsd:string" minOccurs="0" msdata:Ordinal="1" />
+              </xsd:sequence>
+              <xsd:attribute name="name" type="xsd:string" use="required" />
+            </xsd:complexType>
+          </xsd:element>
+        </xsd:choice>
+      </xsd:complexType>
+    </xsd:element>
+  </xsd:schema>
+  <resheader name="resmimetype">
+    <value>text/microsoft-resx</value>
+  </resheader>
+  <resheader name="version">
+    <value>2.0</value>
+  </resheader>
+  <resheader name="reader">
+    <value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <resheader name="writer">
+    <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <data name="Account" xml:space="preserve">
+    <value>hesap</value>
+  </data>
+  <data name="Accountant" xml:space="preserve">
+    <value>Muhasebeci</value>
+  </data>
+  <data name="AccountDetails" xml:space="preserve">
+    <value>Hesap detayları</value>
+  </data>
+  <data name="Accounts" xml:space="preserve">
+    <value>Hesaplar</value>
+  </data>
+  <data name="AccountSettings" xml:space="preserve">
+    <value>Hesap ayarları</value>
+  </data>
+  <data name="AccountStatus" xml:space="preserve">
+    <value>Hesap durumu</value>
+  </data>
+  <data name="AccountTypeName100000006" xml:space="preserve">
+    <value>sağlayan</value>
+  </data>
+  <data name="AccountTypeName100000009" xml:space="preserve">
+    <value>müşteri</value>
+  </data>
+  <data name="Actions" xml:space="preserve">
+    <value>Eylemler</value>
+  </data>
+  <data name="Acts" xml:space="preserve">
+    <value>Hareketler</value>
+  </data>
+  <data name="AdAdds" xml:space="preserve">
+    <value>İlan ekle</value>
+  </data>
+  <data name="AddDocument" xml:space="preserve">
+    <value>Belge ekle</value>
+  </data>
+  <data name="AddFailure" xml:space="preserve">
+    <value>Hata ekle</value>
+  </data>
+  <data name="AdditionalIncome" xml:space="preserve">
+    <value>Ek gelir</value>
+  </data>
+  <data name="AddReading" xml:space="preserve">
+    <value>Okuma ekle</value>
+  </data>
+  <data name="Address" xml:space="preserve">
+    <value>Adres</value>
+  </data>
+  <data name="AdEdit" xml:space="preserve">
+    <value>Reklamı düzenle</value>
+  </data>
+  <data name="Admin" xml:space="preserve">
+    <value>yönetim</value>
+  </data>
+  <data name="Administration" xml:space="preserve">
+    <value>yönetim</value>
+  </data>
+  <data name="AdSave" xml:space="preserve">
+    <value>İlan Ver</value>
+  </data>
+  <data name="AdvancesRent" xml:space="preserve">
+    <value>Kira avansı</value>
+  </data>
+  <data name="AllCosts" xml:space="preserve">
+    <value>Tüm masraflar</value>
+  </data>
+  <data name="AllRevenues" xml:space="preserve">
+    <value>Tüm gelirler</value>
+  </data>
+  <data name="Amount" xml:space="preserve">
+    <value>Miktar</value>
+  </data>
+  <data name="AmountAdvanceRent" xml:space="preserve">
+    <value>Kira avansı miktarı</value>
+  </data>
+  <data name="AmountCommercialPremises" xml:space="preserve">
+    <value>Ticari tesislerin miktarı</value>
+  </data>
+  <data name="AmountDeposit" xml:space="preserve">
+    <value>Depozito miktarı</value>
+  </data>
+  <data name="AmountPaid" xml:space="preserve">
+    <value>Ödenen tutar</value>
+  </data>
+  <data name="AmountToPay" xml:space="preserve">
+    <value>Ödenecek miktar</value>
+  </data>
+  <data name="AnnualReport" xml:space="preserve">
+    <value>Yıllık rapor</value>
+  </data>
+  <data name="ApartmentNo" xml:space="preserve">
+    <value>Apartman No</value>
+  </data>
+  <data name="APILoginError" xml:space="preserve">
+    <value>Hata: Kimlik doğrulama başarısız.</value>
+  </data>
+  <data name="APIncorectToken" xml:space="preserve">
+    <value>Yanlış Jeton</value>
+  </data>
+  <data name="Applications" xml:space="preserve">
+    <value>Pazaryeri</value>
+  </data>
+  <data name="AppliesTo" xml:space="preserve">
+    <value>Için geçerlidir</value>
+  </data>
+  <data name="AssignedTo" xml:space="preserve">
+    <value>Atandı</value>
+  </data>
+  <data name="AverageConsumptionHotWater" xml:space="preserve">
+    <value>Ortalama tüketim m3 sıcak su</value>
+  </data>
+  <data name="AverageConsumptionWaterPerCapita" xml:space="preserve">
+    <value>Kişi başına düşen ortalama tüketim m3</value>
+  </data>
+  <data name="BackList" xml:space="preserve">
+    <value>Listeye geri dön</value>
+  </data>
+  <data name="BackToListAccounts" xml:space="preserve">
+    <value>Hesap listesine geri dön</value>
+  </data>
+  <data name="BackToListEmails" xml:space="preserve">
+    <value>Listeye geri dön Postalar</value>
+  </data>
+  <data name="Balance" xml:space="preserve">
+    <value>Denge</value>
+  </data>
+  <data name="BalanceCommunity" xml:space="preserve">
+    <value>Topluluğun dengesi</value>
+  </data>
+  <data name="BankAccountNumber" xml:space="preserve">
+    <value>banka hesabı numarası</value>
+  </data>
+  <data name="Basement" xml:space="preserve">
+    <value>Bodrum kat</value>
+  </data>
+  <data name="Basic" xml:space="preserve">
+    <value>Temel</value>
+  </data>
+  <data name="Bill" xml:space="preserve">
+    <value>fatura</value>
+  </data>
+  <data name="BillDeleteError" xml:space="preserve">
+    <value>Kaldırma başarısız oldu. Nedeni: CRM'de bir hata oluştu.</value>
+  </data>
+  <data name="BillDeleteOk" xml:space="preserve">
+    <value>Kaldırma başarıyla tamamlandı.</value>
+  </data>
+  <data name="BillErrorNoCommunity" xml:space="preserve">
+    <value>Kaydetme başarısız oldu. Nedeni: seçilen topluluk eksikliği.</value>
+  </data>
+  <data name="BillErrorTextEmpty" xml:space="preserve">
+    <value>Kaydetme başarısız oldu. Nedeni: veri eksikliği veya yetersiz doldurulması.</value>
+  </data>
+  <data name="Board" xml:space="preserve">
+    <value>Pano</value>
+  </data>
+  <data name="Building" xml:space="preserve">
+    <value>bina</value>
+  </data>
+  <data name="BuildingInsurance" xml:space="preserve">
+    <value>Bina sigortası</value>
+  </data>
+  <data name="Business" xml:space="preserve">
+    <value>iş</value>
+  </data>
+  <data name="Calendar" xml:space="preserve">
+    <value>Takvim</value>
+  </data>
+  <data name="CarPark" xml:space="preserve">
+    <value>Otopark</value>
+  </data>
+  <data name="CaseDescription" xml:space="preserve">
+    <value>Vaka Tanımı</value>
+  </data>
+  <data name="CaseNumber" xml:space="preserve">
+    <value>Vaka numarası</value>
+  </data>
+  <data name="Cause" xml:space="preserve">
+    <value>Sebeb olmak</value>
+  </data>
+  <data name="CentralHeating" xml:space="preserve">
+    <value>Merkezi ısıtma</value>
+  </data>
+  <data name="Certificates" xml:space="preserve">
+    <value>Sertifikalar</value>
+  </data>
+  <data name="ChangeLanguage" xml:space="preserve">
+    <value>Dili değiştir</value>
+  </data>
+  <data name="ChangePassword" xml:space="preserve">
+    <value>Şifreni değiştir</value>
+  </data>
+  <data name="ChangePasswordInfo" xml:space="preserve">
+    <value>Sistemde şifreyi değiştirmek</value>
+  </data>
+  <data name="ChooseIanguage" xml:space="preserve">
+    <value>dil seçiniz</value>
+  </data>
+  <data name="ChooseYourDestiny" xml:space="preserve">
+    <value>Kaderini seç</value>
+  </data>
+  <data name="ChooseYourLanguagePanel" xml:space="preserve">
+    <value>Dil panelinizi seçin</value>
+  </data>
+  <data name="City" xml:space="preserve">
+    <value>Kent</value>
+  </data>
+  <data name="ClassifiedAds" xml:space="preserve">
+    <value>Sınıflandırılmış reklamlar</value>
+  </data>
+  <data name="Client" xml:space="preserve">
+    <value>müşteri</value>
+  </data>
+  <data name="Close" xml:space="preserve">
+    <value>Kapat</value>
+  </data>
+  <data name="Collapse" xml:space="preserve">
+    <value>Çöküş</value>
+  </data>
+  <data name="Community" xml:space="preserve">
+    <value>Topluluk</value>
+  </data>
+  <data name="CompanyBusinessArea100000000" xml:space="preserve">
+    <value>1 km</value>
+  </data>
+  <data name="CompanyBusinessArea100000001" xml:space="preserve">
+    <value>2 km</value>
+  </data>
+  <data name="CompanyBusinessArea100000002" xml:space="preserve">
+    <value>5 km</value>
+  </data>
+  <data name="CompanyBusinessArea100000003" xml:space="preserve">
+    <value>10 km</value>
+  </data>
+  <data name="CompanyBusinessArea100000004" xml:space="preserve">
+    <value>20 km</value>
+  </data>
+  <data name="CompanyBusinessArea100000005" xml:space="preserve">
+    <value>50 km</value>
+  </data>
+  <data name="CompanyBusinessArea100000006" xml:space="preserve">
+    <value>100 km</value>
+  </data>
+  <data name="CompanyBusinessArea100000007" xml:space="preserve">
+    <value>200 km</value>
+  </data>
+  <data name="CompanyBusinessArea100000008" xml:space="preserve">
+    <value>500 km</value>
+  </data>
+  <data name="CompanyBusinessArea100000009" xml:space="preserve">
+    <value>1000 km</value>
+  </data>
+  <data name="CompanyBusinessArea100000010" xml:space="preserve">
+    <value>2000 km</value>
+  </data>
+  <data name="CompanyBusinessArea100000011" xml:space="preserve">
+    <value>5000 km</value>
+  </data>
+  <data name="CompanyBusinessArea100000012" xml:space="preserve">
+    <value>10000 km</value>
+  </data>
+  <data name="ComponentsRent" xml:space="preserve">
+    <value>Kira bileşenleri</value>
+  </data>
+  <data name="Condition" xml:space="preserve">
+    <value>Şart</value>
+  </data>
+  <data name="Contact" xml:space="preserve">
+    <value>Temas</value>
+  </data>
+  <data name="ContactNoAdded" xml:space="preserve">
+    <value>Kişiler eklenmiyor</value>
+  </data>
+  <data name="ContactNoClientError" xml:space="preserve">
+    <value>Kişinin tanımlı bir müşterisi olmadığı için adresi alamıyoruz.</value>
+  </data>
+  <data name="ContactNumber" xml:space="preserve">
+    <value>İletişim numarası</value>
+  </data>
+  <data name="Content" xml:space="preserve">
+    <value>içerik</value>
+  </data>
+  <data name="Correspondence" xml:space="preserve">
+    <value>Yazışma</value>
+  </data>
+  <data name="CounterReadValue" xml:space="preserve">
+    <value>Sayaç okuma değeri</value>
+  </data>
+  <data name="CounterReadValueText" xml:space="preserve">
+    <value>Bu noktada sayaç okumayı eklersiniz</value>
+  </data>
+  <data name="Counters" xml:space="preserve">
+    <value>Sayaçlar</value>
+  </data>
+  <data name="CounterType" xml:space="preserve">
+    <value>Sayaç tipi</value>
+  </data>
+  <data name="Country" xml:space="preserve">
+    <value>ülke</value>
+  </data>
+  <data name="CreationDate" xml:space="preserve">
+    <value>Oluşturulma tarihi</value>
+  </data>
+  <data name="CurrentlTthereAccounts" xml:space="preserve">
+    <value>Şu anda hesap yok</value>
+  </data>
+  <data name="Dashboard" xml:space="preserve">
+    <value>gösterge paneli</value>
+  </data>
+  <data name="Date" xml:space="preserve">
+    <value>tarih</value>
+  </data>
+  <data name="DateReading" xml:space="preserve">
+    <value>Okuma tarihi</value>
+  </data>
+  <data name="Days" xml:space="preserve">
+    <value>günler</value>
+  </data>
+  <data name="Defects" xml:space="preserve">
+    <value>Kusur</value>
+  </data>
+  <data name="Delete" xml:space="preserve">
+    <value>silmek</value>
+  </data>
+  <data name="DesignAndImplementation" xml:space="preserve">
+    <value>Tasarım ve Uygulama</value>
+  </data>
+  <data name="Designation" xml:space="preserve">
+    <value>tayin</value>
+  </data>
+  <data name="Destiny" xml:space="preserve">
+    <value>Kader</value>
+  </data>
+  <data name="DetailsBalance" xml:space="preserve">
+    <value>Dengenin bileşenlerinin detayları</value>
+  </data>
+  <data name="DetailsCounter" xml:space="preserve">
+    <value>Detaylar sayacı</value>
+  </data>
+  <data name="DetailsEMail" xml:space="preserve">
+    <value>E-postanın detayları</value>
+  </data>
+  <data name="DetailsFailure" xml:space="preserve">
+    <value>Ayrıntılar hatası</value>
+  </data>
+  <data name="Documents" xml:space="preserve">
+    <value>evraklar</value>
+  </data>
+  <data name="DrainImpurity" xml:space="preserve">
+    <value>Tahliye kirliliği</value>
+  </data>
+  <data name="Edit" xml:space="preserve">
+    <value>Düzenle</value>
+  </data>
+  <data name="EditFailure" xml:space="preserve">
+    <value>Başarısızlığı düzenle</value>
+  </data>
+  <data name="Electricity" xml:space="preserve">
+    <value>Elektrik</value>
+  </data>
+  <data name="ElectricityMeter" xml:space="preserve">
+    <value>Elektrik sayacı</value>
+  </data>
+  <data name="ElectricityShort" xml:space="preserve">
+    <value>Elektrik</value>
+  </data>
+  <data name="EMail" xml:space="preserve">
+    <value>E-mail</value>
+  </data>
+  <data name="EmailDetail" xml:space="preserve">
+    <value>Detaylar Mail</value>
+  </data>
+  <data name="EmailSend" xml:space="preserve">
+    <value>Eposta gönder</value>
+  </data>
+  <data name="EmptyPasswordToEMail" xml:space="preserve">
+    <value>Bir e-postanın yokluğunda Yöneticinize başvurun.</value>
+  </data>
+  <data name="EmptySMSCode" xml:space="preserve">
+    <value>Belirtilmemiş doğrulama kodu.</value>
+  </data>
+  <data name="EndDate" xml:space="preserve">
+    <value>Bitiş tarihi</value>
+  </data>
+  <data name="English" xml:space="preserve">
+    <value>ingilizce</value>
+  </data>
+  <data name="EnglishCode" xml:space="preserve">
+    <value>tr</value>
+  </data>
+  <data name="EnterData" xml:space="preserve">
+    <value>Verileri girin</value>
+  </data>
+  <data name="ErrorMessage" xml:space="preserve">
+    <value>Hata ekleniyor!</value>
+  </data>
+  <data name="ErrorText" xml:space="preserve">
+    <value>Kayıt başarısız. Sorunu yöneticinize bildirin.</value>
+  </data>
+  <data name="EventDetails" xml:space="preserve">
+    <value>etkinlik detayları</value>
+  </data>
+  <data name="ExhibitorAccount" xml:space="preserve">
+    <value>Katılımcı Hesabı</value>
+  </data>
+  <data name="Expand" xml:space="preserve">
+    <value>Ayrıntılar görünümü</value>
+  </data>
+  <data name="FacebookLogin" xml:space="preserve">
+    <value>Facebook Girişi</value>
+  </data>
+  <data name="Failures" xml:space="preserve">
+    <value>Hataları</value>
+  </data>
+  <data name="FeeForHousing" xml:space="preserve">
+    <value>Konut ücreti</value>
+  </data>
+  <data name="FeeHousing" xml:space="preserve">
+    <value>Konut ücreti</value>
+  </data>
+  <data name="FinancialInformation" xml:space="preserve">
+    <value>Finansal bilgi</value>
+  </data>
+  <data name="FirstNameLastName" xml:space="preserve">
+    <value>Ad ve soyad</value>
+  </data>
+  <data name="Flag" xml:space="preserve">
+    <value>bayrak</value>
+  </data>
+  <data name="Flat" xml:space="preserve">
+    <value>Düz</value>
+  </data>
+  <data name="From" xml:space="preserve">
+    <value>itibaren</value>
+  </data>
+  <data name="Garage" xml:space="preserve">
+    <value>Garaj</value>
+  </data>
+  <data name="GarageSpaceExt" xml:space="preserve">
+    <value>Garaj alanı</value>
+  </data>
+  <data name="GarbageDisposal" xml:space="preserve">
+    <value>Çöp öğütücü</value>
+  </data>
+  <data name="Gas" xml:space="preserve">
+    <value>Gaz</value>
+  </data>
+  <data name="GasMeter" xml:space="preserve">
+    <value>Gaz sayacı</value>
+  </data>
+  <data name="GrandTotal" xml:space="preserve">
+    <value>Genel Toplam</value>
+  </data>
+  <data name="HaveBeenSendSms" xml:space="preserve">
+    <value>metin mesajları dahil edildi:</value>
+  </data>
+  <data name="HeadRightText1" xml:space="preserve">
+    <value>Faturaları kontrol ediyoruz</value>
+  </data>
+  <data name="HeadRightText2" xml:space="preserve">
+    <value>evden çıkmadan</value>
+  </data>
+  <data name="Heating" xml:space="preserve">
+    <value>Isıtma</value>
+  </data>
+  <data name="Home" xml:space="preserve">
+    <value>Ev</value>
+  </data>
+  <data name="Ident" xml:space="preserve">
+    <value>Ident</value>
+  </data>
+  <data name="IDNumber" xml:space="preserve">
+    <value>kimlik Numarası</value>
+  </data>
+  <data name="Information" xml:space="preserve">
+    <value>Bilgi</value>
+  </data>
+  <data name="Insurance" xml:space="preserve">
+    <value>Sigorta</value>
+  </data>
+  <data name="InteractiveAgency" xml:space="preserve">
+    <value>İnteraktif Ajans</value>
+  </data>
+  <data name="Invoice" xml:space="preserve">
+    <value>Fatura</value>
+  </data>
+  <data name="InvoiceID" xml:space="preserve">
+    <value>Fatura Kimliği</value>
+  </data>
+  <data name="InvoiceIssuer" xml:space="preserve">
+    <value>Fatura ihraççısı</value>
+  </data>
+  <data name="InvoicesManager" xml:space="preserve">
+    <value>Faturalar ve yönetici</value>
+  </data>
+  <data name="Issued" xml:space="preserve">
+    <value>Veriliş</value>
+  </data>
+  <data name="IssuedDate" xml:space="preserve">
+    <value>Veriliş tarihi</value>
+  </data>
+  <data name="Language" xml:space="preserve">
+    <value>Dil</value>
+  </data>
+  <data name="LastName" xml:space="preserve">
+    <value>Soyadı</value>
+  </data>
+  <data name="LastRent" xml:space="preserve">
+    <value>Son avans avansı</value>
+  </data>
+  <data name="LeadEmailSubject" xml:space="preserve">
+    <value>Sistemdeki potansiyel bir müşterinin kayıtları</value>
+  </data>
+  <data name="LegalStatus" xml:space="preserve">
+    <value>Hukuki durum</value>
+  </data>
+  <data name="LegalSupport" xml:space="preserve">
+    <value>Yasal destek</value>
+  </data>
+  <data name="Letter" xml:space="preserve">
+    <value>mektup</value>
+  </data>
+  <data name="ListedAdvances" xml:space="preserve">
+    <value>Listelenen ilerlemeler</value>
+  </data>
+  <data name="LogoTitle" xml:space="preserve">
+    <value>Yönetim paneli</value>
+  </data>
+  <data name="LOGOUT" xml:space="preserve">
+    <value>ÇIKIŞ YAP</value>
+  </data>
+  <data name="MaintenanceCleanliness" xml:space="preserve">
+    <value>Temizlik bakımı</value>
+  </data>
+  <data name="ManagementText" xml:space="preserve">
+    <value>Sırasıyla görünürlüğü engellemek veya izin vermek istiyorsanız adınızı, soyadınızı ve e-posta adresinizi vurgulayın veya aşağıdaki alanları seçin.</value>
+  </data>
+  <data name="Manager" xml:space="preserve">
+    <value>yönetici</value>
+  </data>
+  <data name="ManufacturerMeter" xml:space="preserve">
+    <value>Üretici metre</value>
+  </data>
+  <data name="Masseur" xml:space="preserve">
+    <value>Masör</value>
+  </data>
+  <data name="MemberBoard" xml:space="preserve">
+    <value>Yönetim Kurulu Üyesi</value>
+  </data>
+  <data name="MembersCommunity" xml:space="preserve">
+    <value>Mem. toplumun</value>
+  </data>
+  <data name="Menu" xml:space="preserve">
+    <value>Menü</value>
+  </data>
+  <data name="MenuFinances" xml:space="preserve">
+    <value>Finans</value>
+  </data>
+  <data name="MenuInformation" xml:space="preserve">
+    <value>Bilgi</value>
+  </data>
+  <data name="MeterReading" xml:space="preserve">
+    <value>Sayaç okuma</value>
+  </data>
+  <data name="Minimum" xml:space="preserve">
+    <value>minimum</value>
+  </data>
+  <data name="ModernizationWorks" xml:space="preserve">
+    <value>Modernizasyon çalışmaları</value>
+  </data>
+  <data name="MonthDateCreation" xml:space="preserve">
+    <value>Ay (yaratılış tarihi)</value>
+  </data>
+  <data name="MonthlySalaryBoard" xml:space="preserve">
+    <value>Aylık Maaş kurulu</value>
+  </data>
+  <data name="MonthReport" xml:space="preserve">
+    <value>Aylık rapor</value>
+  </data>
+  <data name="MyData" xml:space="preserve">
+    <value>Benim verim</value>
+  </data>
+  <data name="Name" xml:space="preserve">
+    <value>isim</value>
+  </data>
+  <data name="NewPosts" xml:space="preserve">
+    <value>yeni iletiler</value>
+  </data>
+  <data name="Next" xml:space="preserve">
+    <value>Sonraki</value>
+  </data>
+  <data name="NextWeek" xml:space="preserve">
+    <value>Gelecek hafta</value>
+  </data>
+  <data name="No" xml:space="preserve">
+    <value>Yok hayır</value>
+  </data>
+  <data name="NoDataDisplay" xml:space="preserve">
+    <value>gösterilecek bilgi yok</value>
+  </data>
+  <data name="NoDataDisplayForPackage" xml:space="preserve">
+    <value>Satın alınan pakette görüntülenecek ürün yok</value>
+  </data>
+  <data name="NoDataDisplayText" xml:space="preserve">
+    <value>Maalesef, hizmet paketini değiştirmek için bu alana erişmek için modülde görüntülenecek herhangi bir veri yok.</value>
+  </data>
+  <data name="NoDataManager" xml:space="preserve">
+    <value>Veri yöneticisi yok</value>
+  </data>
+  <data name="NoDataToShowBasements" xml:space="preserve">
+    <value>Şu anda bodrumlarımız yok</value>
+  </data>
+  <data name="NoDataToShowCounter" xml:space="preserve">
+    <value>Kayıtlı sayacınız yok</value>
+  </data>
+  <data name="NoDataToShowGarages" xml:space="preserve">
+    <value>Şu anda garajlarımız yok</value>
+  </data>
+  <data name="NoDataToShowHousing" xml:space="preserve">
+    <value>Şu anda konutumuz yok</value>
+  </data>
+  <data name="NoDataToShowInfluence" xml:space="preserve">
+    <value>Şu anda herhangi bir etkimiz yok</value>
+  </data>
+  <data name="NoDataToShowInvoices" xml:space="preserve">
+    <value>Şu anda hiç faturamız yok</value>
+  </data>
+  <data name="NoDataToShowRents" xml:space="preserve">
+    <value>Şu anda kira hakkında herhangi bir bilgi yok</value>
+  </data>
+  <data name="NoDataToShowSpaces" xml:space="preserve">
+    <value>Şu anda park alanı yok</value>
+  </data>
+  <data name="NoEmail" xml:space="preserve">
+    <value>Email yok</value>
+  </data>
+  <data name="NoShowTabTryAgain" xml:space="preserve">
+    <value>Yer imleri yüklenemiyor. Lütfen tekrar deneyin.</value>
+  </data>
+  <data name="Not" xml:space="preserve">
+    <value>Değil</value>
+  </data>
+  <data name="NotPaid" xml:space="preserve">
+    <value>Ödenmeyen</value>
+  </data>
+  <data name="Nr" xml:space="preserve">
+    <value>Nr</value>
+  </data>
+  <data name="NumberAdvance" xml:space="preserve">
+    <value>Numara avansı</value>
+  </data>
+  <data name="NumberBuildings" xml:space="preserve">
+    <value>Bina sayısı</value>
+  </data>
+  <data name="NumberCellars" xml:space="preserve">
+    <value>Bodrum sayısı</value>
+  </data>
+  <data name="NumberDwellings" xml:space="preserve">
+    <value>Konut sayısı</value>
+  </data>
+  <data name="NumberExternalGarages" xml:space="preserve">
+    <value>Dış garaj sayısı</value>
+  </data>
+  <data name="NumberGaragesBuilding" xml:space="preserve">
+    <value>Binadaki garaj sayısı</value>
+  </data>
+  <data name="OfferDetails" xml:space="preserve">
+    <value>Teklif detayları</value>
+  </data>
+  <data name="OrderCompletedError" xml:space="preserve">
+    <value>Sipariş kapatılmadı</value>
+  </data>
+  <data name="OrderCompletedOK" xml:space="preserve">
+    <value>Sipariş kapatıldı</value>
+  </data>
+  <data name="OtherCosts" xml:space="preserve">
+    <value>Diğer maliyetler</value>
+  </data>
+  <data name="Package" xml:space="preserve">
+    <value>paket</value>
+  </data>
+  <data name="PageTitle" xml:space="preserve">
+    <value>Yönetim paneli</value>
+  </data>
+  <data name="Paid" xml:space="preserve">
+    <value>ödenmiş</value>
+  </data>
+  <data name="PanelLanguage" xml:space="preserve">
+    <value>Panel dilini ayarla</value>
+  </data>
+  <data name="PanelLoginLogoLabel" xml:space="preserve">
+    <value>ELEKTRONİK YÖNETİCİ GÜVENLİĞİ</value>
+  </data>
+  <data name="PanelLoginMenuAplication" xml:space="preserve">
+    <value>UYGULAMA</value>
+  </data>
+  <data name="PanelLoginMenuContact" xml:space="preserve">
+    <value>Temas</value>
+  </data>
+  <data name="PanelLoginMenuGetAplication" xml:space="preserve">
+    <value>Uygulamaları indir</value>
+  </data>
+  <data name="PanelLoginMenuHowWeWork" xml:space="preserve">
+    <value>BİZ NASIL ÇALIŞIRIZ</value>
+  </data>
+  <data name="PanelLoginMenuInformation" xml:space="preserve">
+    <value>BİLGİ</value>
+  </data>
+  <data name="PanelLoginMenuLogin" xml:space="preserve">
+    <value>Oturum aç</value>
+  </data>
+  <data name="PanelLoginMenuOpinion" xml:space="preserve">
+    <value>GÖRÜŞLER</value>
+  </data>
+  <data name="PanelLoginMenuPortal" xml:space="preserve">
+    <value>PORTAL</value>
+  </data>
+  <data name="PanelLoginMenuPrice" xml:space="preserve">
+    <value>Fiyatlandırma</value>
+  </data>
+  <data name="PanelLoginMenuRegister" xml:space="preserve">
+    <value>Kayıt olmak</value>
+  </data>
+  <data name="PanelLoginMenuService" xml:space="preserve">
+    <value>Hizmetler</value>
+  </data>
+  <data name="PanelLoginMenuTerms" xml:space="preserve">
+    <value>Şartlar ve koşullar</value>
+  </data>
+  <data name="PanelLoginMenuWelcome" xml:space="preserve">
+    <value>HOŞGELDİNİZ</value>
+  </data>
+  <data name="PanelLoginPassword" xml:space="preserve">
+    <value>Parola</value>
+  </data>
+  <data name="PanelLoginPesel" xml:space="preserve">
+    <value>Gelir numarası</value>
+  </data>
+  <data name="PanelLoginRemindPassword" xml:space="preserve">
+    <value>Parolanızı unuttuysanız hatırlatıcı</value>
+  </data>
+  <data name="PanelLoginSubmit" xml:space="preserve">
+    <value>Gitmek</value>
+  </data>
+  <data name="PanelLoginText" xml:space="preserve">
+    <value>Eğer şifrenizi unuttuysanız, "şifrenizi unuttuysanız hatırlatıcı" bağlantısını kullanın.</value>
+  </data>
+  <data name="ParkingSpaceBuilding" xml:space="preserve">
+    <value>Binada park alanı</value>
+  </data>
+  <data name="PasswordRemiderEmailText" xml:space="preserve">
+    <value>ServiceApp: Hesabınıza yeni şifre: {0}  Bu şifre, web sitenizdeki hesabınıza giriş yaptıktan sonra değiştirilebilir.</value>
+  </data>
+  <data name="PayAll" xml:space="preserve">
+    <value>Hepsini ödemek</value>
+  </data>
+  <data name="PaymentDeadline" xml:space="preserve">
+    <value>Son ödeme tarihi</value>
+  </data>
+  <data name="PaymentError" xml:space="preserve">
+    <value>Ödeme başarısız.</value>
+  </data>
+  <data name="PaymentOk" xml:space="preserve">
+    <value>Ödeme başarıyla tamamlandı.</value>
+  </data>
+  <data name="PaymentRent" xml:space="preserve">
+    <value>Kira ödemesi</value>
+  </data>
+  <data name="Payments" xml:space="preserve">
+    <value>Ödemeler</value>
+  </data>
+  <data name="PaymentStatus" xml:space="preserve">
+    <value>Ödeme durumu</value>
+  </data>
+  <data name="PaymentType" xml:space="preserve">
+    <value>Ödeme türü</value>
+  </data>
+  <data name="PESEL" xml:space="preserve">
+    <value>İD</value>
+  </data>
+  <data name="Phone" xml:space="preserve">
+    <value>Telefon</value>
+  </data>
+  <data name="PhoneKs" xml:space="preserve">
+    <value>Pho. ks.</value>
+  </data>
+  <data name="PLN" xml:space="preserve">
+    <value>PLN</value>
+  </data>
+  <data name="Polish" xml:space="preserve">
+    <value>Polonya</value>
+  </data>
+  <data name="PolishCode" xml:space="preserve">
+    <value>pl</value>
+  </data>
+  <data name="PostalCode" xml:space="preserve">
+    <value>Posta kodu</value>
+  </data>
+  <data name="PostDate" xml:space="preserve">
+    <value>Posta tarihi</value>
+  </data>
+  <data name="PostOffice" xml:space="preserve">
+    <value>Postane</value>
+  </data>
+  <data name="PredictionCommunity" xml:space="preserve">
+    <value>Tahmin topluluğu</value>
+  </data>
+  <data name="Premises" xml:space="preserve">
+    <value>Tesisler</value>
+  </data>
+  <data name="Previous" xml:space="preserve">
+    <value>Önceki</value>
+  </data>
+  <data name="PreviousWeek" xml:space="preserve">
+    <value>Önceki hafta</value>
+  </data>
+  <data name="PriceBasement" xml:space="preserve">
+    <value>Fiyat m2 bodrum</value>
+  </data>
+  <data name="PriceGarbageDisposalCommercialPremises" xml:space="preserve">
+    <value>Ticari tesislerde fiyat çöpü imhası</value>
+  </data>
+  <data name="PriceGarbageDisposalPerson" xml:space="preserve">
+    <value>1 kişi için fiyat çöpü imhası</value>
+  </data>
+  <data name="PriceLocal" xml:space="preserve">
+    <value>Fiyat m2 daire</value>
+  </data>
+  <data name="PriceLocalCommercial" xml:space="preserve">
+    <value>Ticari tesislerin m2 fiyatı</value>
+  </data>
+  <data name="PriceParkingExt" xml:space="preserve">
+    <value>Fiyat park yeri.</value>
+  </data>
+  <data name="PriceParkingSpaceBuilding" xml:space="preserve">
+    <value>Binada fiyat park alanı</value>
+  </data>
+  <data name="PriceRentGaragBuilding" xml:space="preserve">
+    <value>Binada kiralık bir garaj</value>
+  </data>
+  <data name="PriceRentGarageExt" xml:space="preserve">
+    <value>Fiyat kiralık bir garaj.</value>
+  </data>
+  <data name="PriceRentingBasement" xml:space="preserve">
+    <value>Bodrum katında fiyat kiralamak</value>
+  </data>
+  <data name="PriceWasteWater" xml:space="preserve">
+    <value>Atık su fiyat m3</value>
+  </data>
+  <data name="PriceWastewaterDischarged" xml:space="preserve">
+    <value>Boşaltılan atık su fiyatı m3</value>
+  </data>
+  <data name="PrimaryContact" xml:space="preserve">
+    <value>Birincil iletişim</value>
+  </data>
+  <data name="Print" xml:space="preserve">
+    <value>baskı</value>
+  </data>
+  <data name="Priority" xml:space="preserve">
+    <value>öncelik</value>
+  </data>
+  <data name="Professional" xml:space="preserve">
+    <value>Profesyonel</value>
+  </data>
+  <data name="Profits" xml:space="preserve">
+    <value>Karlar</value>
+  </data>
+  <data name="ProfitSumToEarn" xml:space="preserve">
+    <value>Bir aydaki gelirlerin toplamı</value>
+  </data>
+  <data name="Proprietor" xml:space="preserve">
+    <value>mal sahibi</value>
+  </data>
+  <data name="Protection" xml:space="preserve">
+    <value>Koruma</value>
+  </data>
+  <data name="ProvideTenants" xml:space="preserve">
+    <value>Kiracıları sağla</value>
+  </data>
+  <data name="Province" xml:space="preserve">
+    <value>il</value>
+  </data>
+  <data name="PushClientCloseYourOrderMessageText" xml:space="preserve">
+    <value>Müşteri sizin tarafınızdan gerçekleştirilen siparişi kapattı!</value>
+  </data>
+  <data name="PushClientSetOrderOpinionMessageText" xml:space="preserve">
+    <value>Müşteri, sizin tarafınızdan gerçekleştirilen sipariş için fikir gönderdi!</value>
+  </data>
+  <data name="PushProviderAcceptedYourServiceMessageText" xml:space="preserve">
+    <value>Sağlayıcı servis isteğinizi kabul etti</value>
+  </data>
+  <data name="PushProviderNewServiceRequestMessageText" xml:space="preserve">
+    <value>Yeni bir servis talebi var!</value>
+  </data>
+  <data name="PutYourEmail" xml:space="preserve">
+    <value>Şifrenizi sıfırlamak için e-posta adresinizi girin</value>
+  </data>
+  <data name="R000" xml:space="preserve">
+    <value>Platform desteklenmiyor!</value>
+  </data>
+  <data name="R001" xml:space="preserve">
+    <value>Parolanızı mı unuttunuz</value>
+  </data>
+  <data name="R002" xml:space="preserve">
+    <value>Yeni şifre belirlemek için buraya tıklayın</value>
+  </data>
+  <data name="R003" xml:space="preserve">
+    <value>E-posta Onayı</value>
+  </data>
+  <data name="R004" xml:space="preserve">
+    <value>E-postanızı onaylamak için buraya tıklayın</value>
+  </data>
+  <data name="R005" xml:space="preserve">
+    <value>ServiceApp'ten hesabı kaldır</value>
+  </data>
+  <data name="RealEstate" xml:space="preserve">
+    <value>Emlak</value>
+  </data>
+  <data name="Receipt" xml:space="preserve">
+    <value>Fiş</value>
+  </data>
+  <data name="ReceivedPayment" xml:space="preserve">
+    <value>Alınan ödeme</value>
+  </data>
+  <data name="Recipient" xml:space="preserve">
+    <value>alıcı</value>
+  </data>
+  <data name="RemindPassword" xml:space="preserve">
+    <value>Şifreyi hatırla</value>
+  </data>
+  <data name="RemunerationBoard" xml:space="preserve">
+    <value>Yönetim kurulu ücret</value>
+  </data>
+  <data name="Rent" xml:space="preserve">
+    <value>Kira</value>
+  </data>
+  <data name="RepairFund" xml:space="preserve">
+    <value>Onarım fonu</value>
+  </data>
+  <data name="RepairFundGarage" xml:space="preserve">
+    <value>Onarım fonu - garaj</value>
+  </data>
+  <data name="RepairFundParking" xml:space="preserve">
+    <value>Onarım fonu - Otopark</value>
+  </data>
+  <data name="RepairMaintenance" xml:space="preserve">
+    <value>Tamir ve bakım</value>
+  </data>
+  <data name="ReportCrashAdministrator" xml:space="preserve">
+    <value>Kilitlenme yöneticisini bildir</value>
+  </data>
+  <data name="ResetPassword" xml:space="preserve">
+    <value>Şifreyi yenile</value>
+  </data>
+  <data name="ResultReading" xml:space="preserve">
+    <value>Sonuç okuma</value>
+  </data>
+  <data name="RTV" xml:space="preserve">
+    <value>Radyo / TV</value>
+  </data>
+  <data name="Save" xml:space="preserve">
+    <value>Kayıt etmek</value>
+  </data>
+  <data name="SaveOpinionError" xml:space="preserve">
+    <value>Hata: yeni bir konu eklenmedi.</value>
+  </data>
+  <data name="SaveOpinionOk" xml:space="preserve">
+    <value>Yeni bir konu doğru şekilde eklendi.</value>
+  </data>
+  <data name="SaveProfit" xml:space="preserve">
+    <value>Kar kaydet</value>
+  </data>
+  <data name="SelectCommunity" xml:space="preserve">
+    <value>Bir topluluk seç</value>
+  </data>
+  <data name="SelectExhibitor" xml:space="preserve">
+    <value>Katılımcı seç</value>
+  </data>
+  <data name="SelectStatus" xml:space="preserve">
+    <value>Durum seç</value>
+  </data>
+  <data name="SelecType" xml:space="preserve">
+    <value>türü seç</value>
+  </data>
+  <data name="SendReport" xml:space="preserve">
+    <value>Rapor gönder</value>
+  </data>
+  <data name="SentTo" xml:space="preserve">
+    <value>A gönderildi</value>
+  </data>
+  <data name="ServiceCompanies" xml:space="preserve">
+    <value>Servis şirketleri</value>
+  </data>
+  <data name="ServiceDeleteOK" xml:space="preserve">
+    <value>Sipariş kaldırıldı.</value>
+  </data>
+  <data name="ServiceExists" xml:space="preserve">
+    <value>Bu hizmet zaten var</value>
+  </data>
+  <data name="ServiceHasRegistered" xml:space="preserve">
+    <value>Servis kaydedildi</value>
+  </data>
+  <data name="Services" xml:space="preserve">
+    <value>Hizmetler</value>
+  </data>
+  <data name="ShareBuildingArea" xml:space="preserve">
+    <value>İnşaat alanında% Pay</value>
+  </data>
+  <data name="ShareData" xml:space="preserve">
+    <value>Verileri paylaş</value>
+  </data>
+  <data name="Show" xml:space="preserve">
+    <value>Göstermek</value>
+  </data>
+  <data name="SiteTitle" xml:space="preserve">
+    <value>Yönetim paneli</value>
+  </data>
+  <data name="Skype" xml:space="preserve">
+    <value>Skype</value>
+  </data>
+  <data name="SMS" xml:space="preserve">
+    <value>SMS</value>
+  </data>
+  <data name="SmsCodeStatusError" xml:space="preserve">
+    <value>Üzgünüz, ancak aşağıdaki kod yanlış veya geçersiz.</value>
+  </data>
+  <data name="SmsCodeStatusOk" xml:space="preserve">
+    <value>Teşekkürler Kodunuz başarıyla doğrulandı.</value>
+  </data>
+  <data name="SMSStatus" xml:space="preserve">
+    <value>SMS Durumu</value>
+  </data>
+  <data name="SocialMedia" xml:space="preserve">
+    <value>Sosyal medya</value>
+  </data>
+  <data name="SsumManagedSpace" xml:space="preserve">
+    <value>Yönetilen alanın toplamı</value>
+  </data>
+  <data name="StartDate" xml:space="preserve">
+    <value>Başlangıç ​​tarihi</value>
+  </data>
+  <data name="Status" xml:space="preserve">
+    <value>durum</value>
+  </data>
+  <data name="StatusCase" xml:space="preserve">
+    <value>Davanın durumu</value>
+  </data>
+  <data name="Street" xml:space="preserve">
+    <value>sokak</value>
+  </data>
+  <data name="Subject" xml:space="preserve">
+    <value>konu</value>
+  </data>
+  <data name="SuccesMessage" xml:space="preserve">
+    <value>Doğru bir şekilde eklendi!</value>
+  </data>
+  <data name="SuccesText" xml:space="preserve">
+    <value>Kayıt başarıyla tamamlandı.</value>
+  </data>
+  <data name="SumAdvancePaymentsTenants" xml:space="preserve">
+    <value>Kiracıların avans ödemelerinin toplamı</value>
+  </data>
+  <data name="SumSpendingMonth" xml:space="preserve">
+    <value>Bir ay harcama toplamı</value>
+  </data>
+  <data name="SumTenants" xml:space="preserve">
+    <value>Kiracıların toplamı</value>
+  </data>
+  <data name="SumTenants2" xml:space="preserve">
+    <value>Kiracıların toplamı</value>
+  </data>
+  <data name="Surface" xml:space="preserve">
+    <value>Yüzey</value>
+  </data>
+  <data name="SWITCHADMINISTRATOR" xml:space="preserve">
+    <value>Yöneticiye geç</value>
+  </data>
+  <data name="SWITCHTENANT" xml:space="preserve">
+    <value>Kiracıya geç</value>
+  </data>
+  <data name="TaxesPublicFees" xml:space="preserve">
+    <value>Vergiler ve kamu ücretleri</value>
+  </data>
+  <data name="Tenant" xml:space="preserve">
+    <value>Kiracı</value>
+  </data>
+  <data name="TimeUntilSession" xml:space="preserve">
+    <value>Seansın sonuna kadar kalan süre</value>
+  </data>
+  <data name="Title" xml:space="preserve">
+    <value>Başlık</value>
+  </data>
+  <data name="TitleCase" xml:space="preserve">
+    <value>Başlık durumu</value>
+  </data>
+  <data name="TitleMessage" xml:space="preserve">
+    <value>Mesajın başlığı</value>
+  </data>
+  <data name="To" xml:space="preserve">
+    <value>için</value>
+  </data>
+  <data name="Today" xml:space="preserve">
+    <value>Bugün</value>
+  </data>
+  <data name="Total" xml:space="preserve">
+    <value>Genel Toplam</value>
+  </data>
+  <data name="TotalAmountIssuedInvoices" xml:space="preserve">
+    <value>Toplam fatura tutarı</value>
+  </data>
+  <data name="TotalAmountOf" xml:space="preserve">
+    <value>Toplam miktar</value>
+  </data>
+  <data name="TotalAmountPaid" xml:space="preserve">
+    <value>Ödenecek toplam tutar</value>
+  </data>
+  <data name="TotalInvoice" xml:space="preserve">
+    <value>Toplam fatura</value>
+  </data>
+  <data name="TotalSmsToSend" xml:space="preserve">
+    <value>Gönderilecek SMS mesajlarının toplam sayısı:</value>
+  </data>
+  <data name="TotalUpper" xml:space="preserve">
+    <value>MİKTAR</value>
+  </data>
+  <data name="Type" xml:space="preserve">
+    <value>tip</value>
+  </data>
+  <data name="TypeAccount" xml:space="preserve">
+    <value>Hesap tipi</value>
+  </data>
+  <data name="Use" xml:space="preserve">
+    <value>kullanım</value>
+  </data>
+  <data name="UserExistError" xml:space="preserve">
+    <value>Bu kullanıcı zaten mevcut.</value>
+  </data>
+  <data name="UserExists" xml:space="preserve">
+    <value>Kullanıcı var</value>
+  </data>
+  <data name="UserExistsError" xml:space="preserve">
+    <value>Giriş adı olan kullanıcı zaten var.</value>
+  </data>
+  <data name="UserExistsOK" xml:space="preserve">
+    <value>Giriş adı olan kullanıcı mevcut değil.</value>
+  </data>
+  <data name="UserHasRegistered" xml:space="preserve">
+    <value>Kullanıcı kayıtlı</value>
+  </data>
+  <data name="UserNoExistError" xml:space="preserve">
+    <value>Seçilen kullanıcı veritabanında mevcut değil</value>
+  </data>
+  <data name="UserNoExists" xml:space="preserve">
+    <value>Veritabanında bulunmadığından kayıt işlemini tamamlayamazsınız. İşlemi en baştan başlatın.</value>
+  </data>
+  <data name="UserProfilUpdate" xml:space="preserve">
+    <value>Kayıt işlemi olumlu sonuçlandı. Teşekkür ederim!</value>
+  </data>
+  <data name="UserRegisterEmailSubject" xml:space="preserve">
+    <value>Kayıtlar sistemi hesabı</value>
+  </data>
+  <data name="ValidityLegalization" xml:space="preserve">
+    <value>Yasallaştırmanın geçerliliği</value>
+  </data>
+  <data name="VAT" xml:space="preserve">
+    <value>VERGİ</value>
+  </data>
+  <data name="VerificationCode" xml:space="preserve">
+    <value>Doğrulama kodunuz onaylamak için:</value>
+  </data>
+  <data name="VerificationCodeError" xml:space="preserve">
+    <value>Doğrulama kodu yanlış.</value>
+  </data>
+  <data name="VerificationSMSError" xml:space="preserve">
+    <value>Hata: Onay kodlu SMS doğru gönderilmedi.</value>
+  </data>
+  <data name="VerificationSMSOk" xml:space="preserve">
+    <value>Herşey iyi gitti. Alınan metin mesajını kontrol edin ve kaydınızı onaylamak için kodunuzu girin.</value>
+  </data>
+  <data name="Voting" xml:space="preserve">
+    <value>oylama</value>
+  </data>
+  <data name="Water" xml:space="preserve">
+    <value>Su</value>
+  </data>
+  <data name="WaterHeating" xml:space="preserve">
+    <value>Su ısıtma</value>
+  </data>
+  <data name="WaterMeter" xml:space="preserve">
+    <value>Su sayacı</value>
+  </data>
+  <data name="Wear" xml:space="preserve">
+    <value>Giyinmek</value>
+  </data>
+  <data name="WeControlBills" xml:space="preserve">
+    <value>Evden çıkmadan faturaları kontrol ediyoruz</value>
+  </data>
+  <data name="Yes" xml:space="preserve">
+    <value>Evet</value>
+  </data>
+  <data name="YouAreIn" xml:space="preserve">
+    <value>Varsın</value>
+  </data>
+  <data name="YouDoNotHave" xml:space="preserve">
+    <value>Sahip değilsin</value>
+  </data>
+</root>

@@ -1,0 +1,1326 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <!-- 
+    Microsoft ResX Schema 
+    
+    Version 2.0
+    
+    The primary goals of this format is to allow a simple XML format 
+    that is mostly human readable. The generation and parsing of the 
+    various data types are done through the TypeConverter classes 
+    associated with the data types.
+    
+    Example:
+    
+    ... ado.net/XML headers & schema ...
+    <resheader name="resmimetype">text/microsoft-resx</resheader>
+    <resheader name="version">2.0</resheader>
+    <resheader name="reader">System.Resources.ResXResourceReader, System.Windows.Forms, ...</resheader>
+    <resheader name="writer">System.Resources.ResXResourceWriter, System.Windows.Forms, ...</resheader>
+    <data name="Name1"><value>this is my long string</value><comment>this is a comment</comment></data>
+    <data name="Color1" type="System.Drawing.Color, System.Drawing">Blue</data>
+    <data name="Bitmap1" mimetype="application/x-microsoft.net.object.binary.base64">
+        <value>[base64 mime encoded serialized .NET Framework object]</value>
+    </data>
+    <data name="Icon1" type="System.Drawing.Icon, System.Drawing" mimetype="application/x-microsoft.net.object.bytearray.base64">
+        <value>[base64 mime encoded string representing a byte array form of the .NET Framework object]</value>
+        <comment>This is a comment</comment>
+    </data>
+                
+    There are any number of "resheader" rows that contain simple 
+    name/value pairs.
+    
+    Each data row contains a name, and value. The row also contains a 
+    type or mimetype. Type corresponds to a .NET class that support 
+    text/value conversion through the TypeConverter architecture. 
+    Classes that don't support this are serialized and stored with the 
+    mimetype set.
+    
+    The mimetype is used for serialized objects, and tells the 
+    ResXResourceReader how to depersist the object. This is currently not 
+    extensible. For a given mimetype the value must be set accordingly:
+    
+    Note - application/x-microsoft.net.object.binary.base64 is the format 
+    that the ResXResourceWriter will generate, however the reader can 
+    read any of the formats listed below.
+    
+    mimetype: application/x-microsoft.net.object.binary.base64
+    value   : The object must be serialized with 
+            : System.Runtime.Serialization.Formatters.Binary.BinaryFormatter
+            : and then encoded with base64 encoding.
+    
+    mimetype: application/x-microsoft.net.object.soap.base64
+    value   : The object must be serialized with 
+            : System.Runtime.Serialization.Formatters.Soap.SoapFormatter
+            : and then encoded with base64 encoding.
+
+    mimetype: application/x-microsoft.net.object.bytearray.base64
+    value   : The object must be serialized into a byte array 
+            : using a System.ComponentModel.TypeConverter
+            : and then encoded with base64 encoding.
+    -->
+  <xsd:schema id="root" xmlns="" xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:msdata="urn:schemas-microsoft-com:xml-msdata">
+    <xsd:import namespace="http://www.w3.org/XML/1998/namespace" />
+    <xsd:element name="root" msdata:IsDataSet="true">
+      <xsd:complexType>
+        <xsd:choice maxOccurs="unbounded">
+          <xsd:element name="metadata">
+            <xsd:complexType>
+              <xsd:sequence>
+                <xsd:element name="value" type="xsd:string" minOccurs="0" />
+              </xsd:sequence>
+              <xsd:attribute name="name" use="required" type="xsd:string" />
+              <xsd:attribute name="type" type="xsd:string" />
+              <xsd:attribute name="mimetype" type="xsd:string" />
+              <xsd:attribute ref="xml:space" />
+            </xsd:complexType>
+          </xsd:element>
+          <xsd:element name="assembly">
+            <xsd:complexType>
+              <xsd:attribute name="alias" type="xsd:string" />
+              <xsd:attribute name="name" type="xsd:string" />
+            </xsd:complexType>
+          </xsd:element>
+          <xsd:element name="data">
+            <xsd:complexType>
+              <xsd:sequence>
+                <xsd:element name="value" type="xsd:string" minOccurs="0" msdata:Ordinal="1" />
+                <xsd:element name="comment" type="xsd:string" minOccurs="0" msdata:Ordinal="2" />
+              </xsd:sequence>
+              <xsd:attribute name="name" type="xsd:string" use="required" msdata:Ordinal="1" />
+              <xsd:attribute name="type" type="xsd:string" msdata:Ordinal="3" />
+              <xsd:attribute name="mimetype" type="xsd:string" msdata:Ordinal="4" />
+              <xsd:attribute ref="xml:space" />
+            </xsd:complexType>
+          </xsd:element>
+          <xsd:element name="resheader">
+            <xsd:complexType>
+              <xsd:sequence>
+                <xsd:element name="value" type="xsd:string" minOccurs="0" msdata:Ordinal="1" />
+              </xsd:sequence>
+              <xsd:attribute name="name" type="xsd:string" use="required" />
+            </xsd:complexType>
+          </xsd:element>
+        </xsd:choice>
+      </xsd:complexType>
+    </xsd:element>
+  </xsd:schema>
+  <resheader name="resmimetype">
+    <value>text/microsoft-resx</value>
+  </resheader>
+  <resheader name="version">
+    <value>2.0</value>
+  </resheader>
+  <resheader name="reader">
+    <value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <resheader name="writer">
+    <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <data name="Account" xml:space="preserve">
+    <value>アカウント</value>
+  </data>
+  <data name="Accountant" xml:space="preserve">
+    <value>会計士</value>
+  </data>
+  <data name="AccountDetails" xml:space="preserve">
+    <value>アカウント詳細</value>
+  </data>
+  <data name="Accounts" xml:space="preserve">
+    <value>アカウント</value>
+  </data>
+  <data name="AccountSettings" xml:space="preserve">
+    <value>アカウント設定</value>
+  </data>
+  <data name="AccountStatus" xml:space="preserve">
+    <value>アカウントのステータス</value>
+  </data>
+  <data name="AccountTypeName100000006" xml:space="preserve">
+    <value>プロバイダ</value>
+  </data>
+  <data name="AccountTypeName100000009" xml:space="preserve">
+    <value>クライアント</value>
+  </data>
+  <data name="Actions" xml:space="preserve">
+    <value>行動</value>
+  </data>
+  <data name="Acts" xml:space="preserve">
+    <value>行為</value>
+  </data>
+  <data name="AdAdds" xml:space="preserve">
+    <value>広告を追加</value>
+  </data>
+  <data name="AddDocument" xml:space="preserve">
+    <value>ドキュメントを追加</value>
+  </data>
+  <data name="AddFailure" xml:space="preserve">
+    <value>失敗を追加する</value>
+  </data>
+  <data name="AdditionalIncome" xml:space="preserve">
+    <value>追加収入</value>
+  </data>
+  <data name="AddReading" xml:space="preserve">
+    <value>読書を加える</value>
+  </data>
+  <data name="Address" xml:space="preserve">
+    <value>住所</value>
+  </data>
+  <data name="AdEdit" xml:space="preserve">
+    <value>広告の編集</value>
+  </data>
+  <data name="Admin" xml:space="preserve">
+    <value>管理者</value>
+  </data>
+  <data name="Administration" xml:space="preserve">
+    <value>管理</value>
+  </data>
+  <data name="AdSave" xml:space="preserve">
+    <value>投稿広告</value>
+  </data>
+  <data name="AdvancesRent" xml:space="preserve">
+    <value>アドバンスレンタル</value>
+  </data>
+  <data name="AllCosts" xml:space="preserve">
+    <value>すべての費用</value>
+  </data>
+  <data name="AllRevenues" xml:space="preserve">
+    <value>すべての収入</value>
+  </data>
+  <data name="Amount" xml:space="preserve">
+    <value>量</value>
+  </data>
+  <data name="AmountAdvanceRent" xml:space="preserve">
+    <value>事前賃貸料の額</value>
+  </data>
+  <data name="AmountCommercialPremises" xml:space="preserve">
+    <value>商業施設の量</value>
+  </data>
+  <data name="AmountDeposit" xml:space="preserve">
+    <value>預金額</value>
+  </data>
+  <data name="AmountPaid" xml:space="preserve">
+    <value>支払額</value>
+  </data>
+  <data name="AmountToPay" xml:space="preserve">
+    <value>支払う金額</value>
+  </data>
+  <data name="AnnualReport" xml:space="preserve">
+    <value>年次報告</value>
+  </data>
+  <data name="ApartmentNo" xml:space="preserve">
+    <value>アパート番号</value>
+  </data>
+  <data name="APILoginError" xml:space="preserve">
+    <value>エラー：認証に失敗しました。</value>
+  </data>
+  <data name="APIncorectToken" xml:space="preserve">
+    <value>不正なトークン</value>
+  </data>
+  <data name="Applications" xml:space="preserve">
+    <value>市場</value>
+  </data>
+  <data name="AppliesTo" xml:space="preserve">
+    <value>に適用されます</value>
+  </data>
+  <data name="AssignedTo" xml:space="preserve">
+    <value>に割り当てられた</value>
+  </data>
+  <data name="AverageConsumptionHotWater" xml:space="preserve">
+    <value>平均消費量m3お湯</value>
+  </data>
+  <data name="AverageConsumptionWaterPerCapita" xml:space="preserve">
+    <value>一人当たりの水の平均消費量m3</value>
+  </data>
+  <data name="BackList" xml:space="preserve">
+    <value>リストに戻る</value>
+  </data>
+  <data name="BackToListAccounts" xml:space="preserve">
+    <value>アカウントの一覧に戻る</value>
+  </data>
+  <data name="BackToListEmails" xml:space="preserve">
+    <value>リストに戻るメール</value>
+  </data>
+  <data name="Balance" xml:space="preserve">
+    <value>バランス</value>
+  </data>
+  <data name="BalanceCommunity" xml:space="preserve">
+    <value>コミュニティのバランス</value>
+  </data>
+  <data name="BankAccountNumber" xml:space="preserve">
+    <value>銀行の口座番号</value>
+  </data>
+  <data name="Basement" xml:space="preserve">
+    <value>地下</value>
+  </data>
+  <data name="Basic" xml:space="preserve">
+    <value>ベーシック</value>
+  </data>
+  <data name="Bill" xml:space="preserve">
+    <value>ビル</value>
+  </data>
+  <data name="BillDeleteError" xml:space="preserve">
+    <value>削除に失敗しました。理由：CRMにエラーが発生しました。</value>
+  </data>
+  <data name="BillDeleteOk" xml:space="preserve">
+    <value>削除が正常に完了しました。</value>
+  </data>
+  <data name="BillErrorNoCommunity" xml:space="preserve">
+    <value>保存に失敗しました。その理由：選択されたコミュニティの欠如。</value>
+  </data>
+  <data name="BillErrorTextEmpty" xml:space="preserve">
+    <value>保存に失敗しました。その理由は、データの不足または不十分である。</value>
+  </data>
+  <data name="Board" xml:space="preserve">
+    <value>ボード</value>
+  </data>
+  <data name="Building" xml:space="preserve">
+    <value>建物</value>
+  </data>
+  <data name="BuildingInsurance" xml:space="preserve">
+    <value>ビル保険</value>
+  </data>
+  <data name="Business" xml:space="preserve">
+    <value>ビジネス</value>
+  </data>
+  <data name="Calendar" xml:space="preserve">
+    <value>カレンダー</value>
+  </data>
+  <data name="CarPark" xml:space="preserve">
+    <value>駐車場</value>
+  </data>
+  <data name="CaseDescription" xml:space="preserve">
+    <value>ケースの説明</value>
+  </data>
+  <data name="CaseNumber" xml:space="preserve">
+    <value>ケース番号</value>
+  </data>
+  <data name="Cause" xml:space="preserve">
+    <value>原因</value>
+  </data>
+  <data name="CentralHeating" xml:space="preserve">
+    <value>セントラルヒーティング</value>
+  </data>
+  <data name="Certificates" xml:space="preserve">
+    <value>証明書</value>
+  </data>
+  <data name="ChangeLanguage" xml:space="preserve">
+    <value>言語を変えてください</value>
+  </data>
+  <data name="ChangePassword" xml:space="preserve">
+    <value>パスワードを変更してください</value>
+  </data>
+  <data name="ChangePasswordInfo" xml:space="preserve">
+    <value>システム内のパスワードの変更</value>
+  </data>
+  <data name="ChooseIanguage" xml:space="preserve">
+    <value>言語を選択</value>
+  </data>
+  <data name="ChooseYourDestiny" xml:space="preserve">
+    <value>あなたの運命を選ぶ</value>
+  </data>
+  <data name="ChooseYourLanguagePanel" xml:space="preserve">
+    <value>言語パネルを選択する</value>
+  </data>
+  <data name="City" xml:space="preserve">
+    <value>シティ</value>
+  </data>
+  <data name="ClassifiedAds" xml:space="preserve">
+    <value>クラシファイド広告</value>
+  </data>
+  <data name="Client" xml:space="preserve">
+    <value>クライアント</value>
+  </data>
+  <data name="Close" xml:space="preserve">
+    <value>閉じる</value>
+  </data>
+  <data name="Collapse" xml:space="preserve">
+    <value>崩壊</value>
+  </data>
+  <data name="Community" xml:space="preserve">
+    <value>コミュニティー</value>
+  </data>
+  <data name="CompanyBusinessArea100000000" xml:space="preserve">
+    <value>1 km</value>
+  </data>
+  <data name="CompanyBusinessArea100000001" xml:space="preserve">
+    <value>2 km</value>
+  </data>
+  <data name="CompanyBusinessArea100000002" xml:space="preserve">
+    <value>5 km</value>
+  </data>
+  <data name="CompanyBusinessArea100000003" xml:space="preserve">
+    <value>10 km</value>
+  </data>
+  <data name="CompanyBusinessArea100000004" xml:space="preserve">
+    <value>20 km</value>
+  </data>
+  <data name="CompanyBusinessArea100000005" xml:space="preserve">
+    <value>50 km</value>
+  </data>
+  <data name="CompanyBusinessArea100000006" xml:space="preserve">
+    <value>100 km</value>
+  </data>
+  <data name="CompanyBusinessArea100000007" xml:space="preserve">
+    <value>200 km</value>
+  </data>
+  <data name="CompanyBusinessArea100000008" xml:space="preserve">
+    <value>500 km</value>
+  </data>
+  <data name="CompanyBusinessArea100000009" xml:space="preserve">
+    <value>1000 km</value>
+  </data>
+  <data name="CompanyBusinessArea100000010" xml:space="preserve">
+    <value>2000 km</value>
+  </data>
+  <data name="CompanyBusinessArea100000011" xml:space="preserve">
+    <value>5000 km</value>
+  </data>
+  <data name="CompanyBusinessArea100000012" xml:space="preserve">
+    <value>10000 km</value>
+  </data>
+  <data name="ComponentsRent" xml:space="preserve">
+    <value>家賃の構成要素</value>
+  </data>
+  <data name="Condition" xml:space="preserve">
+    <value>調子</value>
+  </data>
+  <data name="Contact" xml:space="preserve">
+    <value>接触</value>
+  </data>
+  <data name="ContactNoAdded" xml:space="preserve">
+    <value>連絡先は追加されません</value>
+  </data>
+  <data name="ContactNoClientError" xml:space="preserve">
+    <value>連絡先には定義されたクライアントがないため、アドレスを取得できません。</value>
+  </data>
+  <data name="ContactNumber" xml:space="preserve">
+    <value>連絡先</value>
+  </data>
+  <data name="Content" xml:space="preserve">
+    <value>コンテンツ</value>
+  </data>
+  <data name="Correspondence" xml:space="preserve">
+    <value>対応</value>
+  </data>
+  <data name="CounterReadValue" xml:space="preserve">
+    <value>メーターの読み値</value>
+  </data>
+  <data name="CounterReadValueText" xml:space="preserve">
+    <value>この時点で、カウンターの読みを追加します</value>
+  </data>
+  <data name="Counters" xml:space="preserve">
+    <value>カウンター</value>
+  </data>
+  <data name="CounterType" xml:space="preserve">
+    <value>カウンタータイプ</value>
+  </data>
+  <data name="Country" xml:space="preserve">
+    <value>国</value>
+  </data>
+  <data name="CreationDate" xml:space="preserve">
+    <value>作成日</value>
+  </data>
+  <data name="CurrentlTthereAccounts" xml:space="preserve">
+    <value>現在、アカウントはありません</value>
+  </data>
+  <data name="Dashboard" xml:space="preserve">
+    <value>ダッシュボード</value>
+  </data>
+  <data name="Date" xml:space="preserve">
+    <value>日付</value>
+  </data>
+  <data name="DateReading" xml:space="preserve">
+    <value>読書日</value>
+  </data>
+  <data name="Days" xml:space="preserve">
+    <value>日々</value>
+  </data>
+  <data name="Defects" xml:space="preserve">
+    <value>欠陥</value>
+  </data>
+  <data name="Delete" xml:space="preserve">
+    <value>削除</value>
+  </data>
+  <data name="DesignAndImplementation" xml:space="preserve">
+    <value>設計と実装</value>
+  </data>
+  <data name="Designation" xml:space="preserve">
+    <value>指定</value>
+  </data>
+  <data name="Destiny" xml:space="preserve">
+    <value>運命</value>
+  </data>
+  <data name="DetailsBalance" xml:space="preserve">
+    <value>天びんの構成部品の詳細</value>
+  </data>
+  <data name="DetailsCounter" xml:space="preserve">
+    <value>詳細カウンター</value>
+  </data>
+  <data name="DetailsEMail" xml:space="preserve">
+    <value>電子メールの詳細</value>
+  </data>
+  <data name="DetailsFailure" xml:space="preserve">
+    <value>詳細の失敗</value>
+  </data>
+  <data name="Documents" xml:space="preserve">
+    <value>ドキュメント</value>
+  </data>
+  <data name="DrainImpurity" xml:space="preserve">
+    <value>ドレイン不純物</value>
+  </data>
+  <data name="Edit" xml:space="preserve">
+    <value>編集</value>
+  </data>
+  <data name="EditFailure" xml:space="preserve">
+    <value>編集の失敗</value>
+  </data>
+  <data name="Electricity" xml:space="preserve">
+    <value>電気</value>
+  </data>
+  <data name="ElectricityMeter" xml:space="preserve">
+    <value>電気メーター</value>
+  </data>
+  <data name="ElectricityShort" xml:space="preserve">
+    <value>電気</value>
+  </data>
+  <data name="EMail" xml:space="preserve">
+    <value>Eメール</value>
+  </data>
+  <data name="EmailDetail" xml:space="preserve">
+    <value>詳細メール</value>
+  </data>
+  <data name="EmailSend" xml:space="preserve">
+    <value>メールを送る</value>
+  </data>
+  <data name="EmptyPasswordToEMail" xml:space="preserve">
+    <value>電子メールがない場合は、管理者に連絡してください</value>
+  </data>
+  <data name="EmptySMSCode" xml:space="preserve">
+    <value>指定されていない確認コード。</value>
+  </data>
+  <data name="EndDate" xml:space="preserve">
+    <value>終了日</value>
+  </data>
+  <data name="English" xml:space="preserve">
+    <value>英語</value>
+  </data>
+  <data name="EnglishCode" xml:space="preserve">
+    <value>エン</value>
+  </data>
+  <data name="EnterData" xml:space="preserve">
+    <value>データを入力してください</value>
+  </data>
+  <data name="ErrorMessage" xml:space="preserve">
+    <value>追加エラー！</value>
+  </data>
+  <data name="ErrorText" xml:space="preserve">
+    <value>録音に失敗しました。問題を管理者に報告してください。</value>
+  </data>
+  <data name="EventDetails" xml:space="preserve">
+    <value>イベントの詳細</value>
+  </data>
+  <data name="ExhibitorAccount" xml:space="preserve">
+    <value>出展者アカウント</value>
+  </data>
+  <data name="Expand" xml:space="preserve">
+    <value>詳細ビュー</value>
+  </data>
+  <data name="FacebookLogin" xml:space="preserve">
+    <value>フェイスブックログイン</value>
+  </data>
+  <data name="Failures" xml:space="preserve">
+    <value>失敗</value>
+  </data>
+  <data name="FeeForHousing" xml:space="preserve">
+    <value>住宅手数料</value>
+  </data>
+  <data name="FeeHousing" xml:space="preserve">
+    <value>住宅手数料</value>
+  </data>
+  <data name="FinancialInformation" xml:space="preserve">
+    <value>財務情報</value>
+  </data>
+  <data name="FirstNameLastName" xml:space="preserve">
+    <value>姓と名</value>
+  </data>
+  <data name="Flag" xml:space="preserve">
+    <value>旗</value>
+  </data>
+  <data name="Flat" xml:space="preserve">
+    <value>平らな</value>
+  </data>
+  <data name="From" xml:space="preserve">
+    <value>から</value>
+  </data>
+  <data name="Garage" xml:space="preserve">
+    <value>ガレージ</value>
+  </data>
+  <data name="GarageSpaceExt" xml:space="preserve">
+    <value>ガレージスペース内線</value>
+  </data>
+  <data name="GarbageDisposal" xml:space="preserve">
+    <value>生ごみ処理機</value>
+  </data>
+  <data name="Gas" xml:space="preserve">
+    <value>ガス</value>
+  </data>
+  <data name="GasMeter" xml:space="preserve">
+    <value>ガスメーター</value>
+  </data>
+  <data name="GrandTotal" xml:space="preserve">
+    <value>総計</value>
+  </data>
+  <data name="HaveBeenSendSms" xml:space="preserve">
+    <value>テキストメッセージが送信されたことを含む：</value>
+  </data>
+  <data name="HeadRightText1" xml:space="preserve">
+    <value>我々は法案を管理する</value>
+  </data>
+  <data name="HeadRightText2" xml:space="preserve">
+    <value>家を出ることなく</value>
+  </data>
+  <data name="Heating" xml:space="preserve">
+    <value>加熱</value>
+  </data>
+  <data name="Home" xml:space="preserve">
+    <value>ホーム</value>
+  </data>
+  <data name="Ident" xml:space="preserve">
+    <value>Ident</value>
+  </data>
+  <data name="IDNumber" xml:space="preserve">
+    <value>ID番号</value>
+  </data>
+  <data name="Information" xml:space="preserve">
+    <value>情報</value>
+  </data>
+  <data name="Insurance" xml:space="preserve">
+    <value>保険</value>
+  </data>
+  <data name="InteractiveAgency" xml:space="preserve">
+    <value>代理店</value>
+  </data>
+  <data name="Invoice" xml:space="preserve">
+    <value>請求書</value>
+  </data>
+  <data name="InvoiceID" xml:space="preserve">
+    <value>請求書ID</value>
+  </data>
+  <data name="InvoiceIssuer" xml:space="preserve">
+    <value>請求書発行者</value>
+  </data>
+  <data name="InvoicesManager" xml:space="preserve">
+    <value>請求書とマネージャー</value>
+  </data>
+  <data name="Issued" xml:space="preserve">
+    <value>発行済み</value>
+  </data>
+  <data name="IssuedDate" xml:space="preserve">
+    <value>発行日</value>
+  </data>
+  <data name="Language" xml:space="preserve">
+    <value>言語</value>
+  </data>
+  <data name="LastName" xml:space="preserve">
+    <value>苗字</value>
+  </data>
+  <data name="LastRent" xml:space="preserve">
+    <value>最後の賃貸料</value>
+  </data>
+  <data name="LeadEmailSubject" xml:space="preserve">
+    <value>システム内の潜在的な顧客の登録</value>
+  </data>
+  <data name="LegalStatus" xml:space="preserve">
+    <value>法的地位</value>
+  </data>
+  <data name="LegalSupport" xml:space="preserve">
+    <value>法的支援</value>
+  </data>
+  <data name="Letter" xml:space="preserve">
+    <value>文字</value>
+  </data>
+  <data name="ListedAdvances" xml:space="preserve">
+    <value>記載された進歩</value>
+  </data>
+  <data name="LogoTitle" xml:space="preserve">
+    <value>管理パネル</value>
+  </data>
+  <data name="LOGOUT" xml:space="preserve">
+    <value>ログアウト</value>
+  </data>
+  <data name="MaintenanceCleanliness" xml:space="preserve">
+    <value>清潔さの維持</value>
+  </data>
+  <data name="ManagementText" xml:space="preserve">
+    <value>あなたの名前、姓、電子メールアドレスをそれぞれ表示または非表示にする場合は、以下のフィールドをハイライトまたは選択します。</value>
+  </data>
+  <data name="Manager" xml:space="preserve">
+    <value>マネージャー</value>
+  </data>
+  <data name="ManufacturerMeter" xml:space="preserve">
+    <value>メーカーメーター</value>
+  </data>
+  <data name="Masseur" xml:space="preserve">
+    <value>マッサージ師</value>
+  </data>
+  <data name="MemberBoard" xml:space="preserve">
+    <value>委員会のメンバー</value>
+  </data>
+  <data name="MembersCommunity" xml:space="preserve">
+    <value>Mem。コミュニティの</value>
+  </data>
+  <data name="Menu" xml:space="preserve">
+    <value>メニュー</value>
+  </data>
+  <data name="MenuFinances" xml:space="preserve">
+    <value>財務</value>
+  </data>
+  <data name="MenuInformation" xml:space="preserve">
+    <value>情報</value>
+  </data>
+  <data name="MeterReading" xml:space="preserve">
+    <value>メーター読書</value>
+  </data>
+  <data name="Minimum" xml:space="preserve">
+    <value>最小</value>
+  </data>
+  <data name="ModernizationWorks" xml:space="preserve">
+    <value>近代化の動き</value>
+  </data>
+  <data name="MonthDateCreation" xml:space="preserve">
+    <value>月（作成日）</value>
+  </data>
+  <data name="MonthlySalaryBoard" xml:space="preserve">
+    <value>毎月の給料ボード</value>
+  </data>
+  <data name="MonthReport" xml:space="preserve">
+    <value>月例報告</value>
+  </data>
+  <data name="MyData" xml:space="preserve">
+    <value>私のデータ</value>
+  </data>
+  <data name="Name" xml:space="preserve">
+    <value>名</value>
+  </data>
+  <data name="NewPosts" xml:space="preserve">
+    <value>新しい投稿</value>
+  </data>
+  <data name="Next" xml:space="preserve">
+    <value>次</value>
+  </data>
+  <data name="NextWeek" xml:space="preserve">
+    <value>来週</value>
+  </data>
+  <data name="No" xml:space="preserve">
+    <value>いいえ</value>
+  </data>
+  <data name="NoDataDisplay" xml:space="preserve">
+    <value>表示するデータがありません</value>
+  </data>
+  <data name="NoDataDisplayForPackage" xml:space="preserve">
+    <value>購入したパッケージに表示するアイテムはありません</value>
+  </data>
+  <data name="NoDataDisplayText" xml:space="preserve">
+    <value>申し訳ありませんが、サービスのパッケージを変更する必要があるこのエリアにアクセスするためのモジュールに表示するデータはありません。</value>
+  </data>
+  <data name="NoDataManager" xml:space="preserve">
+    <value>データマネージャーなし</value>
+  </data>
+  <data name="NoDataToShowBasements" xml:space="preserve">
+    <value>現在、地下室はありません</value>
+  </data>
+  <data name="NoDataToShowCounter" xml:space="preserve">
+    <value>登録カウンターはありません</value>
+  </data>
+  <data name="NoDataToShowGarages" xml:space="preserve">
+    <value>現在、ガレージはありません</value>
+  </data>
+  <data name="NoDataToShowHousing" xml:space="preserve">
+    <value>私たちは現在、住宅がありません</value>
+  </data>
+  <data name="NoDataToShowInfluence" xml:space="preserve">
+    <value>私たちは現在、影響力がありません</value>
+  </data>
+  <data name="NoDataToShowInvoices" xml:space="preserve">
+    <value>現在、請求書はありません</value>
+  </data>
+  <data name="NoDataToShowRents" xml:space="preserve">
+    <value>現在、賃料に関する情報はありません</value>
+  </data>
+  <data name="NoDataToShowSpaces" xml:space="preserve">
+    <value>現在、駐車スペースはありません</value>
+  </data>
+  <data name="NoEmail" xml:space="preserve">
+    <value>電子メールなし</value>
+  </data>
+  <data name="NoShowTabTryAgain" xml:space="preserve">
+    <value>ブックマークを読み込めません。もう一度お試しください。</value>
+  </data>
+  <data name="Not" xml:space="preserve">
+    <value>ない</value>
+  </data>
+  <data name="NotPaid" xml:space="preserve">
+    <value>支払われない</value>
+  </data>
+  <data name="Nr" xml:space="preserve">
+    <value>Nr</value>
+  </data>
+  <data name="NumberAdvance" xml:space="preserve">
+    <value>番号の前進</value>
+  </data>
+  <data name="NumberBuildings" xml:space="preserve">
+    <value>建物の数</value>
+  </data>
+  <data name="NumberCellars" xml:space="preserve">
+    <value>セラーの数</value>
+  </data>
+  <data name="NumberDwellings" xml:space="preserve">
+    <value>住居の数</value>
+  </data>
+  <data name="NumberExternalGarages" xml:space="preserve">
+    <value>外部ガレージの数</value>
+  </data>
+  <data name="NumberGaragesBuilding" xml:space="preserve">
+    <value>建物内のガレージの数</value>
+  </data>
+  <data name="OfferDetails" xml:space="preserve">
+    <value>オファーの詳細</value>
+  </data>
+  <data name="OrderCompletedError" xml:space="preserve">
+    <value>注文はクローズされていません</value>
+  </data>
+  <data name="OrderCompletedOK" xml:space="preserve">
+    <value>注文は終了しました</value>
+  </data>
+  <data name="OtherCosts" xml:space="preserve">
+    <value>その他の費用</value>
+  </data>
+  <data name="Package" xml:space="preserve">
+    <value>パッケージ</value>
+  </data>
+  <data name="PageTitle" xml:space="preserve">
+    <value>管理パネル</value>
+  </data>
+  <data name="Paid" xml:space="preserve">
+    <value>有料</value>
+  </data>
+  <data name="PanelLanguage" xml:space="preserve">
+    <value>パネル言語を設定する</value>
+  </data>
+  <data name="PanelLoginLogoLabel" xml:space="preserve">
+    <value>電子マネジャー・リレイテスタート</value>
+  </data>
+  <data name="PanelLoginMenuAplication" xml:space="preserve">
+    <value>応用</value>
+  </data>
+  <data name="PanelLoginMenuContact" xml:space="preserve">
+    <value>接触</value>
+  </data>
+  <data name="PanelLoginMenuGetAplication" xml:space="preserve">
+    <value>アプリケーションのダウンロード</value>
+  </data>
+  <data name="PanelLoginMenuHowWeWork" xml:space="preserve">
+    <value>私たちの仕事</value>
+  </data>
+  <data name="PanelLoginMenuInformation" xml:space="preserve">
+    <value>情報</value>
+  </data>
+  <data name="PanelLoginMenuLogin" xml:space="preserve">
+    <value>ログイン</value>
+  </data>
+  <data name="PanelLoginMenuOpinion" xml:space="preserve">
+    <value>意見</value>
+  </data>
+  <data name="PanelLoginMenuPortal" xml:space="preserve">
+    <value>ポータル</value>
+  </data>
+  <data name="PanelLoginMenuPrice" xml:space="preserve">
+    <value>価格設定</value>
+  </data>
+  <data name="PanelLoginMenuRegister" xml:space="preserve">
+    <value>登録</value>
+  </data>
+  <data name="PanelLoginMenuService" xml:space="preserve">
+    <value>サービス</value>
+  </data>
+  <data name="PanelLoginMenuTerms" xml:space="preserve">
+    <value>規約と条件</value>
+  </data>
+  <data name="PanelLoginMenuWelcome" xml:space="preserve">
+    <value>ようこそ</value>
+  </data>
+  <data name="PanelLoginPassword" xml:space="preserve">
+    <value>パスワード</value>
+  </data>
+  <data name="PanelLoginPesel" xml:space="preserve">
+    <value>収益番号</value>
+  </data>
+  <data name="PanelLoginRemindPassword" xml:space="preserve">
+    <value>パスワードを忘れた場合のリマインダ</value>
+  </data>
+  <data name="PanelLoginSubmit" xml:space="preserve">
+    <value>行こう</value>
+  </data>
+  <data name="PanelLoginText" xml:space="preserve">
+    <value>パスワードを忘れてしまった場合は、「パスワードを忘れた場合のリマインダー」のリンクを使用してください。</value>
+  </data>
+  <data name="ParkingSpaceBuilding" xml:space="preserve">
+    <value>建物の駐車スペース</value>
+  </data>
+  <data name="PasswordRemiderEmailText" xml:space="preserve">
+    <value>ServiceApp: あなたのアカウントの新しいパスワード：{0} このパスワードは、ウェブサイトのアカウントにログインした後に変更することができます。</value>
+  </data>
+  <data name="PayAll" xml:space="preserve">
+    <value>すべてを払う</value>
+  </data>
+  <data name="PaymentDeadline" xml:space="preserve">
+    <value>支払期限</value>
+  </data>
+  <data name="PaymentError" xml:space="preserve">
+    <value>支払いに失敗しました。</value>
+  </data>
+  <data name="PaymentOk" xml:space="preserve">
+    <value>支払いが正常に完了しました。</value>
+  </data>
+  <data name="PaymentRent" xml:space="preserve">
+    <value>賃貸料の支払い</value>
+  </data>
+  <data name="Payments" xml:space="preserve">
+    <value>支払い</value>
+  </data>
+  <data name="PaymentStatus" xml:space="preserve">
+    <value>支払い状況</value>
+  </data>
+  <data name="PaymentType" xml:space="preserve">
+    <value>払いの種類</value>
+  </data>
+  <data name="PESEL" xml:space="preserve">
+    <value>ID</value>
+  </data>
+  <data name="Phone" xml:space="preserve">
+    <value>電話</value>
+  </data>
+  <data name="PhoneKs" xml:space="preserve">
+    <value>Pho。 ks。</value>
+  </data>
+  <data name="PLN" xml:space="preserve">
+    <value>PLN</value>
+  </data>
+  <data name="Polish" xml:space="preserve">
+    <value>研磨</value>
+  </data>
+  <data name="PolishCode" xml:space="preserve">
+    <value>pl</value>
+  </data>
+  <data name="PostalCode" xml:space="preserve">
+    <value>郵便番号</value>
+  </data>
+  <data name="PostDate" xml:space="preserve">
+    <value>投稿日</value>
+  </data>
+  <data name="PostOffice" xml:space="preserve">
+    <value>郵便局</value>
+  </data>
+  <data name="PredictionCommunity" xml:space="preserve">
+    <value>予測コミュニティ</value>
+  </data>
+  <data name="Premises" xml:space="preserve">
+    <value>前提</value>
+  </data>
+  <data name="Previous" xml:space="preserve">
+    <value>前</value>
+  </data>
+  <data name="PreviousWeek" xml:space="preserve">
+    <value>前の週</value>
+  </data>
+  <data name="PriceBasement" xml:space="preserve">
+    <value>価格m2地下</value>
+  </data>
+  <data name="PriceGarbageDisposalCommercialPremises" xml:space="preserve">
+    <value>商業施設でのごみ処理</value>
+  </data>
+  <data name="PriceGarbageDisposalPerson" xml:space="preserve">
+    <value>1人分のごみ分け価格</value>
+  </data>
+  <data name="PriceLocal" xml:space="preserve">
+    <value>価格m2フラット</value>
+  </data>
+  <data name="PriceLocalCommercial" xml:space="preserve">
+    <value>商業施設の価格m2</value>
+  </data>
+  <data name="PriceParkingExt" xml:space="preserve">
+    <value>価格駐車場内線</value>
+  </data>
+  <data name="PriceParkingSpaceBuilding" xml:space="preserve">
+    <value>建物内の駐車スペース</value>
+  </data>
+  <data name="PriceRentGaragBuilding" xml:space="preserve">
+    <value>建物にガレージを賃貸</value>
+  </data>
+  <data name="PriceRentGarageExt" xml:space="preserve">
+    <value>価格はガレージ内線を借りる。</value>
+  </data>
+  <data name="PriceRentingBasement" xml:space="preserve">
+    <value>地下賃貸価格</value>
+  </data>
+  <data name="PriceWasteWater" xml:space="preserve">
+    <value>廃水の価格m3</value>
+  </data>
+  <data name="PriceWastewaterDischarged" xml:space="preserve">
+    <value>排出される排水の価格m3</value>
+  </data>
+  <data name="PrimaryContact" xml:space="preserve">
+    <value>一次連絡先</value>
+  </data>
+  <data name="Print" xml:space="preserve">
+    <value>印刷</value>
+  </data>
+  <data name="Priority" xml:space="preserve">
+    <value>優先</value>
+  </data>
+  <data name="Professional" xml:space="preserve">
+    <value>専門家</value>
+  </data>
+  <data name="Profits" xml:space="preserve">
+    <value>利益</value>
+  </data>
+  <data name="ProfitSumToEarn" xml:space="preserve">
+    <value>月の収入の合計</value>
+  </data>
+  <data name="Proprietor" xml:space="preserve">
+    <value>所有者</value>
+  </data>
+  <data name="Protection" xml:space="preserve">
+    <value>保護</value>
+  </data>
+  <data name="ProvideTenants" xml:space="preserve">
+    <value>テナントを提供する</value>
+  </data>
+  <data name="Province" xml:space="preserve">
+    <value>州</value>
+  </data>
+  <data name="PushClientCloseYourOrderMessageText" xml:space="preserve">
+    <value>クライアントが注文を完了しました！</value>
+  </data>
+  <data name="PushClientSetOrderOpinionMessageText" xml:space="preserve">
+    <value>お客様からご注文いただいたご意見がクライアントから寄せられました！</value>
+  </data>
+  <data name="PushProviderAcceptedYourServiceMessageText" xml:space="preserve">
+    <value>プロバイダがあなたのサービスリクエストを受け入れました</value>
+  </data>
+  <data name="PushProviderNewServiceRequestMessageText" xml:space="preserve">
+    <value>新しいサービスリクエストがあります。</value>
+  </data>
+  <data name="PutYourEmail" xml:space="preserve">
+    <value>パスワードをリセットするメールアドレスを入力してください</value>
+  </data>
+  <data name="R000" xml:space="preserve">
+    <value>プラットフォームがサポートされていません!</value>
+  </data>
+  <data name="R001" xml:space="preserve">
+    <value>パスワードをお忘れですか</value>
+  </data>
+  <data name="R002" xml:space="preserve">
+    <value>新しいパスワードを設定するにはここをクリックしてください</value>
+  </data>
+  <data name="R003" xml:space="preserve">
+    <value>メール確認</value>
+  </data>
+  <data name="R004" xml:space="preserve">
+    <value>メールを確認するには、ここをクリックしてください</value>
+  </data>
+  <data name="R005" xml:space="preserve">
+    <value>ServiceApp からアカウントを削除する</value>
+  </data>
+  <data name="RealEstate" xml:space="preserve">
+    <value>不動産</value>
+  </data>
+  <data name="Receipt" xml:space="preserve">
+    <value>領収書</value>
+  </data>
+  <data name="ReceivedPayment" xml:space="preserve">
+    <value>受け取った支払い</value>
+  </data>
+  <data name="Recipient" xml:space="preserve">
+    <value>受信者</value>
+  </data>
+  <data name="RemindPassword" xml:space="preserve">
+    <value>パスワードを思い出させる</value>
+  </data>
+  <data name="RemunerationBoard" xml:space="preserve">
+    <value>取締役会の報酬</value>
+  </data>
+  <data name="Rent" xml:space="preserve">
+    <value>賃貸</value>
+  </data>
+  <data name="RepairFund" xml:space="preserve">
+    <value>修繕基金</value>
+  </data>
+  <data name="RepairFundGarage" xml:space="preserve">
+    <value>修理資金 - ガレージ</value>
+  </data>
+  <data name="RepairFundParking" xml:space="preserve">
+    <value>修理資金 - 駐車場</value>
+  </data>
+  <data name="RepairMaintenance" xml:space="preserve">
+    <value>修理と点検</value>
+  </data>
+  <data name="ReportCrashAdministrator" xml:space="preserve">
+    <value>クラッシュ管理者を報告する</value>
+  </data>
+  <data name="ResetPassword" xml:space="preserve">
+    <value>パスワードを再設定する</value>
+  </data>
+  <data name="ResultReading" xml:space="preserve">
+    <value>結果の読書</value>
+  </data>
+  <data name="RTV" xml:space="preserve">
+    <value>ラジオ/テレビ</value>
+  </data>
+  <data name="Save" xml:space="preserve">
+    <value>セーブ</value>
+  </data>
+  <data name="SaveOpinionError" xml:space="preserve">
+    <value>エラー：新しいトピックが追加されていません。</value>
+  </data>
+  <data name="SaveOpinionOk" xml:space="preserve">
+    <value>新しいトピックが正しく追加されました。</value>
+  </data>
+  <data name="SaveProfit" xml:space="preserve">
+    <value>利益を節約する</value>
+  </data>
+  <data name="SelectCommunity" xml:space="preserve">
+    <value>コミュニティを選択する</value>
+  </data>
+  <data name="SelectExhibitor" xml:space="preserve">
+    <value>出展者の選択</value>
+  </data>
+  <data name="SelectStatus" xml:space="preserve">
+    <value>ステータスを選択</value>
+  </data>
+  <data name="SelecType" xml:space="preserve">
+    <value>タイプを選択</value>
+  </data>
+  <data name="SendReport" xml:space="preserve">
+    <value>レポートを送信する</value>
+  </data>
+  <data name="SentTo" xml:space="preserve">
+    <value>に送信された</value>
+  </data>
+  <data name="ServiceCompanies" xml:space="preserve">
+    <value>サービス会社</value>
+  </data>
+  <data name="ServiceDeleteOK" xml:space="preserve">
+    <value>注文は削除されました。</value>
+  </data>
+  <data name="ServiceExists" xml:space="preserve">
+    <value>このサービスは既に存在します</value>
+  </data>
+  <data name="ServiceHasRegistered" xml:space="preserve">
+    <value>サービスが登録されました</value>
+  </data>
+  <data name="Services" xml:space="preserve">
+    <value>サービス</value>
+  </data>
+  <data name="ShareBuildingArea" xml:space="preserve">
+    <value>建築面積の割合</value>
+  </data>
+  <data name="ShareData" xml:space="preserve">
+    <value>データを共有する</value>
+  </data>
+  <data name="Show" xml:space="preserve">
+    <value>ショー</value>
+  </data>
+  <data name="SiteTitle" xml:space="preserve">
+    <value>管理パネル</value>
+  </data>
+  <data name="Skype" xml:space="preserve">
+    <value>Skype</value>
+  </data>
+  <data name="SMS" xml:space="preserve">
+    <value>SMS</value>
+  </data>
+  <data name="SmsCodeStatusError" xml:space="preserve">
+    <value>申し訳ありませんが、次のコードは間違っているか無効です。</value>
+  </data>
+  <data name="SmsCodeStatusOk" xml:space="preserve">
+    <value>ありがとうあなたのコードは正常に検証されました。</value>
+  </data>
+  <data name="SMSStatus" xml:space="preserve">
+    <value>SMSステータス</value>
+  </data>
+  <data name="SocialMedia" xml:space="preserve">
+    <value>ソーシャルメディア</value>
+  </data>
+  <data name="SsumManagedSpace" xml:space="preserve">
+    <value>管理スペースの合計</value>
+  </data>
+  <data name="StartDate" xml:space="preserve">
+    <value>開始日</value>
+  </data>
+  <data name="Status" xml:space="preserve">
+    <value>状態</value>
+  </data>
+  <data name="StatusCase" xml:space="preserve">
+    <value>症例の状況</value>
+  </data>
+  <data name="Street" xml:space="preserve">
+    <value>通り</value>
+  </data>
+  <data name="Subject" xml:space="preserve">
+    <value>件名</value>
+  </data>
+  <data name="SuccesMessage" xml:space="preserve">
+    <value>正しく追加されました！</value>
+  </data>
+  <data name="SuccesText" xml:space="preserve">
+    <value>録音は正常に完了しました。</value>
+  </data>
+  <data name="SumAdvancePaymentsTenants" xml:space="preserve">
+    <value>テナントの前払いの合計</value>
+  </data>
+  <data name="SumSpendingMonth" xml:space="preserve">
+    <value>1ヶ月の支出の合計</value>
+  </data>
+  <data name="SumTenants" xml:space="preserve">
+    <value>テナントの合計</value>
+  </data>
+  <data name="SumTenants2" xml:space="preserve">
+    <value>テナントの合計</value>
+  </data>
+  <data name="Surface" xml:space="preserve">
+    <value>表面</value>
+  </data>
+  <data name="SWITCHADMINISTRATOR" xml:space="preserve">
+    <value>管理者に切り替えます</value>
+  </data>
+  <data name="SWITCHTENANT" xml:space="preserve">
+    <value>テナントに切り替え</value>
+  </data>
+  <data name="TaxesPublicFees" xml:space="preserve">
+    <value>税金と公費</value>
+  </data>
+  <data name="Tenant" xml:space="preserve">
+    <value>テナント</value>
+  </data>
+  <data name="TimeUntilSession" xml:space="preserve">
+    <value>セッションが終了するまでの残り時間</value>
+  </data>
+  <data name="Title" xml:space="preserve">
+    <value>タイトル</value>
+  </data>
+  <data name="TitleCase" xml:space="preserve">
+    <value>タイトルケース</value>
+  </data>
+  <data name="TitleMessage" xml:space="preserve">
+    <value>メッセージのタイトル</value>
+  </data>
+  <data name="To" xml:space="preserve">
+    <value>に</value>
+  </data>
+  <data name="Today" xml:space="preserve">
+    <value>今日</value>
+  </data>
+  <data name="Total" xml:space="preserve">
+    <value>合計</value>
+  </data>
+  <data name="TotalAmountIssuedInvoices" xml:space="preserve">
+    <value>請求書の総額</value>
+  </data>
+  <data name="TotalAmountOf" xml:space="preserve">
+    <value>総量</value>
+  </data>
+  <data name="TotalAmountPaid" xml:space="preserve">
+    <value>支払うべき総額</value>
+  </data>
+  <data name="TotalInvoice" xml:space="preserve">
+    <value>総請求書</value>
+  </data>
+  <data name="TotalSmsToSend" xml:space="preserve">
+    <value>送信されるSMSメッセージの総数：</value>
+  </data>
+  <data name="TotalUpper" xml:space="preserve">
+    <value>量</value>
+  </data>
+  <data name="Type" xml:space="preserve">
+    <value>タイプ</value>
+  </data>
+  <data name="TypeAccount" xml:space="preserve">
+    <value>アカウントのタイプ</value>
+  </data>
+  <data name="Use" xml:space="preserve">
+    <value>つかいます</value>
+  </data>
+  <data name="UserExistError" xml:space="preserve">
+    <value>このユーザーは既に存在します。</value>
+  </data>
+  <data name="UserExists" xml:space="preserve">
+    <value>ユーザーが存在する</value>
+  </data>
+  <data name="UserExistsError" xml:space="preserve">
+    <value>ログイン名のユーザーが既に存在します。</value>
+  </data>
+  <data name="UserExistsOK" xml:space="preserve">
+    <value>ログイン名のユーザーが存在しません。</value>
+  </data>
+  <data name="UserHasRegistered" xml:space="preserve">
+    <value>ユーザーが登録しました</value>
+  </data>
+  <data name="UserNoExistError" xml:space="preserve">
+    <value>選択したユーザーはデータベースに存在しません</value>
+  </data>
+  <data name="UserNoExists" xml:space="preserve">
+    <value>登録はデータベースに存在しないため、登録を完了できません。最初からプロセスを開始します。</value>
+  </data>
+  <data name="UserProfilUpdate" xml:space="preserve">
+    <value>登録プロセスは確実に終了しました。ありがとうございました！</value>
+  </data>
+  <data name="UserRegisterEmailSubject" xml:space="preserve">
+    <value>登録システムアカウント</value>
+  </data>
+  <data name="ValidityLegalization" xml:space="preserve">
+    <value>合法化の妥当性</value>
+  </data>
+  <data name="VAT" xml:space="preserve">
+    <value>税金</value>
+  </data>
+  <data name="VerificationCode" xml:space="preserve">
+    <value>確認のための確認コード：</value>
+  </data>
+  <data name="VerificationCodeError" xml:space="preserve">
+    <value>確認コードが間違っています。</value>
+  </data>
+  <data name="VerificationSMSError" xml:space="preserve">
+    <value>エラー：確認コードのSMSが正しく送信されませんでした。</value>
+  </data>
+  <data name="VerificationSMSOk" xml:space="preserve">
+    <value>全てが上手く行きました。受信したテキストメッセージを確認し、コードを入力して登録を確認します。</value>
+  </data>
+  <data name="Voting" xml:space="preserve">
+    <value>投票</value>
+  </data>
+  <data name="Water" xml:space="preserve">
+    <value>水</value>
+  </data>
+  <data name="WaterHeating" xml:space="preserve">
+    <value>水の暖房</value>
+  </data>
+  <data name="WaterMeter" xml:space="preserve">
+    <value>水道メーター</value>
+  </data>
+  <data name="Wear" xml:space="preserve">
+    <value>着る</value>
+  </data>
+  <data name="WeControlBills" xml:space="preserve">
+    <value>家を出ることなく手形を管理する</value>
+  </data>
+  <data name="Yes" xml:space="preserve">
+    <value>はい</value>
+  </data>
+  <data name="YouAreIn" xml:space="preserve">
+    <value>あなたは</value>
+  </data>
+  <data name="YouDoNotHave" xml:space="preserve">
+    <value>あなたが持っていない</value>
+  </data>
+</root>

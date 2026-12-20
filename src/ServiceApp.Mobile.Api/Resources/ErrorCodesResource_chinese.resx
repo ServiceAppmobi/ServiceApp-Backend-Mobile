@@ -1,0 +1,792 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <!-- 
+    Microsoft ResX Schema 
+    
+    Version 2.0
+    
+    The primary goals of this format is to allow a simple XML format 
+    that is mostly human readable. The generation and parsing of the 
+    various data types are done through the TypeConverter classes 
+    associated with the data types.
+    
+    Example:
+    
+    ... ado.net/XML headers & schema ...
+    <resheader name="resmimetype">text/microsoft-resx</resheader>
+    <resheader name="version">2.0</resheader>
+    <resheader name="reader">System.Resources.ResXResourceReader, System.Windows.Forms, ...</resheader>
+    <resheader name="writer">System.Resources.ResXResourceWriter, System.Windows.Forms, ...</resheader>
+    <data name="Name1"><value>this is my long string</value><comment>this is a comment</comment></data>
+    <data name="Color1" type="System.Drawing.Color, System.Drawing">Blue</data>
+    <data name="Bitmap1" mimetype="application/x-microsoft.net.object.binary.base64">
+        <value>[base64 mime encoded serialized .NET Framework object]</value>
+    </data>
+    <data name="Icon1" type="System.Drawing.Icon, System.Drawing" mimetype="application/x-microsoft.net.object.bytearray.base64">
+        <value>[base64 mime encoded string representing a byte array form of the .NET Framework object]</value>
+        <comment>This is a comment</comment>
+    </data>
+                
+    There are any number of "resheader" rows that contain simple 
+    name/value pairs.
+    
+    Each data row contains a name, and value. The row also contains a 
+    type or mimetype. Type corresponds to a .NET class that support 
+    text/value conversion through the TypeConverter architecture. 
+    Classes that don't support this are serialized and stored with the 
+    mimetype set.
+    
+    The mimetype is used for serialized objects, and tells the 
+    ResXResourceReader how to depersist the object. This is currently not 
+    extensible. For a given mimetype the value must be set accordingly:
+    
+    Note - application/x-microsoft.net.object.binary.base64 is the format 
+    that the ResXResourceWriter will generate, however the reader can 
+    read any of the formats listed below.
+    
+    mimetype: application/x-microsoft.net.object.binary.base64
+    value   : The object must be serialized with 
+            : System.Runtime.Serialization.Formatters.Binary.BinaryFormatter
+            : and then encoded with base64 encoding.
+    
+    mimetype: application/x-microsoft.net.object.soap.base64
+    value   : The object must be serialized with 
+            : System.Runtime.Serialization.Formatters.Soap.SoapFormatter
+            : and then encoded with base64 encoding.
+
+    mimetype: application/x-microsoft.net.object.bytearray.base64
+    value   : The object must be serialized into a byte array 
+            : using a System.ComponentModel.TypeConverter
+            : and then encoded with base64 encoding.
+    -->
+  <xsd:schema id="root" xmlns="" xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:msdata="urn:schemas-microsoft-com:xml-msdata">
+    <xsd:import namespace="http://www.w3.org/XML/1998/namespace" />
+    <xsd:element name="root" msdata:IsDataSet="true">
+      <xsd:complexType>
+        <xsd:choice maxOccurs="unbounded">
+          <xsd:element name="metadata">
+            <xsd:complexType>
+              <xsd:sequence>
+                <xsd:element name="value" type="xsd:string" minOccurs="0" />
+              </xsd:sequence>
+              <xsd:attribute name="name" use="required" type="xsd:string" />
+              <xsd:attribute name="type" type="xsd:string" />
+              <xsd:attribute name="mimetype" type="xsd:string" />
+              <xsd:attribute ref="xml:space" />
+            </xsd:complexType>
+          </xsd:element>
+          <xsd:element name="assembly">
+            <xsd:complexType>
+              <xsd:attribute name="alias" type="xsd:string" />
+              <xsd:attribute name="name" type="xsd:string" />
+            </xsd:complexType>
+          </xsd:element>
+          <xsd:element name="data">
+            <xsd:complexType>
+              <xsd:sequence>
+                <xsd:element name="value" type="xsd:string" minOccurs="0" msdata:Ordinal="1" />
+                <xsd:element name="comment" type="xsd:string" minOccurs="0" msdata:Ordinal="2" />
+              </xsd:sequence>
+              <xsd:attribute name="name" type="xsd:string" use="required" msdata:Ordinal="1" />
+              <xsd:attribute name="type" type="xsd:string" msdata:Ordinal="3" />
+              <xsd:attribute name="mimetype" type="xsd:string" msdata:Ordinal="4" />
+              <xsd:attribute ref="xml:space" />
+            </xsd:complexType>
+          </xsd:element>
+          <xsd:element name="resheader">
+            <xsd:complexType>
+              <xsd:sequence>
+                <xsd:element name="value" type="xsd:string" minOccurs="0" msdata:Ordinal="1" />
+              </xsd:sequence>
+              <xsd:attribute name="name" type="xsd:string" use="required" />
+            </xsd:complexType>
+          </xsd:element>
+        </xsd:choice>
+      </xsd:complexType>
+    </xsd:element>
+  </xsd:schema>
+  <resheader name="resmimetype">
+    <value>text/microsoft-resx</value>
+  </resheader>
+  <resheader name="version">
+    <value>2.0</value>
+  </resheader>
+  <resheader name="reader">
+    <value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <resheader name="writer">
+    <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <data name="E004" xml:space="preserve">
+    <value>電話號碼不正確</value>
+  </data>
+  <data name="E006" xml:space="preserve">
+    <value>不正確的SMS代碼</value>
+  </data>
+  <data name="E007" xml:space="preserve">
+    <value>短信代碼為空</value>
+  </data>
+  <data name="E030" xml:space="preserve">
+    <value>驗證碼不正確</value>
+  </data>
+  <data name="E031" xml:space="preserve">
+    <value>用戶已存在</value>
+  </data>
+  <data name="E036" xml:space="preserve">
+    <value>請求登錄的用戶已經存在</value>
+  </data>
+  <data name="E039" xml:space="preserve">
+    <value>無效的訂單標識符</value>
+  </data>
+  <data name="E072" xml:space="preserve">
+    <value>未找到語言</value>
+  </data>
+  <data name="E074" xml:space="preserve">
+    <value>缺乏登錄</value>
+  </data>
+  <data name="E075" xml:space="preserve">
+    <value>不正確的登錄格式</value>
+  </data>
+  <data name="E076" xml:space="preserve">
+    <value>登錄長度不正確</value>
+  </data>
+  <data name="E077" xml:space="preserve">
+    <value>缺少電話</value>
+  </data>
+  <data name="E078" xml:space="preserve">
+    <value>電話格式無效</value>
+  </data>
+  <data name="E079" xml:space="preserve">
+    <value>無效的電話長度</value>
+  </data>
+  <data name="E080" xml:space="preserve">
+    <value>缺少密碼</value>
+  </data>
+  <data name="E081" xml:space="preserve">
+    <value>密碼太短</value>
+  </data>
+  <data name="E082" xml:space="preserve">
+    <value>密碼太長</value>
+  </data>
+  <data name="E083" xml:space="preserve">
+    <value>不存在國家標識符</value>
+  </data>
+  <data name="E084" xml:space="preserve">
+    <value>缺乏名稱</value>
+  </data>
+  <data name="E085" xml:space="preserve">
+    <value>名稱格式錯誤</value>
+  </data>
+  <data name="E086" xml:space="preserve">
+    <value>名稱長度無效</value>
+  </data>
+  <data name="E087" xml:space="preserve">
+    <value>缺乏姓氏</value>
+  </data>
+  <data name="E088" xml:space="preserve">
+    <value>錯誤的姓氏格式</value>
+  </data>
+  <data name="E089" xml:space="preserve">
+    <value>姓氏長度無效</value>
+  </data>
+  <data name="E090" xml:space="preserve">
+    <value>缺乏街道</value>
+  </data>
+  <data name="E091" xml:space="preserve">
+    <value>錯誤的街道格式</value>
+  </data>
+  <data name="E092" xml:space="preserve">
+    <value>不正確的街道長度</value>
+  </data>
+  <data name="E093" xml:space="preserve">
+    <value>缺少郵政編碼</value>
+  </data>
+  <data name="E094" xml:space="preserve">
+    <value>郵政編碼長度不正確</value>
+  </data>
+  <data name="E095" xml:space="preserve">
+    <value>缺少驗證碼</value>
+  </data>
+  <data name="E096" xml:space="preserve">
+    <value>不正確的驗證碼長度</value>
+  </data>
+  <data name="E097" xml:space="preserve">
+    <value>缺乏城市</value>
+  </data>
+  <data name="E098" xml:space="preserve">
+    <value>不正確的城市格式</value>
+  </data>
+  <data name="E099" xml:space="preserve">
+    <value>城市長度不正確</value>
+  </data>
+  <data name="E100" xml:space="preserve">
+    <value>缺乏帳戶類型</value>
+  </data>
+  <data name="E101" xml:space="preserve">
+    <value>缺少國家代碼</value>
+  </data>
+  <data name="E102" xml:space="preserve">
+    <value>缺少數字</value>
+  </data>
+  <data name="E103" xml:space="preserve">
+    <value>數字格式不正確</value>
+  </data>
+  <data name="E104" xml:space="preserve">
+    <value>數字長度不正確</value>
+  </data>
+  <data name="E105" xml:space="preserve">
+    <value>缺少國家標識符</value>
+  </data>
+  <data name="E106" xml:space="preserve">
+    <value>不正確的國家標識符格式</value>
+  </data>
+  <data name="E107" xml:space="preserve">
+    <value>用戶名或密碼不正確</value>
+  </data>
+  <data name="E112" xml:space="preserve">
+    <value>未找到語言</value>
+  </data>
+  <data name="E113" xml:space="preserve">
+    <value>不存在服務ID</value>
+  </data>
+  <data name="E114" xml:space="preserve">
+    <value>未找到距離區域</value>
+  </data>
+  <data name="E116" xml:space="preserve">
+    <value>缺乏登錄</value>
+  </data>
+  <data name="E117" xml:space="preserve">
+    <value>不正確的登錄格式</value>
+  </data>
+  <data name="E118" xml:space="preserve">
+    <value>登錄長度不正確</value>
+  </data>
+  <data name="E119" xml:space="preserve">
+    <value>缺少電話號碼</value>
+  </data>
+  <data name="E120" xml:space="preserve">
+    <value>電話號碼格式錯誤</value>
+  </data>
+  <data name="E121" xml:space="preserve">
+    <value>電話號碼長度無效</value>
+  </data>
+  <data name="E122" xml:space="preserve">
+    <value>缺少密碼</value>
+  </data>
+  <data name="E123" xml:space="preserve">
+    <value>密碼太短</value>
+  </data>
+  <data name="E124" xml:space="preserve">
+    <value>密碼太長</value>
+  </data>
+  <data name="E125" xml:space="preserve">
+    <value>缺乏名稱</value>
+  </data>
+  <data name="E126" xml:space="preserve">
+    <value>名稱格式錯誤</value>
+  </data>
+  <data name="E127" xml:space="preserve">
+    <value>名稱長度不正確</value>
+  </data>
+  <data name="E128" xml:space="preserve">
+    <value>缺乏姓氏</value>
+  </data>
+  <data name="E129" xml:space="preserve">
+    <value>錯誤的姓氏格式</value>
+  </data>
+  <data name="E130" xml:space="preserve">
+    <value>錯誤的姓氏長度</value>
+  </data>
+  <data name="E131" xml:space="preserve">
+    <value>缺乏街道</value>
+  </data>
+  <data name="E132" xml:space="preserve">
+    <value>不正確的街道</value>
+  </data>
+  <data name="E133" xml:space="preserve">
+    <value>無效的街道長度</value>
+  </data>
+  <data name="E134" xml:space="preserve">
+    <value>缺少郵政編碼</value>
+  </data>
+  <data name="E135" xml:space="preserve">
+    <value>郵政編碼長度無效</value>
+  </data>
+  <data name="E136" xml:space="preserve">
+    <value>缺少驗證碼</value>
+  </data>
+  <data name="E137" xml:space="preserve">
+    <value>驗證碼長度不正確</value>
+  </data>
+  <data name="E138" xml:space="preserve">
+    <value>缺乏城市</value>
+  </data>
+  <data name="E139" xml:space="preserve">
+    <value>不正確的城市格式</value>
+  </data>
+  <data name="E140" xml:space="preserve">
+    <value>無效的城市長度</value>
+  </data>
+  <data name="E141" xml:space="preserve">
+    <value>缺乏帳戶類型</value>
+  </data>
+  <data name="E142" xml:space="preserve">
+    <value>缺少國家代碼</value>
+  </data>
+  <data name="E143" xml:space="preserve">
+    <value>缺少數字</value>
+  </data>
+  <data name="E144" xml:space="preserve">
+    <value>數字格式不正確</value>
+  </data>
+  <data name="E145" xml:space="preserve">
+    <value>數字長度無效</value>
+  </data>
+  <data name="E146" xml:space="preserve">
+    <value>缺少國家ID</value>
+  </data>
+  <data name="E147" xml:space="preserve">
+    <value>無效的國家/地區標識符</value>
+  </data>
+  <data name="E148" xml:space="preserve">
+    <value>缺乏公司名稱</value>
+  </data>
+  <data name="E149" xml:space="preserve">
+    <value>公司名稱長度無效</value>
+  </data>
+  <data name="E150" xml:space="preserve">
+    <value>缺少公司電子郵件</value>
+  </data>
+  <data name="E151" xml:space="preserve">
+    <value>公司電子郵件不正確</value>
+  </data>
+  <data name="E152" xml:space="preserve">
+    <value>缺乏公司描述</value>
+  </data>
+  <data name="E153" xml:space="preserve">
+    <value>公司描述長度無效</value>
+  </data>
+  <data name="E154" xml:space="preserve">
+    <value>缺乏公司業務領域</value>
+  </data>
+  <data name="E155" xml:space="preserve">
+    <value>公司業務領域無效</value>
+  </data>
+  <data name="E156" xml:space="preserve">
+    <value>不存在公司業務領域</value>
+  </data>
+  <data name="E157" xml:space="preserve">
+    <value>不正確的服務類型格式</value>
+  </data>
+  <data name="E158" xml:space="preserve">
+    <value>缺乏稅收</value>
+  </data>
+  <data name="E159" xml:space="preserve">
+    <value>稅務長度無效</value>
+  </data>
+  <data name="E160" xml:space="preserve">
+    <value>不正確的稅務格式</value>
+  </data>
+  <data name="E161" xml:space="preserve">
+    <value>驗證碼不正確</value>
+  </data>
+  <data name="E162" xml:space="preserve">
+    <value>用戶已經存在</value>
+  </data>
+  <data name="E164" xml:space="preserve">
+    <value>國家沒有找到</value>
+  </data>
+  <data name="E165" xml:space="preserve">
+    <value>公司電子郵件的長度無效</value>
+  </data>
+  <data name="E166" xml:space="preserve">
+    <value>在google API中找不到地址</value>
+  </data>
+  <data name="E167" xml:space="preserve">
+    <value>Google API中不支持地址</value>
+  </data>
+  <data name="E168" xml:space="preserve">
+    <value>缺少輸入參數標識（服務標識）</value>
+  </data>
+  <data name="E176" xml:space="preserve">
+    <value>缺乏類型</value>
+  </data>
+  <data name="E177" xml:space="preserve">
+    <value>地點類型不是數字</value>
+  </data>
+  <data name="E178" xml:space="preserve">
+    <value>地點類型超出範圍100000000 - 100000002</value>
+  </data>
+  <data name="E179" xml:space="preserve">
+    <value>缺少國家（當placeType等於100000000時發生）</value>
+  </data>
+  <data name="E180" xml:space="preserve">
+    <value>無效的國家/地區格式 - 非Guid（當地點類型等於100000000時發生）</value>
+  </data>
+  <data name="E181" xml:space="preserve">
+    <value>缺少街道（當地點類型等於100000000時發生）</value>
+  </data>
+  <data name="E182" xml:space="preserve">
+    <value>街道長度不正確（當地點類型等於100000000時發生）</value>
+  </data>
+  <data name="E183" xml:space="preserve">
+    <value>缺少郵政編碼（當地點類型等於100000000時發生）</value>
+  </data>
+  <data name="E184" xml:space="preserve">
+    <value>缺少郵政編碼（當地點類型等於100000000時發生）</value>
+  </data>
+  <data name="E185" xml:space="preserve">
+    <value>缺少城市（當地點類型等於100000000時發生）</value>
+  </data>
+  <data name="E186" xml:space="preserve">
+    <value>城市長度不正確（當地點類型等於100000000時發生）</value>
+  </data>
+  <data name="E187" xml:space="preserve">
+    <value>缺少數字（當地點類型等於100000000時發生）</value>
+  </data>
+  <data name="E188" xml:space="preserve">
+    <value>數字格式無效（當地點類型等於100000000時發生）</value>
+  </data>
+  <data name="E189" xml:space="preserve">
+    <value>數字長度不正確（當地點類型等於100000000時發生）</value>
+  </data>
+  <data name="E190" xml:space="preserve">
+    <value>缺少lng（當地點類型等於100000002時發生）</value>
+  </data>
+  <data name="E191" xml:space="preserve">
+    <value>無效的lng格式（當地點類型等於100000002時發生）</value>
+  </data>
+  <data name="E192" xml:space="preserve">
+    <value>缺少緯度（發生在地點類型等於100000002時）</value>
+  </data>
+  <data name="E193" xml:space="preserve">
+    <value>拉格式格式無效（當地點類型等於100000002時發生）</value>
+  </data>
+  <data name="E194" xml:space="preserve">
+    <value>拉格式格式無效（當地點類型等於100000002時發生）</value>
+  </data>
+  <data name="E195" xml:space="preserve">
+    <value>找不到坐標（當placeType等於100000000時發生）</value>
+  </data>
+  <data name="E196" xml:space="preserve">
+    <value>無效的開始日期</value>
+  </data>
+  <data name="E197" xml:space="preserve">
+    <value>超過3張照片</value>
+  </data>
+  <data name="E200" xml:space="preserve">
+    <value>文件不是JPG格式</value>
+  </data>
+  <data name="E201" xml:space="preserve">
+    <value>沒有在數據庫中找到</value>
+  </data>
+  <data name="E202" xml:space="preserve">
+    <value>結束日期無效</value>
+  </data>
+  <data name="E203" xml:space="preserve">
+    <value>服務提供商缺乏服務提供商是空的</value>
+  </data>
+  <data name="E204" xml:space="preserve">
+    <value>無效的服務提供商格式（不是guid）</value>
+  </data>
+  <data name="E207" xml:space="preserve">
+    <value>缺少用戶標識</value>
+  </data>
+  <data name="E208" xml:space="preserve">
+    <value>無效的用戶標識參數值</value>
+  </data>
+  <data name="E214" xml:space="preserve">
+    <value>未找到用戶</value>
+  </data>
+  <data name="E215" xml:space="preserve">
+    <value>缺少輸入參數</value>
+  </data>
+  <data name="E216" xml:space="preserve">
+    <value>缺乏類型</value>
+  </data>
+  <data name="E217" xml:space="preserve">
+    <value>地點類型不是數字</value>
+  </data>
+  <data name="E218" xml:space="preserve">
+    <value>缺少國家（發生地點類型等於1億）</value>
+  </data>
+  <data name="E219" xml:space="preserve">
+    <value>無效的國家福爾曼（而不是Guid）（當地點類型等於100000000時發生）</value>
+  </data>
+  <data name="E220" xml:space="preserve">
+    <value>缺少街道（當地點類型等於100000000時發生）</value>
+  </data>
+  <data name="E221" xml:space="preserve">
+    <value>街道長度不正確（當地點類型等於100000000時發生）</value>
+  </data>
+  <data name="E222" xml:space="preserve">
+    <value>缺少郵政編碼（placeType等於100000000時發生）</value>
+  </data>
+  <data name="E223" xml:space="preserve">
+    <value>郵政編碼長度不正確（當地點類型等於100000000時發生）</value>
+  </data>
+  <data name="E224" xml:space="preserve">
+    <value>缺少城市（當地點類型等於100000000時發生）</value>
+  </data>
+  <data name="E225" xml:space="preserve">
+    <value>城市長度不正確（當地點類型等於100000000時發生）</value>
+  </data>
+  <data name="E226" xml:space="preserve">
+    <value>缺少數字（當地點類型等於100000000時發生）</value>
+  </data>
+  <data name="E227" xml:space="preserve">
+    <value>數字格式無效（當地點類型等於100000000時發生）</value>
+  </data>
+  <data name="E228" xml:space="preserve">
+    <value>數字長度不正確（當地點類型等於100000000時發生）</value>
+  </data>
+  <data name="E229" xml:space="preserve">
+    <value>缺少lng（當地點類型等於100000002時發生）</value>
+  </data>
+  <data name="E230" xml:space="preserve">
+    <value>無效的lng格式（當地點類型等於100000002時發生）</value>
+  </data>
+  <data name="E231" xml:space="preserve">
+    <value>缺少緯度（發生在地點類型等於100000002時）</value>
+  </data>
+  <data name="E232" xml:space="preserve">
+    <value>拉格式格式無效（當地點類型等於100000002時發生）</value>
+  </data>
+  <data name="E233" xml:space="preserve">
+    <value>無效的坐標（當地點類型等於100000002時發生）</value>
+  </data>
+  <data name="E235" xml:space="preserve">
+    <value>找不到坐標（當地點類型等於100000000時發生）</value>
+  </data>
+  <data name="E236" xml:space="preserve">
+    <value>服務不存在於數據庫中</value>
+  </data>
+  <data name="E237" xml:space="preserve">
+    <value>問題描述包含超過5000個字符</value>
+  </data>
+  <data name="E238" xml:space="preserve">
+    <value>缺少所需的服務組標識</value>
+  </data>
+  <data name="E239" xml:space="preserve">
+    <value>服務組標識參數的值無效</value>
+  </data>
+  <data name="E243" xml:space="preserve">
+    <value>地點類型超出範圍100000000 - 100000002</value>
+  </data>
+  <data name="E246" xml:space="preserve">
+    <value>令牌驗證錯誤</value>
+  </data>
+  <data name="E248" xml:space="preserve">
+    <value>缺乏服務請求ID</value>
+  </data>
+  <data name="E249" xml:space="preserve">
+    <value>無效的服務請求ID參數值</value>
+  </data>
+  <data name="E252" xml:space="preserve">
+    <value>服務開始日期不正確</value>
+  </data>
+  <data name="E253" xml:space="preserve">
+    <value>服務已被評為</value>
+  </data>
+  <data name="E254" xml:space="preserve">
+    <value>評級是必需的</value>
+  </data>
+  <data name="E255" xml:space="preserve">
+    <value>評級應該從1到5</value>
+  </data>
+  <data name="E256" xml:space="preserve">
+    <value>意見是必需的</value>
+  </data>
+  <data name="E257" xml:space="preserve">
+    <value>無效的國家標識符</value>
+  </data>
+  <data name="E258" xml:space="preserve">
+    <value>服務標識符不存在</value>
+  </data>
+  <data name="E259" xml:space="preserve">
+    <value>訂單已被拒絕</value>
+  </data>
+  <data name="E260" xml:space="preserve">
+    <value>訂單已被接受</value>
+  </data>
+  <data name="E261" xml:space="preserve">
+    <value>缺少電子郵件</value>
+  </data>
+  <data name="E262" xml:space="preserve">
+    <value>不正確的電子郵件</value>
+  </data>
+  <data name="E263" xml:space="preserve">
+    <value>要長時間電郵</value>
+  </data>
+  <data name="E264" xml:space="preserve">
+    <value>不存在帳戶類型標識符</value>
+  </data>
+  <data name="E265" xml:space="preserve">
+    <value>缺乏服務標識符</value>
+  </data>
+  <data name="E266" xml:space="preserve">
+    <value>無效的服務標識符</value>
+  </data>
+  <data name="E267" xml:space="preserve">
+    <value>不存在國家標識符</value>
+  </data>
+  <data name="E268" xml:space="preserve">
+    <value>無法將帳戶類型從提供者更改為客戶端</value>
+  </data>
+  <data name="E269" xml:space="preserve">
+    <value>其他客戶已經存在電子郵件</value>
+  </data>
+  <data name="E270" xml:space="preserve">
+    <value>登錄不存在</value>
+  </data>
+  <data name="E271" xml:space="preserve">
+    <value>配置文件中缺少電子郵件地址</value>
+  </data>
+  <data name="E272" xml:space="preserve">
+    <value>此帳戶在CRM中不存在電子郵件</value>
+  </data>
+  <data name="E273" xml:space="preserve">
+    <value>CRM中的帳戶發送消息不存在</value>
+  </data>
+  <data name="E274" xml:space="preserve">
+    <value>用戶名是必需的</value>
+  </data>
+  <data name="E275" xml:space="preserve">
+    <value>密碼是必需的</value>
+  </data>
+  <data name="E276" xml:space="preserve">
+    <value>缺少設備ID</value>
+  </data>
+  <data name="E277" xml:space="preserve">
+    <value>缺乏處理</value>
+  </data>
+  <data name="E278" xml:space="preserve">
+    <value>無效的平台值</value>
+  </data>
+  <data name="E279" xml:space="preserve">
+    <value>給定設備ID的註冊不存在</value>
+  </data>
+  <data name="E280" xml:space="preserve">
+    <value>令牌無效！</value>
+  </data>
+  <data name="E281" xml:space="preserve">
+    <value>允許的帳戶類型值為100000009</value>
+  </data>
+  <data name="E282" xml:space="preserve">
+    <value>允許的帳戶類型值為100000006</value>
+  </data>
+  <data name="E283" xml:space="preserve">
+    <value>缺乏名稱</value>
+  </data>
+  <data name="E284" xml:space="preserve">
+    <value>名稱長度無效</value>
+  </data>
+  <data name="E285" xml:space="preserve">
+    <value>缺少卡號</value>
+  </data>
+  <data name="E286" xml:space="preserve">
+    <value>信用卡號碼長度不正確</value>
+  </data>
+  <data name="E287" xml:space="preserve">
+    <value>信用卡格式無效</value>
+  </data>
+  <data name="E288" xml:space="preserve">
+    <value>Exp月的可用值在1-12範圍內</value>
+  </data>
+  <data name="E289" xml:space="preserve">
+    <value>Exp Year的可用值在11-50範圍內</value>
+  </data>
+  <data name="E290" xml:space="preserve">
+    <value>信用卡類型不正確。可用值：{0}</value>
+  </data>
+  <data name="E291" xml:space="preserve">
+    <value>缺乏國家代碼</value>
+  </data>
+  <data name="E292" xml:space="preserve">
+    <value>不正確的CVV代碼格式</value>
+  </data>
+  <data name="E293" xml:space="preserve">
+    <value>用戶已經註冊了一張信用卡</value>
+  </data>
+  <data name="E294" xml:space="preserve">
+    <value>用戶尚未註冊卡</value>
+  </data>
+  <data name="E295" xml:space="preserve">
+    <value>沒有必要的註冊信用卡來接受訂單請求</value>
+  </data>
+  <data name="E296" xml:space="preserve">
+    <value>您的信用卡狀態無效</value>
+  </data>
+  <data name="E297" xml:space="preserve">
+    <value>密碼錯誤</value>
+  </data>
+  <data name="E298" xml:space="preserve">
+    <value>你沒有被分配到社區</value>
+  </data>
+  <data name="E299" xml:space="preserve">
+    <value>缺乏話題</value>
+  </data>
+  <data name="E300" xml:space="preserve">
+    <value>缺乏說明</value>
+  </data>
+  <data name="E301" xml:space="preserve">
+    <value>缺乏主體標識符</value>
+  </data>
+  <data name="E302" xml:space="preserve">
+    <value>主題標識符無效</value>
+  </data>
+  <data name="E303" xml:space="preserve">
+    <value>不存在的事務標識符</value>
+  </data>
+  <data name="E304" xml:space="preserve">
+    <value>交易標識符是必需的</value>
+  </data>
+  <data name="E305" xml:space="preserve">
+    <value>緯度值不正確</value>
+  </data>
+  <data name="E306" xml:space="preserve">
+    <value>經度值不正確</value>
+  </data>
+  <data name="E310" xml:space="preserve">
+    <value>金额值无效</value>
+  </data>
+  <data name="E500" xml:space="preserve">
+    <value>意外的錯誤</value>
+  </data>
+  <data name="E501" xml:space="preserve">
+    <value>進入被拒絕</value>
+  </data>
+  <data name="E502" xml:space="preserve">
+    <value>缺少必需的輸入參數</value>
+  </data>
+  <data name="E503" xml:space="preserve">
+    <value>訪問被拒絕</value>
+  </data>
+  <data name="E605" xml:space="preserve">
+    <value>使用您指定的電子郵件地址的用戶已存在</value>
+  </data>
+  <data name="E606" xml:space="preserve">
+    <value>在 CRM 中找不到發件人</value>
+  </data>
+  <data name="E607" xml:space="preserve">
+    <value>發送電子郵件時出錯</value>
+  </data>
+  <data name="E608" xml:space="preserve">
+    <value>未使用此令牌列出的電子郵件</value>
+  </data>
+  <data name="E609" xml:space="preserve">
+    <value>找不到或註冊用戶</value>
+  </data>
+  <data name="E610" xml:space="preserve">
+    <value>無法使用此令牌從 Facebook 獲取數據</value>
+  </data>
+  <data name="E611" xml:space="preserve">
+    <value>您指定電話的用戶已存在</value>
+  </data>
+  <data name="E612" xml:space="preserve">
+    <value>在數據庫中找不到用戶</value>
+  </data>
+  <data name="E613" xml:space="preserve">
+    <value>在 CRM 中找不到接收方</value>
+  </data>
+</root>

@@ -1,0 +1,1326 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <!-- 
+    Microsoft ResX Schema 
+    
+    Version 2.0
+    
+    The primary goals of this format is to allow a simple XML format 
+    that is mostly human readable. The generation and parsing of the 
+    various data types are done through the TypeConverter classes 
+    associated with the data types.
+    
+    Example:
+    
+    ... ado.net/XML headers & schema ...
+    <resheader name="resmimetype">text/microsoft-resx</resheader>
+    <resheader name="version">2.0</resheader>
+    <resheader name="reader">System.Resources.ResXResourceReader, System.Windows.Forms, ...</resheader>
+    <resheader name="writer">System.Resources.ResXResourceWriter, System.Windows.Forms, ...</resheader>
+    <data name="Name1"><value>this is my long string</value><comment>this is a comment</comment></data>
+    <data name="Color1" type="System.Drawing.Color, System.Drawing">Blue</data>
+    <data name="Bitmap1" mimetype="application/x-microsoft.net.object.binary.base64">
+        <value>[base64 mime encoded serialized .NET Framework object]</value>
+    </data>
+    <data name="Icon1" type="System.Drawing.Icon, System.Drawing" mimetype="application/x-microsoft.net.object.bytearray.base64">
+        <value>[base64 mime encoded string representing a byte array form of the .NET Framework object]</value>
+        <comment>This is a comment</comment>
+    </data>
+                
+    There are any number of "resheader" rows that contain simple 
+    name/value pairs.
+    
+    Each data row contains a name, and value. The row also contains a 
+    type or mimetype. Type corresponds to a .NET class that support 
+    text/value conversion through the TypeConverter architecture. 
+    Classes that don't support this are serialized and stored with the 
+    mimetype set.
+    
+    The mimetype is used for serialized objects, and tells the 
+    ResXResourceReader how to depersist the object. This is currently not 
+    extensible. For a given mimetype the value must be set accordingly:
+    
+    Note - application/x-microsoft.net.object.binary.base64 is the format 
+    that the ResXResourceWriter will generate, however the reader can 
+    read any of the formats listed below.
+    
+    mimetype: application/x-microsoft.net.object.binary.base64
+    value   : The object must be serialized with 
+            : System.Runtime.Serialization.Formatters.Binary.BinaryFormatter
+            : and then encoded with base64 encoding.
+    
+    mimetype: application/x-microsoft.net.object.soap.base64
+    value   : The object must be serialized with 
+            : System.Runtime.Serialization.Formatters.Soap.SoapFormatter
+            : and then encoded with base64 encoding.
+
+    mimetype: application/x-microsoft.net.object.bytearray.base64
+    value   : The object must be serialized into a byte array 
+            : using a System.ComponentModel.TypeConverter
+            : and then encoded with base64 encoding.
+    -->
+  <xsd:schema id="root" xmlns="" xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:msdata="urn:schemas-microsoft-com:xml-msdata">
+    <xsd:import namespace="http://www.w3.org/XML/1998/namespace" />
+    <xsd:element name="root" msdata:IsDataSet="true">
+      <xsd:complexType>
+        <xsd:choice maxOccurs="unbounded">
+          <xsd:element name="metadata">
+            <xsd:complexType>
+              <xsd:sequence>
+                <xsd:element name="value" type="xsd:string" minOccurs="0" />
+              </xsd:sequence>
+              <xsd:attribute name="name" use="required" type="xsd:string" />
+              <xsd:attribute name="type" type="xsd:string" />
+              <xsd:attribute name="mimetype" type="xsd:string" />
+              <xsd:attribute ref="xml:space" />
+            </xsd:complexType>
+          </xsd:element>
+          <xsd:element name="assembly">
+            <xsd:complexType>
+              <xsd:attribute name="alias" type="xsd:string" />
+              <xsd:attribute name="name" type="xsd:string" />
+            </xsd:complexType>
+          </xsd:element>
+          <xsd:element name="data">
+            <xsd:complexType>
+              <xsd:sequence>
+                <xsd:element name="value" type="xsd:string" minOccurs="0" msdata:Ordinal="1" />
+                <xsd:element name="comment" type="xsd:string" minOccurs="0" msdata:Ordinal="2" />
+              </xsd:sequence>
+              <xsd:attribute name="name" type="xsd:string" use="required" msdata:Ordinal="1" />
+              <xsd:attribute name="type" type="xsd:string" msdata:Ordinal="3" />
+              <xsd:attribute name="mimetype" type="xsd:string" msdata:Ordinal="4" />
+              <xsd:attribute ref="xml:space" />
+            </xsd:complexType>
+          </xsd:element>
+          <xsd:element name="resheader">
+            <xsd:complexType>
+              <xsd:sequence>
+                <xsd:element name="value" type="xsd:string" minOccurs="0" msdata:Ordinal="1" />
+              </xsd:sequence>
+              <xsd:attribute name="name" type="xsd:string" use="required" />
+            </xsd:complexType>
+          </xsd:element>
+        </xsd:choice>
+      </xsd:complexType>
+    </xsd:element>
+  </xsd:schema>
+  <resheader name="resmimetype">
+    <value>text/microsoft-resx</value>
+  </resheader>
+  <resheader name="version">
+    <value>2.0</value>
+  </resheader>
+  <resheader name="reader">
+    <value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <resheader name="writer">
+    <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <data name="Account" xml:space="preserve">
+    <value>Conta</value>
+  </data>
+  <data name="Accountant" xml:space="preserve">
+    <value>Contador</value>
+  </data>
+  <data name="AccountDetails" xml:space="preserve">
+    <value>Detalhes da conta</value>
+  </data>
+  <data name="Accounts" xml:space="preserve">
+    <value>Contas</value>
+  </data>
+  <data name="AccountSettings" xml:space="preserve">
+    <value>Configura›es da conta</value>
+  </data>
+  <data name="AccountStatus" xml:space="preserve">
+    <value>Status da Conta</value>
+  </data>
+  <data name="AccountTypeName100000006" xml:space="preserve">
+    <value>Fornecedor</value>
+  </data>
+  <data name="AccountTypeName100000009" xml:space="preserve">
+    <value>Cliente</value>
+  </data>
+  <data name="Actions" xml:space="preserve">
+    <value>A›es</value>
+  </data>
+  <data name="Acts" xml:space="preserve">
+    <value>Atos</value>
+  </data>
+  <data name="AdAdds" xml:space="preserve">
+    <value>Adicionar anœncio</value>
+  </data>
+  <data name="AddDocument" xml:space="preserve">
+    <value>Adicionar documento</value>
+  </data>
+  <data name="AddFailure" xml:space="preserve">
+    <value>Adicionar falha</value>
+  </data>
+  <data name="AdditionalIncome" xml:space="preserve">
+    <value>Renda adicional</value>
+  </data>
+  <data name="AddReading" xml:space="preserve">
+    <value>Adicionar leitura</value>
+  </data>
+  <data name="Address" xml:space="preserve">
+    <value>Endereo</value>
+  </data>
+  <data name="AdEdit" xml:space="preserve">
+    <value>Editar anœncio</value>
+  </data>
+  <data name="Admin" xml:space="preserve">
+    <value>Admin</value>
+  </data>
+  <data name="Administration" xml:space="preserve">
+    <value>Administra‹o</value>
+  </data>
+  <data name="AdSave" xml:space="preserve">
+    <value>Publicar anœncio</value>
+  </data>
+  <data name="AdvancesRent" xml:space="preserve">
+    <value>Adiantamentos de aluguel</value>
+  </data>
+  <data name="AllCosts" xml:space="preserve">
+    <value>Todos os custos</value>
+  </data>
+  <data name="AllRevenues" xml:space="preserve">
+    <value>Todas as receitas</value>
+  </data>
+  <data name="Amount" xml:space="preserve">
+    <value>Montante</value>
+  </data>
+  <data name="AmountAdvanceRent" xml:space="preserve">
+    <value>A quantia do aluguel de avano</value>
+  </data>
+  <data name="AmountCommercialPremises" xml:space="preserve">
+    <value>A quantidade de premissas comerciais</value>
+  </data>
+  <data name="AmountDeposit" xml:space="preserve">
+    <value>A quantia do dep—sito</value>
+  </data>
+  <data name="AmountPaid" xml:space="preserve">
+    <value>O valor pago</value>
+  </data>
+  <data name="AmountToPay" xml:space="preserve">
+    <value>Quantia a pagar</value>
+  </data>
+  <data name="AnnualReport" xml:space="preserve">
+    <value>Relat—rio anual</value>
+  </data>
+  <data name="ApartmentNo" xml:space="preserve">
+    <value>Apartamento No.</value>
+  </data>
+  <data name="APILoginError" xml:space="preserve">
+    <value>Erro: falha na autentica‹o.</value>
+  </data>
+  <data name="APIncorectToken" xml:space="preserve">
+    <value>Incorect Token</value>
+  </data>
+  <data name="Applications" xml:space="preserve">
+    <value>Marketplace</value>
+  </data>
+  <data name="AppliesTo" xml:space="preserve">
+    <value>Aplica-se a</value>
+  </data>
+  <data name="AssignedTo" xml:space="preserve">
+    <value>Atribu’do a</value>
+  </data>
+  <data name="AverageConsumptionHotWater" xml:space="preserve">
+    <value>Consumo mŽdio m3 de ‡gua quente</value>
+  </data>
+  <data name="AverageConsumptionWaterPerCapita" xml:space="preserve">
+    <value>Consumo mŽdio m3 de ‡gua per capita</value>
+  </data>
+  <data name="BackList" xml:space="preserve">
+    <value>De volta ˆ lista</value>
+  </data>
+  <data name="BackToListAccounts" xml:space="preserve">
+    <value>Voltar para a lista de contas</value>
+  </data>
+  <data name="BackToListEmails" xml:space="preserve">
+    <value>Voltar para a lista Maili</value>
+  </data>
+  <data name="Balance" xml:space="preserve">
+    <value>Equilibrar</value>
+  </data>
+  <data name="BalanceCommunity" xml:space="preserve">
+    <value>O equil’brio da comunidade</value>
+  </data>
+  <data name="BankAccountNumber" xml:space="preserve">
+    <value>nœmero da conta de banco</value>
+  </data>
+  <data name="Basement" xml:space="preserve">
+    <value>Por‹o</value>
+  </data>
+  <data name="Basic" xml:space="preserve">
+    <value>Basic</value>
+  </data>
+  <data name="Bill" xml:space="preserve">
+    <value>Conta</value>
+  </data>
+  <data name="BillDeleteError" xml:space="preserve">
+    <value>Remo‹o falhou. Motivo: ocorreu um erro no CRM.</value>
+  </data>
+  <data name="BillDeleteOk" xml:space="preserve">
+    <value>Remo‹o conclu’da com sucesso.</value>
+  </data>
+  <data name="BillErrorNoCommunity" xml:space="preserve">
+    <value>Salvando falhou. O motivo: falta de comunidade selecionada.</value>
+  </data>
+  <data name="BillErrorTextEmpty" xml:space="preserve">
+    <value>Salvando falhou. O motivo: falta de dados ou pouco preenchido.</value>
+  </data>
+  <data name="Board" xml:space="preserve">
+    <value>O quadro</value>
+  </data>
+  <data name="Building" xml:space="preserve">
+    <value>Constru‹o</value>
+  </data>
+  <data name="BuildingInsurance" xml:space="preserve">
+    <value>Seguro de constru‹o</value>
+  </data>
+  <data name="Business" xml:space="preserve">
+    <value>O neg—cio</value>
+  </data>
+  <data name="Calendar" xml:space="preserve">
+    <value>Calend‡rio</value>
+  </data>
+  <data name="CarPark" xml:space="preserve">
+    <value>Estacionamento</value>
+  </data>
+  <data name="CaseDescription" xml:space="preserve">
+    <value>Descri‹o do caso</value>
+  </data>
+  <data name="CaseNumber" xml:space="preserve">
+    <value>Nœmero do processo</value>
+  </data>
+  <data name="Cause" xml:space="preserve">
+    <value>Causa</value>
+  </data>
+  <data name="CentralHeating" xml:space="preserve">
+    <value>Aquecimento central</value>
+  </data>
+  <data name="Certificates" xml:space="preserve">
+    <value>Certificados</value>
+  </data>
+  <data name="ChangeLanguage" xml:space="preserve">
+    <value>Mudar idioma</value>
+  </data>
+  <data name="ChangePassword" xml:space="preserve">
+    <value>Mude sua senha</value>
+  </data>
+  <data name="ChangePasswordInfo" xml:space="preserve">
+    <value>Alterando a senha no sistema iZarzadca.pl</value>
+  </data>
+  <data name="ChooseIanguage" xml:space="preserve">
+    <value>Escolha o seu idioma</value>
+  </data>
+  <data name="ChooseYourDestiny" xml:space="preserve">
+    <value>Escolha seu destino</value>
+  </data>
+  <data name="ChooseYourLanguagePanel" xml:space="preserve">
+    <value>Escolha o seu painel de idioma</value>
+  </data>
+  <data name="City" xml:space="preserve">
+    <value>Cidade</value>
+  </data>
+  <data name="ClassifiedAds" xml:space="preserve">
+    <value>Classificados</value>
+  </data>
+  <data name="Client" xml:space="preserve">
+    <value>Cliente</value>
+  </data>
+  <data name="Close" xml:space="preserve">
+    <value>Fechar</value>
+  </data>
+  <data name="Collapse" xml:space="preserve">
+    <value>Colapso</value>
+  </data>
+  <data name="Community" xml:space="preserve">
+    <value>A comunidade</value>
+  </data>
+  <data name="CompanyBusinessArea100000000" xml:space="preserve">
+    <value>1 km</value>
+  </data>
+  <data name="CompanyBusinessArea100000001" xml:space="preserve">
+    <value>2 km</value>
+  </data>
+  <data name="CompanyBusinessArea100000002" xml:space="preserve">
+    <value>5 km</value>
+  </data>
+  <data name="CompanyBusinessArea100000003" xml:space="preserve">
+    <value>10 km</value>
+  </data>
+  <data name="CompanyBusinessArea100000004" xml:space="preserve">
+    <value>20 km</value>
+  </data>
+  <data name="CompanyBusinessArea100000005" xml:space="preserve">
+    <value>50 km</value>
+  </data>
+  <data name="CompanyBusinessArea100000006" xml:space="preserve">
+    <value>100 km</value>
+  </data>
+  <data name="CompanyBusinessArea100000007" xml:space="preserve">
+    <value>200 km</value>
+  </data>
+  <data name="CompanyBusinessArea100000008" xml:space="preserve">
+    <value>500 km</value>
+  </data>
+  <data name="CompanyBusinessArea100000009" xml:space="preserve">
+    <value>1000 km</value>
+  </data>
+  <data name="CompanyBusinessArea100000010" xml:space="preserve">
+    <value>2000 km</value>
+  </data>
+  <data name="CompanyBusinessArea100000011" xml:space="preserve">
+    <value>5000 km</value>
+  </data>
+  <data name="CompanyBusinessArea100000012" xml:space="preserve">
+    <value>10000 km</value>
+  </data>
+  <data name="ComponentsRent" xml:space="preserve">
+    <value>Componentes do aluguel</value>
+  </data>
+  <data name="Condition" xml:space="preserve">
+    <value>Condi‹o</value>
+  </data>
+  <data name="Contact" xml:space="preserve">
+    <value>Contato</value>
+  </data>
+  <data name="ContactNoAdded" xml:space="preserve">
+    <value>N‹o adiciona contatos</value>
+  </data>
+  <data name="ContactNoClientError" xml:space="preserve">
+    <value>N‹o podemos obter o endereo, pois o contato n‹o possui um cliente definido.</value>
+  </data>
+  <data name="ContactNumber" xml:space="preserve">
+    <value>Nœmero de contato</value>
+  </data>
+  <data name="Content" xml:space="preserve">
+    <value>Conteœdo</value>
+  </data>
+  <data name="Correspondence" xml:space="preserve">
+    <value>Correspondncia</value>
+  </data>
+  <data name="CounterReadValue" xml:space="preserve">
+    <value>O valor da leitura do medidor</value>
+  </data>
+  <data name="CounterReadValueText" xml:space="preserve">
+    <value>Neste ponto, voc adiciona a leitura do contador</value>
+  </data>
+  <data name="Counters" xml:space="preserve">
+    <value>Contadores</value>
+  </data>
+  <data name="CounterType" xml:space="preserve">
+    <value>Tipo de contador</value>
+  </data>
+  <data name="Country" xml:space="preserve">
+    <value>Pa’s</value>
+  </data>
+  <data name="CreationDate" xml:space="preserve">
+    <value>Data de cria‹o</value>
+  </data>
+  <data name="CurrentlTthereAccounts" xml:space="preserve">
+    <value>Atualmente n‹o h‡ contas</value>
+  </data>
+  <data name="Dashboard" xml:space="preserve">
+    <value>painel de controle</value>
+  </data>
+  <data name="Date" xml:space="preserve">
+    <value>Encontro</value>
+  </data>
+  <data name="DateReading" xml:space="preserve">
+    <value>Data de leitura</value>
+  </data>
+  <data name="Days" xml:space="preserve">
+    <value>dias</value>
+  </data>
+  <data name="Defects" xml:space="preserve">
+    <value>Defeitos</value>
+  </data>
+  <data name="Delete" xml:space="preserve">
+    <value>Excluir</value>
+  </data>
+  <data name="DesignAndImplementation" xml:space="preserve">
+    <value>Design e implementa‹o</value>
+  </data>
+  <data name="Designation" xml:space="preserve">
+    <value>Designa‹o</value>
+  </data>
+  <data name="Destiny" xml:space="preserve">
+    <value>Destino</value>
+  </data>
+  <data name="DetailsBalance" xml:space="preserve">
+    <value>Detalhes dos componentes da balana</value>
+  </data>
+  <data name="DetailsCounter" xml:space="preserve">
+    <value>Contador de detalhes</value>
+  </data>
+  <data name="DetailsEMail" xml:space="preserve">
+    <value>Detalhes do e-mail</value>
+  </data>
+  <data name="DetailsFailure" xml:space="preserve">
+    <value>Falha de detalhes</value>
+  </data>
+  <data name="Documents" xml:space="preserve">
+    <value>Documentos</value>
+  </data>
+  <data name="DrainImpurity" xml:space="preserve">
+    <value>Drene a impureza</value>
+  </data>
+  <data name="Edit" xml:space="preserve">
+    <value>Editar</value>
+  </data>
+  <data name="EditFailure" xml:space="preserve">
+    <value>Falha de edi‹o</value>
+  </data>
+  <data name="Electricity" xml:space="preserve">
+    <value>Eletricidade</value>
+  </data>
+  <data name="ElectricityMeter" xml:space="preserve">
+    <value>O medidor de energia elŽtrica</value>
+  </data>
+  <data name="ElectricityShort" xml:space="preserve">
+    <value>Eletricidade</value>
+  </data>
+  <data name="EMail" xml:space="preserve">
+    <value>O email</value>
+  </data>
+  <data name="EmailDetail" xml:space="preserve">
+    <value>Detalhes do Mail</value>
+  </data>
+  <data name="EmailSend" xml:space="preserve">
+    <value>Enviar email</value>
+  </data>
+  <data name="EmptyPasswordToEMail" xml:space="preserve">
+    <value>Na ausncia de um email, entre em contato com o administrador</value>
+  </data>
+  <data name="EmptySMSCode" xml:space="preserve">
+    <value>C—digo de verifica‹o n‹o especificado.</value>
+  </data>
+  <data name="EndDate" xml:space="preserve">
+    <value>Data final</value>
+  </data>
+  <data name="English" xml:space="preserve">
+    <value>Ingls</value>
+  </data>
+  <data name="EnglishCode" xml:space="preserve">
+    <value>en</value>
+  </data>
+  <data name="EnterData" xml:space="preserve">
+    <value>Digite os dados</value>
+  </data>
+  <data name="ErrorMessage" xml:space="preserve">
+    <value>Erro ao adicionar!</value>
+  </data>
+  <data name="ErrorText" xml:space="preserve">
+    <value>A grava‹o falhou. Relate o problema ao seu administrador.</value>
+  </data>
+  <data name="EventDetails" xml:space="preserve">
+    <value>detalhes do evento</value>
+  </data>
+  <data name="ExhibitorAccount" xml:space="preserve">
+    <value>Conta de expositor</value>
+  </data>
+  <data name="Expand" xml:space="preserve">
+    <value>Vista de detalhes</value>
+  </data>
+  <data name="FacebookLogin" xml:space="preserve">
+    <value>Entrar no Facebook</value>
+  </data>
+  <data name="Failures" xml:space="preserve">
+    <value>Falhas</value>
+  </data>
+  <data name="FeeForHousing" xml:space="preserve">
+    <value>Taxa para habita‹o</value>
+  </data>
+  <data name="FeeHousing" xml:space="preserve">
+    <value>Taxa para habita‹o</value>
+  </data>
+  <data name="FinancialInformation" xml:space="preserve">
+    <value>Informa‹o financeira</value>
+  </data>
+  <data name="FirstNameLastName" xml:space="preserve">
+    <value>Primeiro nome e sobrenome</value>
+  </data>
+  <data name="Flag" xml:space="preserve">
+    <value>Bandeira</value>
+  </data>
+  <data name="Flat" xml:space="preserve">
+    <value>Plano</value>
+  </data>
+  <data name="From" xml:space="preserve">
+    <value>A partir de</value>
+  </data>
+  <data name="Garage" xml:space="preserve">
+    <value>Garagem</value>
+  </data>
+  <data name="GarageSpaceExt" xml:space="preserve">
+    <value>Ext.</value>
+  </data>
+  <data name="GarbageDisposal" xml:space="preserve">
+    <value>Elimina‹o de lixo</value>
+  </data>
+  <data name="Gas" xml:space="preserve">
+    <value>G‡s</value>
+  </data>
+  <data name="GasMeter" xml:space="preserve">
+    <value>Man™metro</value>
+  </data>
+  <data name="GrandTotal" xml:space="preserve">
+    <value>total geral</value>
+  </data>
+  <data name="HaveBeenSendSms" xml:space="preserve">
+    <value>incluindo mensagens de texto foram enviadas:</value>
+  </data>
+  <data name="HeadRightText1" xml:space="preserve">
+    <value>N—s controlamos contas</value>
+  </data>
+  <data name="HeadRightText2" xml:space="preserve">
+    <value>sem sair de casa</value>
+  </data>
+  <data name="Heating" xml:space="preserve">
+    <value>Aquecimento</value>
+  </data>
+  <data name="Home" xml:space="preserve">
+    <value>Casa</value>
+  </data>
+  <data name="Ident" xml:space="preserve">
+    <value>Ident</value>
+  </data>
+  <data name="IDNumber" xml:space="preserve">
+    <value>nœmero de identidade</value>
+  </data>
+  <data name="Information" xml:space="preserve">
+    <value>Em forma‹o</value>
+  </data>
+  <data name="Insurance" xml:space="preserve">
+    <value>Seguro</value>
+  </data>
+  <data name="InteractiveAgency" xml:space="preserve">
+    <value>Agncia Interativa</value>
+  </data>
+  <data name="Invoice" xml:space="preserve">
+    <value>Fatura</value>
+  </data>
+  <data name="InvoiceID" xml:space="preserve">
+    <value>Identyfikator faktury</value>
+  </data>
+  <data name="InvoiceIssuer" xml:space="preserve">
+    <value>Emissor de fatura</value>
+  </data>
+  <data name="InvoicesManager" xml:space="preserve">
+    <value>Faturas e gestor</value>
+  </data>
+  <data name="Issued" xml:space="preserve">
+    <value>Emitido</value>
+  </data>
+  <data name="IssuedDate" xml:space="preserve">
+    <value>Data de emiss‹o</value>
+  </data>
+  <data name="Language" xml:space="preserve">
+    <value>L’ngua</value>
+  </data>
+  <data name="LastName" xml:space="preserve">
+    <value>Nazwisko</value>
+  </data>
+  <data name="LastRent" xml:space="preserve">
+    <value>O œltimo adiantado um aluguel</value>
+  </data>
+  <data name="LeadEmailSubject" xml:space="preserve">
+    <value>Registros de um cliente em potencial no sistema</value>
+  </data>
+  <data name="LegalStatus" xml:space="preserve">
+    <value>Status legal</value>
+  </data>
+  <data name="LegalSupport" xml:space="preserve">
+    <value>Suporte Jur’dico</value>
+  </data>
+  <data name="Letter" xml:space="preserve">
+    <value>carta</value>
+  </data>
+  <data name="ListedAdvances" xml:space="preserve">
+    <value>Avanos listados</value>
+  </data>
+  <data name="LogoTitle" xml:space="preserve">
+    <value>Painel de administra‹o</value>
+  </data>
+  <data name="LOGOUT" xml:space="preserve">
+    <value>SAIR</value>
+  </data>
+  <data name="MaintenanceCleanliness" xml:space="preserve">
+    <value>Manuten‹o de limpeza</value>
+  </data>
+  <data name="ManagementText" xml:space="preserve">
+    <value>Destaque ou selecione os campos abaixo se quiser bloquear ou permitir, respectivamente, a visibilidade: seu nome, sobrenome e endereo de e-mail.</value>
+  </data>
+  <data name="Manager" xml:space="preserve">
+    <value>Gerente</value>
+  </data>
+  <data name="ManufacturerMeter" xml:space="preserve">
+    <value>Medidor fabricante</value>
+  </data>
+  <data name="Masseur" xml:space="preserve">
+    <value>Massagista</value>
+  </data>
+  <data name="MemberBoard" xml:space="preserve">
+    <value>Membro do Conselho</value>
+  </data>
+  <data name="MembersCommunity" xml:space="preserve">
+    <value>Mem. da comunidade</value>
+  </data>
+  <data name="Menu" xml:space="preserve">
+    <value>Card‡pio</value>
+  </data>
+  <data name="MenuFinances" xml:space="preserve">
+    <value>Finanas</value>
+  </data>
+  <data name="MenuInformation" xml:space="preserve">
+    <value>Em forma‹o</value>
+  </data>
+  <data name="MeterReading" xml:space="preserve">
+    <value>Leitura do medidor</value>
+  </data>
+  <data name="Minimum" xml:space="preserve">
+    <value>M’nimo</value>
+  </data>
+  <data name="ModernizationWorks" xml:space="preserve">
+    <value>Os trabalhos de moderniza‹o</value>
+  </data>
+  <data name="MonthDateCreation" xml:space="preserve">
+    <value>Ms (data de cria‹o)</value>
+  </data>
+  <data name="MonthlySalaryBoard" xml:space="preserve">
+    <value>Quadro de sal‡rio mensal</value>
+  </data>
+  <data name="MonthReport" xml:space="preserve">
+    <value>Relat—rio mensal</value>
+  </data>
+  <data name="MyData" xml:space="preserve">
+    <value>Meus dados</value>
+  </data>
+  <data name="Name" xml:space="preserve">
+    <value>Nome</value>
+  </data>
+  <data name="NewPosts" xml:space="preserve">
+    <value>Novos posts</value>
+  </data>
+  <data name="Next" xml:space="preserve">
+    <value>Pr—ximo</value>
+  </data>
+  <data name="NextWeek" xml:space="preserve">
+    <value>Semana que vem</value>
+  </data>
+  <data name="No" xml:space="preserve">
+    <value>N‹o</value>
+  </data>
+  <data name="NoDataDisplay" xml:space="preserve">
+    <value>Nenhum dado para exibir</value>
+  </data>
+  <data name="NoDataDisplayForPackage" xml:space="preserve">
+    <value>N‹o h‡ itens para exibir no pacote comprado</value>
+  </data>
+  <data name="NoDataDisplayText" xml:space="preserve">
+    <value>Pedimos desculpas, mas eu n‹o tenho nenhum dado para exibir no m—dulo para obter acesso a esta ‡rea, voc precisa alterar o pacote de servios.</value>
+  </data>
+  <data name="NoDataManager" xml:space="preserve">
+    <value>Nenhum gerenciador de dados</value>
+  </data>
+  <data name="NoDataToShowBasements" xml:space="preserve">
+    <value>Atualmente n‹o temos por›es</value>
+  </data>
+  <data name="NoDataToShowCounter" xml:space="preserve">
+    <value>Voc n‹o tem nenhum contador registrado</value>
+  </data>
+  <data name="NoDataToShowGarages" xml:space="preserve">
+    <value>Atualmente n‹o temos garagens</value>
+  </data>
+  <data name="NoDataToShowHousing" xml:space="preserve">
+    <value>Atualmente n‹o temos moradia</value>
+  </data>
+  <data name="NoDataToShowInfluence" xml:space="preserve">
+    <value>N—s atualmente n‹o temos nenhuma influncia</value>
+  </data>
+  <data name="NoDataToShowInvoices" xml:space="preserve">
+    <value>Atualmente, n‹o temos faturas</value>
+  </data>
+  <data name="NoDataToShowRents" xml:space="preserve">
+    <value>Atualmente, n‹o temos informa›es sobre aluguŽis</value>
+  </data>
+  <data name="NoDataToShowSpaces" xml:space="preserve">
+    <value>Atualmente n‹o temos vagas de estacionamento</value>
+  </data>
+  <data name="NoEmail" xml:space="preserve">
+    <value>Nenhum email</value>
+  </data>
+  <data name="NoShowTabTryAgain" xml:space="preserve">
+    <value>N‹o Ž poss’vel carregar marcadores. Por favor, tente novamente.</value>
+  </data>
+  <data name="Not" xml:space="preserve">
+    <value>N‹o</value>
+  </data>
+  <data name="NotPaid" xml:space="preserve">
+    <value>N‹o pago</value>
+  </data>
+  <data name="Nr" xml:space="preserve">
+    <value>Nr</value>
+  </data>
+  <data name="NumberAdvance" xml:space="preserve">
+    <value>Avano do nœmero</value>
+  </data>
+  <data name="NumberBuildings" xml:space="preserve">
+    <value>Nœmero de edif’cios</value>
+  </data>
+  <data name="NumberCellars" xml:space="preserve">
+    <value>Nœmero de adegas</value>
+  </data>
+  <data name="NumberDwellings" xml:space="preserve">
+    <value>Nœmero de residncias</value>
+  </data>
+  <data name="NumberExternalGarages" xml:space="preserve">
+    <value>Nœmero de garagens externas</value>
+  </data>
+  <data name="NumberGaragesBuilding" xml:space="preserve">
+    <value>Nœmero de garagens no prŽdio</value>
+  </data>
+  <data name="OfferDetails" xml:space="preserve">
+    <value>Detalhes da oferta</value>
+  </data>
+  <data name="OrderCompletedError" xml:space="preserve">
+    <value>O pedido n‹o foi fechado</value>
+  </data>
+  <data name="OrderCompletedOK" xml:space="preserve">
+    <value>O pedido foi fechado</value>
+  </data>
+  <data name="OtherCosts" xml:space="preserve">
+    <value>Outros custos</value>
+  </data>
+  <data name="Package" xml:space="preserve">
+    <value>Pacote</value>
+  </data>
+  <data name="PageTitle" xml:space="preserve">
+    <value>Painel Administrativo</value>
+  </data>
+  <data name="Paid" xml:space="preserve">
+    <value>Pago</value>
+  </data>
+  <data name="PanelLanguage" xml:space="preserve">
+    <value>Definir o idioma do painel</value>
+  </data>
+  <data name="PanelLoginLogoLabel" xml:space="preserve">
+    <value>GERENTE ELETRïNICO IMOBILIçRIO</value>
+  </data>
+  <data name="PanelLoginMenuAplication" xml:space="preserve">
+    <value>APLICA‚ÌO</value>
+  </data>
+  <data name="PanelLoginMenuContact" xml:space="preserve">
+    <value>Contato</value>
+  </data>
+  <data name="PanelLoginMenuGetAplication" xml:space="preserve">
+    <value>Baixar aplicativos</value>
+  </data>
+  <data name="PanelLoginMenuHowWeWork" xml:space="preserve">
+    <value>COMO TRABALHAMOS</value>
+  </data>
+  <data name="PanelLoginMenuInformation" xml:space="preserve">
+    <value>EM FORMA‚ÌO</value>
+  </data>
+  <data name="PanelLoginMenuLogin" xml:space="preserve">
+    <value>Entrar</value>
+  </data>
+  <data name="PanelLoginMenuOpinion" xml:space="preserve">
+    <value>OPINIÍES</value>
+  </data>
+  <data name="PanelLoginMenuPortal" xml:space="preserve">
+    <value>PORTAL</value>
+  </data>
+  <data name="PanelLoginMenuPrice" xml:space="preserve">
+    <value>Preos</value>
+  </data>
+  <data name="PanelLoginMenuRegister" xml:space="preserve">
+    <value>registo</value>
+  </data>
+  <data name="PanelLoginMenuService" xml:space="preserve">
+    <value>Servios</value>
+  </data>
+  <data name="PanelLoginMenuTerms" xml:space="preserve">
+    <value>Termos e Condi›es</value>
+  </data>
+  <data name="PanelLoginMenuWelcome" xml:space="preserve">
+    <value>BEM VINDA</value>
+  </data>
+  <data name="PanelLoginPassword" xml:space="preserve">
+    <value>passowrd</value>
+  </data>
+  <data name="PanelLoginPesel" xml:space="preserve">
+    <value>Nœmero de receita</value>
+  </data>
+  <data name="PanelLoginRemindPassword" xml:space="preserve">
+    <value>Lembrete, se voc esqueceu sua senha</value>
+  </data>
+  <data name="PanelLoginSubmit" xml:space="preserve">
+    <value>ele</value>
+  </data>
+  <data name="PanelLoginText" xml:space="preserve">
+    <value>Se voc esqueceu sua senha, use o link "lembrete se voc esqueceu sua senha".</value>
+  </data>
+  <data name="ParkingSpaceBuilding" xml:space="preserve">
+    <value>Espao de estacionamento no edif’cio</value>
+  </data>
+  <data name="PasswordRemiderEmailText" xml:space="preserve">
+    <value>ServiceApp: Nova senha para sua conta Ž: {0}  Esta senha pode ser alterada ap—s o login.</value>
+  </data>
+  <data name="PayAll" xml:space="preserve">
+    <value>Pagando tudo</value>
+  </data>
+  <data name="PaymentDeadline" xml:space="preserve">
+    <value>Prazo de pagamento</value>
+  </data>
+  <data name="PaymentError" xml:space="preserve">
+    <value>Pagamento sem sucesso.</value>
+  </data>
+  <data name="PaymentOk" xml:space="preserve">
+    <value>Pagamento conclu’do com sucesso.</value>
+  </data>
+  <data name="PaymentRent" xml:space="preserve">
+    <value>Pagamento de pens›es</value>
+  </data>
+  <data name="Payments" xml:space="preserve">
+    <value>pagamentos</value>
+  </data>
+  <data name="PaymentStatus" xml:space="preserve">
+    <value>Status do pagamento</value>
+  </data>
+  <data name="PaymentType" xml:space="preserve">
+    <value>Tipo de pagamento</value>
+  </data>
+  <data name="PESEL" xml:space="preserve">
+    <value>ID</value>
+  </data>
+  <data name="Phone" xml:space="preserve">
+    <value>telefone</value>
+  </data>
+  <data name="PhoneKs" xml:space="preserve">
+    <value>Pho. Fr ..</value>
+  </data>
+  <data name="PLN" xml:space="preserve">
+    <value>PLN</value>
+  </data>
+  <data name="Polish" xml:space="preserve">
+    <value>polons</value>
+  </data>
+  <data name="PolishCode" xml:space="preserve">
+    <value>en</value>
+  </data>
+  <data name="PostalCode" xml:space="preserve">
+    <value>C—digo postal</value>
+  </data>
+  <data name="PostDate" xml:space="preserve">
+    <value>Data de postagem</value>
+  </data>
+  <data name="PostOffice" xml:space="preserve">
+    <value>Correios</value>
+  </data>
+  <data name="PredictionCommunity" xml:space="preserve">
+    <value>Comunidade de previs‹o</value>
+  </data>
+  <data name="Premises" xml:space="preserve">
+    <value>local</value>
+  </data>
+  <data name="Previous" xml:space="preserve">
+    <value>anterior</value>
+  </data>
+  <data name="PreviousWeek" xml:space="preserve">
+    <value>Semana anterior</value>
+  </data>
+  <data name="PriceBasement" xml:space="preserve">
+    <value>Preo m2 cave</value>
+  </data>
+  <data name="PriceGarbageDisposalCommercialPremises" xml:space="preserve">
+    <value>Disposi‹o de lixo de preo em estabelecimentos comerciais</value>
+  </data>
+  <data name="PriceGarbageDisposalPerson" xml:space="preserve">
+    <value>Disposi‹o de lixo de preo para 1 pessoa</value>
+  </data>
+  <data name="PriceLocal" xml:space="preserve">
+    <value>Preo m2 flat</value>
+  </data>
+  <data name="PriceLocalCommercial" xml:space="preserve">
+    <value>Preo m2 de espao comercial</value>
+  </data>
+  <data name="PriceParkingExt" xml:space="preserve">
+    <value>Preo de estacionamento ext.</value>
+  </data>
+  <data name="PriceParkingSpaceBuilding" xml:space="preserve">
+    <value>Preo de estacionamento no prŽdio</value>
+  </data>
+  <data name="PriceRentGaragBuilding" xml:space="preserve">
+    <value>Preo alugar uma garagem no prŽdio</value>
+  </data>
+  <data name="PriceRentGarageExt" xml:space="preserve">
+    <value>Preo alugar uma garagem ext.</value>
+  </data>
+  <data name="PriceRentingBasement" xml:space="preserve">
+    <value>Preo alugando o por‹o</value>
+  </data>
+  <data name="PriceWasteWater" xml:space="preserve">
+    <value>Preo m3 de ‡guas residuais</value>
+  </data>
+  <data name="PriceWastewaterDischarged" xml:space="preserve">
+    <value>Preo m3 de ‡guas residuais descarregadas</value>
+  </data>
+  <data name="PrimaryContact" xml:space="preserve">
+    <value>Contato b‡sico</value>
+  </data>
+  <data name="Print" xml:space="preserve">
+    <value>impress‹o</value>
+  </data>
+  <data name="Priority" xml:space="preserve">
+    <value>prioridade</value>
+  </data>
+  <data name="Professional" xml:space="preserve">
+    <value>profissional</value>
+  </data>
+  <data name="Profits" xml:space="preserve">
+    <value>lucros</value>
+  </data>
+  <data name="ProfitSumToEarn" xml:space="preserve">
+    <value>A soma das receitas por ms</value>
+  </data>
+  <data name="Proprietor" xml:space="preserve">
+    <value>propriet‡rio</value>
+  </data>
+  <data name="Protection" xml:space="preserve">
+    <value>prote‹o</value>
+  </data>
+  <data name="ProvideTenants" xml:space="preserve">
+    <value>Fornecer inquilinos</value>
+  </data>
+  <data name="Province" xml:space="preserve">
+    <value>prov’ncia</value>
+  </data>
+  <data name="PushClientCloseYourOrderMessageText" xml:space="preserve">
+    <value>Cliente fechou pedido implementado por voc!</value>
+  </data>
+  <data name="PushClientSetOrderOpinionMessageText" xml:space="preserve">
+    <value>O cliente enviou uma opini‹o para a ordem realizada por voc!</value>
+  </data>
+  <data name="PushProviderAcceptedYourServiceMessageText" xml:space="preserve">
+    <value>O provedor aceitou sua solicita‹o de servio</value>
+  </data>
+  <data name="PushProviderNewServiceRequestMessageText" xml:space="preserve">
+    <value>Existe um novo pedido de servio!</value>
+  </data>
+  <data name="PutYourEmail" xml:space="preserve">
+    <value>Digite seu endereo de e-mail para redefinir sua senha</value>
+  </data>
+  <data name="R000" xml:space="preserve">
+    <value>A plataforma não é suportada!</value>
+  </data>
+  <data name="R001" xml:space="preserve">
+    <value>Esqueceu a senha</value>
+  </data>
+  <data name="R002" xml:space="preserve">
+    <value>Para definir uma nova senha clique aqui</value>
+  </data>
+  <data name="R003" xml:space="preserve">
+    <value>Confirmação de e-mail</value>
+  </data>
+  <data name="R004" xml:space="preserve">
+    <value>Para confirmar seu e-mail clique aqui</value>
+  </data>
+  <data name="R005" xml:space="preserve">
+    <value>Remover conta do ServiceApp</value>
+  </data>
+  <data name="RealEstate" xml:space="preserve">
+    <value>Imobili‡ria</value>
+  </data>
+  <data name="Receipt" xml:space="preserve">
+    <value>recibo</value>
+  </data>
+  <data name="ReceivedPayment" xml:space="preserve">
+    <value>Pagamento recebido</value>
+  </data>
+  <data name="Recipient" xml:space="preserve">
+    <value>benefici‡rio</value>
+  </data>
+  <data name="RemindPassword" xml:space="preserve">
+    <value>Lembrar senha</value>
+  </data>
+  <data name="RemunerationBoard" xml:space="preserve">
+    <value>A remunera‹o do conselho</value>
+  </data>
+  <data name="Rent" xml:space="preserve">
+    <value>aluguel</value>
+  </data>
+  <data name="RepairFund" xml:space="preserve">
+    <value>Fundo de repara‹o</value>
+  </data>
+  <data name="RepairFundGarage" xml:space="preserve">
+    <value>Fundo de repara‹o - garagem</value>
+  </data>
+  <data name="RepairFundParking" xml:space="preserve">
+    <value>Fundo de repara‹o - Estacionamento</value>
+  </data>
+  <data name="RepairMaintenance" xml:space="preserve">
+    <value>Repara‹o e manuten‹o</value>
+  </data>
+  <data name="ReportCrashAdministrator" xml:space="preserve">
+    <value>Comunicar o administrador de falhas</value>
+  </data>
+  <data name="ResetPassword" xml:space="preserve">
+    <value>Redefinir Senha</value>
+  </data>
+  <data name="ResultReading" xml:space="preserve">
+    <value>O resultado da leitura</value>
+  </data>
+  <data name="RTV" xml:space="preserve">
+    <value>R‡dio / TV</value>
+  </data>
+  <data name="Save" xml:space="preserve">
+    <value>salvar</value>
+  </data>
+  <data name="SaveOpinionError" xml:space="preserve">
+    <value>Erro: n‹o foi adicionado um novo t—pico.</value>
+  </data>
+  <data name="SaveOpinionOk" xml:space="preserve">
+    <value>Um novo t—pico foi adicionado corretamente.</value>
+  </data>
+  <data name="SaveProfit" xml:space="preserve">
+    <value>Economize lucro</value>
+  </data>
+  <data name="SelectCommunity" xml:space="preserve">
+    <value>Escolha uma comunidade</value>
+  </data>
+  <data name="SelectExhibitor" xml:space="preserve">
+    <value>Selecione o expositor</value>
+  </data>
+  <data name="SelectStatus" xml:space="preserve">
+    <value>Selecione o status</value>
+  </data>
+  <data name="SelecType" xml:space="preserve">
+    <value>Escolha o tipo</value>
+  </data>
+  <data name="SendReport" xml:space="preserve">
+    <value>Enviar relat—rio</value>
+  </data>
+  <data name="SentTo" xml:space="preserve">
+    <value>Enviado para</value>
+  </data>
+  <data name="ServiceCompanies" xml:space="preserve">
+    <value>Empresas de servios</value>
+  </data>
+  <data name="ServiceDeleteOK" xml:space="preserve">
+    <value>O pedido foi removido.</value>
+  </data>
+  <data name="ServiceExists" xml:space="preserve">
+    <value>Este servio j‡ existe</value>
+  </data>
+  <data name="ServiceHasRegistered" xml:space="preserve">
+    <value>O servio foi registrado</value>
+  </data>
+  <data name="Services" xml:space="preserve">
+    <value>servios</value>
+  </data>
+  <data name="ShareBuildingArea" xml:space="preserve">
+    <value>% De participa‹o na ‡rea de constru‹o</value>
+  </data>
+  <data name="ShareData" xml:space="preserve">
+    <value>Compartilhar dados</value>
+  </data>
+  <data name="Show" xml:space="preserve">
+    <value>espet‡culo</value>
+  </data>
+  <data name="SiteTitle" xml:space="preserve">
+    <value>Painel de administra‹o</value>
+  </data>
+  <data name="Skype" xml:space="preserve">
+    <value>Skype</value>
+  </data>
+  <data name="SMS" xml:space="preserve">
+    <value>SMS</value>
+  </data>
+  <data name="SmsCodeStatusError" xml:space="preserve">
+    <value>Desculpe, mas o c—digo a seguir est‡ incorreto ou Ž inv‡lido.</value>
+  </data>
+  <data name="SmsCodeStatusOk" xml:space="preserve">
+    <value>Obrigado. O c—digo foi verificado com sucesso.</value>
+  </data>
+  <data name="SMSStatus" xml:space="preserve">
+    <value>Status do SMS</value>
+  </data>
+  <data name="SocialMedia" xml:space="preserve">
+    <value>M’dias Sociais</value>
+  </data>
+  <data name="SsumManagedSpace" xml:space="preserve">
+    <value>A soma do espao gerenciado</value>
+  </data>
+  <data name="StartDate" xml:space="preserve">
+    <value>Data de in’cio</value>
+  </data>
+  <data name="Status" xml:space="preserve">
+    <value>estado</value>
+  </data>
+  <data name="StatusCase" xml:space="preserve">
+    <value>Status do caso</value>
+  </data>
+  <data name="Street" xml:space="preserve">
+    <value>rua</value>
+  </data>
+  <data name="Subject" xml:space="preserve">
+    <value>assunto</value>
+  </data>
+  <data name="SuccesMessage" xml:space="preserve">
+    <value>Corretamente adicionado!</value>
+  </data>
+  <data name="SuccesText" xml:space="preserve">
+    <value>Grava‹o conclu’da com sucesso.</value>
+  </data>
+  <data name="SumAdvancePaymentsTenants" xml:space="preserve">
+    <value>A soma de adiantamentos de inquilinos</value>
+  </data>
+  <data name="SumSpendingMonth" xml:space="preserve">
+    <value>A soma de passar um ms</value>
+  </data>
+  <data name="SumTenants" xml:space="preserve">
+    <value>A soma dos inquilinos</value>
+  </data>
+  <data name="SumTenants2" xml:space="preserve">
+    <value>A soma dos inquilinos</value>
+  </data>
+  <data name="Surface" xml:space="preserve">
+    <value>superf’cie</value>
+  </data>
+  <data name="SWITCHADMINISTRATOR" xml:space="preserve">
+    <value>Mude para o administrador</value>
+  </data>
+  <data name="SWITCHTENANT" xml:space="preserve">
+    <value>Mude para o inquilino</value>
+  </data>
+  <data name="TaxesPublicFees" xml:space="preserve">
+    <value>Impostos e taxas pœblicas</value>
+  </data>
+  <data name="Tenant" xml:space="preserve">
+    <value>inquilino</value>
+  </data>
+  <data name="TimeUntilSession" xml:space="preserve">
+    <value>O tempo restante atŽ o final da sess‹o</value>
+  </data>
+  <data name="Title" xml:space="preserve">
+    <value>t’tulo</value>
+  </data>
+  <data name="TitleCase" xml:space="preserve">
+    <value>Caso de t’tulo</value>
+  </data>
+  <data name="TitleMessage" xml:space="preserve">
+    <value>T’tulo da mensagem</value>
+  </data>
+  <data name="To" xml:space="preserve">
+    <value>ele</value>
+  </data>
+  <data name="Today" xml:space="preserve">
+    <value>hoje</value>
+  </data>
+  <data name="Total" xml:space="preserve">
+    <value>total</value>
+  </data>
+  <data name="TotalAmountIssuedInvoices" xml:space="preserve">
+    <value>valor total das faturas emitidas</value>
+  </data>
+  <data name="TotalAmountOf" xml:space="preserve">
+    <value>A quantidade total de</value>
+  </data>
+  <data name="TotalAmountPaid" xml:space="preserve">
+    <value>O valor total a ser pago</value>
+  </data>
+  <data name="TotalInvoice" xml:space="preserve">
+    <value>A fatura total</value>
+  </data>
+  <data name="TotalSmsToSend" xml:space="preserve">
+    <value>O nœmero total de mensagens SMS a serem enviadas:</value>
+  </data>
+  <data name="TotalUpper" xml:space="preserve">
+    <value>VALOR</value>
+  </data>
+  <data name="Type" xml:space="preserve">
+    <value>tipo</value>
+  </data>
+  <data name="TypeAccount" xml:space="preserve">
+    <value>Tipo de conta</value>
+  </data>
+  <data name="Use" xml:space="preserve">
+    <value>uso</value>
+  </data>
+  <data name="UserExistError" xml:space="preserve">
+    <value>Este usu‡rio j‡ existe.</value>
+  </data>
+  <data name="UserExists" xml:space="preserve">
+    <value>Usu‡rio existe</value>
+  </data>
+  <data name="UserExistsError" xml:space="preserve">
+    <value>O usu‡rio com o nome de login j‡ existe.</value>
+  </data>
+  <data name="UserExistsOK" xml:space="preserve">
+    <value>O usu‡rio com o nome de login n‹o existe.</value>
+  </data>
+  <data name="UserHasRegistered" xml:space="preserve">
+    <value>Usu‡rio registrado</value>
+  </data>
+  <data name="UserNoExistError" xml:space="preserve">
+    <value>O usu‡rio selecionado n‹o existe no banco de dados</value>
+  </data>
+  <data name="UserNoExists" xml:space="preserve">
+    <value>Voc n‹o pode concluir o registro porque eles n‹o existem no banco de dados. Comece o processo desde o comeo.</value>
+  </data>
+  <data name="UserProfilUpdate" xml:space="preserve">
+    <value>O processo de registro terminou positivamente. Obrigado!</value>
+  </data>
+  <data name="UserRegisterEmailSubject" xml:space="preserve">
+    <value>Conta do sistema de registros</value>
+  </data>
+  <data name="ValidityLegalization" xml:space="preserve">
+    <value>Validade de legaliza‹o</value>
+  </data>
+  <data name="VAT" xml:space="preserve">
+    <value>imposto</value>
+  </data>
+  <data name="VerificationCode" xml:space="preserve">
+    <value>Seu c—digo de verifica‹o para confirmar:</value>
+  </data>
+  <data name="VerificationCodeError" xml:space="preserve">
+    <value>O c—digo de verifica‹o est‡ incorreto.</value>
+  </data>
+  <data name="VerificationSMSError" xml:space="preserve">
+    <value>Erro: SMS com um c—digo de confirma‹o n‹o foi enviado corretamente.</value>
+  </data>
+  <data name="VerificationSMSOk" xml:space="preserve">
+    <value>Tudo correu bem. Verifique a mensagem de texto recebida e insira seu c—digo para confirmar seu registro.</value>
+  </data>
+  <data name="Voting" xml:space="preserve">
+    <value>vota‹o</value>
+  </data>
+  <data name="Water" xml:space="preserve">
+    <value>‡gua</value>
+  </data>
+  <data name="WaterHeating" xml:space="preserve">
+    <value>Aquecimento de ‡gua</value>
+  </data>
+  <data name="WaterMeter" xml:space="preserve">
+    <value>Medidor de ‡gua</value>
+  </data>
+  <data name="Wear" xml:space="preserve">
+    <value>desgaste</value>
+  </data>
+  <data name="WeControlBills" xml:space="preserve">
+    <value>N—s controlamos as contas sem sair de casa</value>
+  </data>
+  <data name="Yes" xml:space="preserve">
+    <value>sim</value>
+  </data>
+  <data name="YouAreIn" xml:space="preserve">
+    <value>Voc est‡ em</value>
+  </data>
+  <data name="YouDoNotHave" xml:space="preserve">
+    <value>Voc n‹o tem</value>
+  </data>
+</root>

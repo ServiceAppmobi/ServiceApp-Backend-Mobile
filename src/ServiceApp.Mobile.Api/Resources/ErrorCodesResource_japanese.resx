@@ -1,0 +1,792 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <!-- 
+    Microsoft ResX Schema 
+    
+    Version 2.0
+    
+    The primary goals of this format is to allow a simple XML format 
+    that is mostly human readable. The generation and parsing of the 
+    various data types are done through the TypeConverter classes 
+    associated with the data types.
+    
+    Example:
+    
+    ... ado.net/XML headers & schema ...
+    <resheader name="resmimetype">text/microsoft-resx</resheader>
+    <resheader name="version">2.0</resheader>
+    <resheader name="reader">System.Resources.ResXResourceReader, System.Windows.Forms, ...</resheader>
+    <resheader name="writer">System.Resources.ResXResourceWriter, System.Windows.Forms, ...</resheader>
+    <data name="Name1"><value>this is my long string</value><comment>this is a comment</comment></data>
+    <data name="Color1" type="System.Drawing.Color, System.Drawing">Blue</data>
+    <data name="Bitmap1" mimetype="application/x-microsoft.net.object.binary.base64">
+        <value>[base64 mime encoded serialized .NET Framework object]</value>
+    </data>
+    <data name="Icon1" type="System.Drawing.Icon, System.Drawing" mimetype="application/x-microsoft.net.object.bytearray.base64">
+        <value>[base64 mime encoded string representing a byte array form of the .NET Framework object]</value>
+        <comment>This is a comment</comment>
+    </data>
+                
+    There are any number of "resheader" rows that contain simple 
+    name/value pairs.
+    
+    Each data row contains a name, and value. The row also contains a 
+    type or mimetype. Type corresponds to a .NET class that support 
+    text/value conversion through the TypeConverter architecture. 
+    Classes that don't support this are serialized and stored with the 
+    mimetype set.
+    
+    The mimetype is used for serialized objects, and tells the 
+    ResXResourceReader how to depersist the object. This is currently not 
+    extensible. For a given mimetype the value must be set accordingly:
+    
+    Note - application/x-microsoft.net.object.binary.base64 is the format 
+    that the ResXResourceWriter will generate, however the reader can 
+    read any of the formats listed below.
+    
+    mimetype: application/x-microsoft.net.object.binary.base64
+    value   : The object must be serialized with 
+            : System.Runtime.Serialization.Formatters.Binary.BinaryFormatter
+            : and then encoded with base64 encoding.
+    
+    mimetype: application/x-microsoft.net.object.soap.base64
+    value   : The object must be serialized with 
+            : System.Runtime.Serialization.Formatters.Soap.SoapFormatter
+            : and then encoded with base64 encoding.
+
+    mimetype: application/x-microsoft.net.object.bytearray.base64
+    value   : The object must be serialized into a byte array 
+            : using a System.ComponentModel.TypeConverter
+            : and then encoded with base64 encoding.
+    -->
+  <xsd:schema id="root" xmlns="" xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:msdata="urn:schemas-microsoft-com:xml-msdata">
+    <xsd:import namespace="http://www.w3.org/XML/1998/namespace" />
+    <xsd:element name="root" msdata:IsDataSet="true">
+      <xsd:complexType>
+        <xsd:choice maxOccurs="unbounded">
+          <xsd:element name="metadata">
+            <xsd:complexType>
+              <xsd:sequence>
+                <xsd:element name="value" type="xsd:string" minOccurs="0" />
+              </xsd:sequence>
+              <xsd:attribute name="name" use="required" type="xsd:string" />
+              <xsd:attribute name="type" type="xsd:string" />
+              <xsd:attribute name="mimetype" type="xsd:string" />
+              <xsd:attribute ref="xml:space" />
+            </xsd:complexType>
+          </xsd:element>
+          <xsd:element name="assembly">
+            <xsd:complexType>
+              <xsd:attribute name="alias" type="xsd:string" />
+              <xsd:attribute name="name" type="xsd:string" />
+            </xsd:complexType>
+          </xsd:element>
+          <xsd:element name="data">
+            <xsd:complexType>
+              <xsd:sequence>
+                <xsd:element name="value" type="xsd:string" minOccurs="0" msdata:Ordinal="1" />
+                <xsd:element name="comment" type="xsd:string" minOccurs="0" msdata:Ordinal="2" />
+              </xsd:sequence>
+              <xsd:attribute name="name" type="xsd:string" use="required" msdata:Ordinal="1" />
+              <xsd:attribute name="type" type="xsd:string" msdata:Ordinal="3" />
+              <xsd:attribute name="mimetype" type="xsd:string" msdata:Ordinal="4" />
+              <xsd:attribute ref="xml:space" />
+            </xsd:complexType>
+          </xsd:element>
+          <xsd:element name="resheader">
+            <xsd:complexType>
+              <xsd:sequence>
+                <xsd:element name="value" type="xsd:string" minOccurs="0" msdata:Ordinal="1" />
+              </xsd:sequence>
+              <xsd:attribute name="name" type="xsd:string" use="required" />
+            </xsd:complexType>
+          </xsd:element>
+        </xsd:choice>
+      </xsd:complexType>
+    </xsd:element>
+  </xsd:schema>
+  <resheader name="resmimetype">
+    <value>text/microsoft-resx</value>
+  </resheader>
+  <resheader name="version">
+    <value>2.0</value>
+  </resheader>
+  <resheader name="reader">
+    <value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <resheader name="writer">
+    <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <data name="E004" xml:space="preserve">
+    <value>間違った電話番号</value>
+  </data>
+  <data name="E006" xml:space="preserve">
+    <value>間違ったSMSコード</value>
+  </data>
+  <data name="E007" xml:space="preserve">
+    <value>SMSコードが空です</value>
+  </data>
+  <data name="E030" xml:space="preserve">
+    <value>確認コードが間違っています</value>
+  </data>
+  <data name="E031" xml:space="preserve">
+    <value>このユーザーは既に存在します</value>
+  </data>
+  <data name="E036" xml:space="preserve">
+    <value>要求されたログインを持つユーザーは既に存在します</value>
+  </data>
+  <data name="E039" xml:space="preserve">
+    <value>注文IDが無効です</value>
+  </data>
+  <data name="E072" xml:space="preserve">
+    <value>言語が見つかりません</value>
+  </data>
+  <data name="E074" xml:space="preserve">
+    <value>ログインの不足</value>
+  </data>
+  <data name="E075" xml:space="preserve">
+    <value>不適切なログイン形式</value>
+  </data>
+  <data name="E076" xml:space="preserve">
+    <value>不正なログインの長さ</value>
+  </data>
+  <data name="E077" xml:space="preserve">
+    <value>電話の欠如</value>
+  </data>
+  <data name="E078" xml:space="preserve">
+    <value>電話フォーマットが無効です</value>
+  </data>
+  <data name="E079" xml:space="preserve">
+    <value>電話の長さが無効です</value>
+  </data>
+  <data name="E080" xml:space="preserve">
+    <value>パスワードの不足</value>
+  </data>
+  <data name="E081" xml:space="preserve">
+    <value>パスワードが短すぎます</value>
+  </data>
+  <data name="E082" xml:space="preserve">
+    <value>パスワードが長すぎます</value>
+  </data>
+  <data name="E083" xml:space="preserve">
+    <value>既存の国の識別子ではありません</value>
+  </data>
+  <data name="E084" xml:space="preserve">
+    <value>名前の欠如</value>
+  </data>
+  <data name="E085" xml:space="preserve">
+    <value>名前の形式が正しくありません</value>
+  </data>
+  <data name="E086" xml:space="preserve">
+    <value>名前の長さが無効です</value>
+  </data>
+  <data name="E087" xml:space="preserve">
+    <value>ラスネームの不足</value>
+  </data>
+  <data name="E088" xml:space="preserve">
+    <value>不適切な名前形式</value>
+  </data>
+  <data name="E089" xml:space="preserve">
+    <value>名前の長さが無効です</value>
+  </data>
+  <data name="E090" xml:space="preserve">
+    <value>ストリートの欠如</value>
+  </data>
+  <data name="E091" xml:space="preserve">
+    <value>ストリート形式が正しくありません</value>
+  </data>
+  <data name="E092" xml:space="preserve">
+    <value>長さが間違っている</value>
+  </data>
+  <data name="E093" xml:space="preserve">
+    <value>郵便番号の不足</value>
+  </data>
+  <data name="E094" xml:space="preserve">
+    <value>郵便番号の長さが正しくない</value>
+  </data>
+  <data name="E095" xml:space="preserve">
+    <value>確認コードの不足</value>
+  </data>
+  <data name="E096" xml:space="preserve">
+    <value>確認コードの長さが間違っています</value>
+  </data>
+  <data name="E097" xml:space="preserve">
+    <value>都市の不足</value>
+  </data>
+  <data name="E098" xml:space="preserve">
+    <value>市の書式が正しくありません</value>
+  </data>
+  <data name="E099" xml:space="preserve">
+    <value>都市の長さが正しくありません</value>
+  </data>
+  <data name="E100" xml:space="preserve">
+    <value>アカウントタイプの不足</value>
+  </data>
+  <data name="E101" xml:space="preserve">
+    <value>国コードの不足</value>
+  </data>
+  <data name="E102" xml:space="preserve">
+    <value>番号の不足</value>
+  </data>
+  <data name="E103" xml:space="preserve">
+    <value>数字の書式が正しくありません</value>
+  </data>
+  <data name="E104" xml:space="preserve">
+    <value>番号の長さが正しくありません</value>
+  </data>
+  <data name="E105" xml:space="preserve">
+    <value>国の識別子がない</value>
+  </data>
+  <data name="E106" xml:space="preserve">
+    <value>不適切な国の識別子の形式</value>
+  </data>
+  <data name="E107" xml:space="preserve">
+    <value>ユーザー名またはパスワードが正しくありません</value>
+  </data>
+  <data name="E112" xml:space="preserve">
+    <value>言語が見つかりません</value>
+  </data>
+  <data name="E113" xml:space="preserve">
+    <value>既存のserviceIdはありません</value>
+  </data>
+  <data name="E114" xml:space="preserve">
+    <value>DistanceAreaが見つかりません</value>
+  </data>
+  <data name="E116" xml:space="preserve">
+    <value>ログインの不足</value>
+  </data>
+  <data name="E117" xml:space="preserve">
+    <value>不適切なログイン形式</value>
+  </data>
+  <data name="E118" xml:space="preserve">
+    <value>不正なログインの長さ</value>
+  </data>
+  <data name="E119" xml:space="preserve">
+    <value>電話番号の不足</value>
+  </data>
+  <data name="E120" xml:space="preserve">
+    <value>電話番号の形式が正しくない</value>
+  </data>
+  <data name="E121" xml:space="preserve">
+    <value>電話番号の長さが無効です</value>
+  </data>
+  <data name="E122" xml:space="preserve">
+    <value>パスワードのLak</value>
+  </data>
+  <data name="E123" xml:space="preserve">
+    <value>パスワードが短すぎます</value>
+  </data>
+  <data name="E124" xml:space="preserve">
+    <value>パスワードが長すぎます</value>
+  </data>
+  <data name="E125" xml:space="preserve">
+    <value>名前の欠如</value>
+  </data>
+  <data name="E126" xml:space="preserve">
+    <value>名前の形式が正しくありません</value>
+  </data>
+  <data name="E127" xml:space="preserve">
+    <value>名前の長さが正しくありません</value>
+  </data>
+  <data name="E128" xml:space="preserve">
+    <value>姓の不足</value>
+  </data>
+  <data name="E129" xml:space="preserve">
+    <value>姓の形式が正しくありません</value>
+  </data>
+  <data name="E130" xml:space="preserve">
+    <value>姓の長さが正しくありません</value>
+  </data>
+  <data name="E131" xml:space="preserve">
+    <value>ストリートの欠如</value>
+  </data>
+  <data name="E132" xml:space="preserve">
+    <value>間違った通りになる</value>
+  </data>
+  <data name="E133" xml:space="preserve">
+    <value>長さが無効です</value>
+  </data>
+  <data name="E134" xml:space="preserve">
+    <value>郵便番号の不足</value>
+  </data>
+  <data name="E135" xml:space="preserve">
+    <value>郵便番号の長さが無効です</value>
+  </data>
+  <data name="E136" xml:space="preserve">
+    <value>確認コードの不足</value>
+  </data>
+  <data name="E137" xml:space="preserve">
+    <value>確認コードの長さが正しくありません</value>
+  </data>
+  <data name="E138" xml:space="preserve">
+    <value>都市の不足</value>
+  </data>
+  <data name="E139" xml:space="preserve">
+    <value>市の書式が正しくありません</value>
+  </data>
+  <data name="E140" xml:space="preserve">
+    <value>市の長さが無効です</value>
+  </data>
+  <data name="E141" xml:space="preserve">
+    <value>アカウントタイプの不足</value>
+  </data>
+  <data name="E142" xml:space="preserve">
+    <value>国コードの不足</value>
+  </data>
+  <data name="E143" xml:space="preserve">
+    <value>番号の不足</value>
+  </data>
+  <data name="E144" xml:space="preserve">
+    <value>数字の書式が正しくありません</value>
+  </data>
+  <data name="E145" xml:space="preserve">
+    <value>番号の長さが無効です</value>
+  </data>
+  <data name="E146" xml:space="preserve">
+    <value>国の不足</value>
+  </data>
+  <data name="E147" xml:space="preserve">
+    <value>国IDが無効です</value>
+  </data>
+  <data name="E148" xml:space="preserve">
+    <value>会社名の不足</value>
+  </data>
+  <data name="E149" xml:space="preserve">
+    <value>会社名の長さが無効です</value>
+  </data>
+  <data name="E150" xml:space="preserve">
+    <value>会社の電子メールの欠如</value>
+  </data>
+  <data name="E151" xml:space="preserve">
+    <value>不正確な会社のe-mial</value>
+  </data>
+  <data name="E152" xml:space="preserve">
+    <value>会社説明の欠如</value>
+  </data>
+  <data name="E153" xml:space="preserve">
+    <value>会社の説明の長さが無効です</value>
+  </data>
+  <data name="E154" xml:space="preserve">
+    <value>会社のビジネスエリアの欠如</value>
+  </data>
+  <data name="E155" xml:space="preserve">
+    <value>会社のビジネスエリアが無効です</value>
+  </data>
+  <data name="E156" xml:space="preserve">
+    <value>既存の事業領域ではない</value>
+  </data>
+  <data name="E157" xml:space="preserve">
+    <value>サービスタイプの形式が正しくありません</value>
+  </data>
+  <data name="E158" xml:space="preserve">
+    <value>税金の不足</value>
+  </data>
+  <data name="E159" xml:space="preserve">
+    <value>TAXの長さが無効です</value>
+  </data>
+  <data name="E160" xml:space="preserve">
+    <value>不正なTAX形式</value>
+  </data>
+  <data name="E161" xml:space="preserve">
+    <value>超暗号化コードが間違っています</value>
+  </data>
+  <data name="E162" xml:space="preserve">
+    <value>ユーザーは既に存在します</value>
+  </data>
+  <data name="E164" xml:space="preserve">
+    <value>国が見つかりません</value>
+  </data>
+  <data name="E165" xml:space="preserve">
+    <value>会社の電子メールの長さが無効です</value>
+  </data>
+  <data name="E166" xml:space="preserve">
+    <value>Google APIにアドレスが見つかりません</value>
+  </data>
+  <data name="E167" xml:space="preserve">
+    <value>Google APIにアドレスがありません</value>
+  </data>
+  <data name="E168" xml:space="preserve">
+    <value>入力パラメータID（サービスID）の不足</value>
+  </data>
+  <data name="E176" xml:space="preserve">
+    <value>場所の欠如タイプ</value>
+  </data>
+  <data name="E177" xml:space="preserve">
+    <value>プレイスタイプは数字ではありません</value>
+  </data>
+  <data name="E178" xml:space="preserve">
+    <value>プレイスの種類が範囲外です。100000000 - 100000002</value>
+  </data>
+  <data name="E179" xml:space="preserve">
+    <value>国の不足（場所の種類が100000000の場合に発生）</value>
+  </data>
+  <data name="E180" xml:space="preserve">
+    <value>無効な国の書式 - Guidではありません（Place Typeが100000000の場合に発生します）</value>
+  </data>
+  <data name="E181" xml:space="preserve">
+    <value>ストリートの欠如（場所のタイプが100000000の場合に発生）</value>
+  </data>
+  <data name="E182" xml:space="preserve">
+    <value>間違った通りの長さ（placeTypeが100000000の場合に発生）</value>
+  </data>
+  <data name="E183" xml:space="preserve">
+    <value>郵便番号の不足（場所の種類が100000000の場合に発生）</value>
+  </data>
+  <data name="E184" xml:space="preserve">
+    <value>不適切な郵便番号の長さ（場所の種類が100000000の場合に発生）</value>
+  </data>
+  <data name="E185" xml:space="preserve">
+    <value>都市の不足（場所タイプが100000000の場合に発生）</value>
+  </data>
+  <data name="E186" xml:space="preserve">
+    <value>都市の長さが正しくない（場所の種類が100000000の場合に発生）</value>
+  </data>
+  <data name="E187" xml:space="preserve">
+    <value>番号の不足（場所の種類が100000000の場合に発生）</value>
+  </data>
+  <data name="E188" xml:space="preserve">
+    <value>無効な数値書式（場所の種類が100000000の場合に発生）</value>
+  </data>
+  <data name="E189" xml:space="preserve">
+    <value>不適切な番号の長さ（場所の種類が100000000の場合に発生）</value>
+  </data>
+  <data name="E190" xml:space="preserve">
+    <value>lngの不足（場所の種類が100000002の場合に発生）</value>
+  </data>
+  <data name="E191" xml:space="preserve">
+    <value>無効なlng形式（場所の種類が100000002の場合に発生）</value>
+  </data>
+  <data name="E192" xml:space="preserve">
+    <value>Latの不足（場所の種類が100000002の場合に発生）</value>
+  </data>
+  <data name="E193" xml:space="preserve">
+    <value>無効なLat形式（場所の種類が100000002の場合に発生）</value>
+  </data>
+  <data name="E194" xml:space="preserve">
+    <value>無効な座標（場所のタイプが100000002の場合に発生）</value>
+  </data>
+  <data name="E195" xml:space="preserve">
+    <value>座標が見つかりません（場所タイプが100000000の場合に発生します）</value>
+  </data>
+  <data name="E196" xml:space="preserve">
+    <value>無効な開始日</value>
+  </data>
+  <data name="E197" xml:space="preserve">
+    <value>3枚以上の写真</value>
+  </data>
+  <data name="E200" xml:space="preserve">
+    <value>ファイルがJPG形式ではありません</value>
+  </data>
+  <data name="E201" xml:space="preserve">
+    <value>データベースに見つかりません</value>
+  </data>
+  <data name="E202" xml:space="preserve">
+    <value>終了日が無効です</value>
+  </data>
+  <data name="E203" xml:space="preserve">
+    <value>サービスの欠如プロバイダーまたはサービスプロバイダーが空です</value>
+  </data>
+  <data name="E204" xml:space="preserve">
+    <value>無効なサービスプロバイダ形式（GUIDではありません）</value>
+  </data>
+  <data name="E207" xml:space="preserve">
+    <value>ユーザーIDの不足</value>
+  </data>
+  <data name="E208" xml:space="preserve">
+    <value>ユーザーIDパラメータの値が無効です</value>
+  </data>
+  <data name="E214" xml:space="preserve">
+    <value>ユーザーが見つかりません</value>
+  </data>
+  <data name="E215" xml:space="preserve">
+    <value>入力パラメータの欠如</value>
+  </data>
+  <data name="E216" xml:space="preserve">
+    <value>場所の欠如タイプ</value>
+  </data>
+  <data name="E217" xml:space="preserve">
+    <value>プレイスタイプは数字ではありません</value>
+  </data>
+  <data name="E218" xml:space="preserve">
+    <value>国の不足（場所の種類が100000000の場合に発生）</value>
+  </data>
+  <data name="E219" xml:space="preserve">
+    <value>無効な国の書式（Guidではありません）（場所の種類が100000000の場合に発生します）</value>
+  </data>
+  <data name="E220" xml:space="preserve">
+    <value>ストリートの欠如（場所のタイプが100000000の場合に発生）</value>
+  </data>
+  <data name="E221" xml:space="preserve">
+    <value>間違った通りの長さ（場所の種類が100000000の場合に発生）</value>
+  </data>
+  <data name="E222" xml:space="preserve">
+    <value>郵便番号の不足（場所の種類が100000000の場合に発生）</value>
+  </data>
+  <data name="E223" xml:space="preserve">
+    <value>不適切な郵便番号の長さ（場所の種類が100000000の場合に発生）</value>
+  </data>
+  <data name="E224" xml:space="preserve">
+    <value>都市の不足（場所タイプが100000000の場合に発生）</value>
+  </data>
+  <data name="E225" xml:space="preserve">
+    <value>都市の長さが正しくない（場所の種類が100000000の場合に発生）</value>
+  </data>
+  <data name="E226" xml:space="preserve">
+    <value>番号の不足（場所の種類が100000000の場合に発生）</value>
+  </data>
+  <data name="E227" xml:space="preserve">
+    <value>無効な数値書式（場所の種類が100000000の場合に発生）</value>
+  </data>
+  <data name="E228" xml:space="preserve">
+    <value>不適切な番号の長さ（場所の種類が100000000の場合に発生）</value>
+  </data>
+  <data name="E229" xml:space="preserve">
+    <value>lngの不足（場所の種類が100000002の場合に発生）</value>
+  </data>
+  <data name="E230" xml:space="preserve">
+    <value>無効なlng形式（場所の種類が100000002の場合に発生）</value>
+  </data>
+  <data name="E231" xml:space="preserve">
+    <value>Latの不足（場所の種類が100000002の場合に発生）</value>
+  </data>
+  <data name="E232" xml:space="preserve">
+    <value>無効なLat形式（場所の種類が100000002の場合に発生）</value>
+  </data>
+  <data name="E233" xml:space="preserve">
+    <value>無効な座標（場所タイプが100000002の場合に発生します）</value>
+  </data>
+  <data name="E235" xml:space="preserve">
+    <value>座標が見つかりません（場所タイプが100000000の場合に発生します）</value>
+  </data>
+  <data name="E236" xml:space="preserve">
+    <value>サービスがデータベースに存在しません</value>
+  </data>
+  <data name="E237" xml:space="preserve">
+    <value>問題の説明に5000文字以上含まれています</value>
+  </data>
+  <data name="E238" xml:space="preserve">
+    <value>必要なサービスグル​​ープIDの不足</value>
+  </data>
+  <data name="E239" xml:space="preserve">
+    <value>サービスグル​​ープIDパラメータの値が無効です</value>
+  </data>
+  <data name="E243" xml:space="preserve">
+    <value>プレイスタイプspoza zakresu 100000000 - 100000002</value>
+  </data>
+  <data name="E246" xml:space="preserve">
+    <value>トークン検証エラー</value>
+  </data>
+  <data name="E248" xml:space="preserve">
+    <value>サービス不足のリクエストID</value>
+  </data>
+  <data name="E249" xml:space="preserve">
+    <value>サービスのリクエストIDパラメータの値が無効です</value>
+  </data>
+  <data name="E252" xml:space="preserve">
+    <value>サービスの開始日が正しくない</value>
+  </data>
+  <data name="E253" xml:space="preserve">
+    <value>サービスは既に評価されている</value>
+  </data>
+  <data name="E254" xml:space="preserve">
+    <value>評価が必要です</value>
+  </data>
+  <data name="E255" xml:space="preserve">
+    <value>評価は1から5までです</value>
+  </data>
+  <data name="E256" xml:space="preserve">
+    <value>意見が必要です</value>
+  </data>
+  <data name="E257" xml:space="preserve">
+    <value>無効な国の識別子</value>
+  </data>
+  <data name="E258" xml:space="preserve">
+    <value>サービス識別子が存在しません</value>
+  </data>
+  <data name="E259" xml:space="preserve">
+    <value>注文は既に拒否されています</value>
+  </data>
+  <data name="E260" xml:space="preserve">
+    <value>注文はすでに受け入れられています</value>
+  </data>
+  <data name="E261" xml:space="preserve">
+    <value>メールの欠如</value>
+  </data>
+  <data name="E262" xml:space="preserve">
+    <value>誤ったメール</value>
+  </data>
+  <data name="E263" xml:space="preserve">
+    <value>メールを長く送るには</value>
+  </data>
+  <data name="E264" xml:space="preserve">
+    <value>既存のアカウントタイプ識別子ではありません</value>
+  </data>
+  <data name="E265" xml:space="preserve">
+    <value>サービス識別子の欠如</value>
+  </data>
+  <data name="E266" xml:space="preserve">
+    <value>サービス識別子が無効です</value>
+  </data>
+  <data name="E267" xml:space="preserve">
+    <value>既存の国の識別子ではありません</value>
+  </data>
+  <data name="E268" xml:space="preserve">
+    <value>アカウントの種類をプロバイダからクライアントに変更できません</value>
+  </data>
+  <data name="E269" xml:space="preserve">
+    <value>別の顧客の電子メールが既に存在する</value>
+  </data>
+  <data name="E270" xml:space="preserve">
+    <value>ログインが存在しません</value>
+  </data>
+  <data name="E271" xml:space="preserve">
+    <value>プロファイルに電子メールアドレスがない</value>
+  </data>
+  <data name="E272" xml:space="preserve">
+    <value>このアカウントのCRMに電子メールが存在しません</value>
+  </data>
+  <data name="E273" xml:space="preserve">
+    <value>メッセージを送信するCRMのアカウントは存在しません</value>
+  </data>
+  <data name="E274" xml:space="preserve">
+    <value>ユーザー名は必須です</value>
+  </data>
+  <data name="E275" xml:space="preserve">
+    <value>パスワードが必要</value>
+  </data>
+  <data name="E276" xml:space="preserve">
+    <value>デバイスIDの不足</value>
+  </data>
+  <data name="E277" xml:space="preserve">
+    <value>ハンドルの欠如</value>
+  </data>
+  <data name="E278" xml:space="preserve">
+    <value>無効なプラットフォームの値</value>
+  </data>
+  <data name="E279" xml:space="preserve">
+    <value>指定されたデバイスの登録がありません</value>
+  </data>
+  <data name="E280" xml:space="preserve">
+    <value>無効なトークン！</value>
+  </data>
+  <data name="E281" xml:space="preserve">
+    <value>許可されるアカウントのタイプ値は100000009です</value>
+  </data>
+  <data name="E282" xml:space="preserve">
+    <value>許可されるアカウントのタイプ値は100000006です</value>
+  </data>
+  <data name="E283" xml:space="preserve">
+    <value>名前の欠如</value>
+  </data>
+  <data name="E284" xml:space="preserve">
+    <value>名前の長さが無効です</value>
+  </data>
+  <data name="E285" xml:space="preserve">
+    <value>カード番号の不足</value>
+  </data>
+  <data name="E286" xml:space="preserve">
+    <value>クレジットカード番号の長さが正しくない</value>
+  </data>
+  <data name="E287" xml:space="preserve">
+    <value>クレジットカードのフォーマットが無効です</value>
+  </data>
+  <data name="E288" xml:space="preserve">
+    <value>Exp月の使用可能な値は1〜12の範囲です</value>
+  </data>
+  <data name="E289" xml:space="preserve">
+    <value>Exp Yearの利用可能な値は11-50の範囲です</value>
+  </data>
+  <data name="E290" xml:space="preserve">
+    <value>クレジットカードの種類が正しくありません。 使用可能な値：{0}</value>
+  </data>
+  <data name="E291" xml:space="preserve">
+    <value>国コードの欠如</value>
+  </data>
+  <data name="E292" xml:space="preserve">
+    <value>不適切なCVVコード形式</value>
+  </data>
+  <data name="E293" xml:space="preserve">
+    <value>ユーザーはすでにクレジットカードを登録しています</value>
+  </data>
+  <data name="E294" xml:space="preserve">
+    <value>ユーザーはカードを登録していません</value>
+  </data>
+  <data name="E295" xml:space="preserve">
+    <value>注文の受け取りに必要な登録済みのクレジットカードを持っていない</value>
+  </data>
+  <data name="E296" xml:space="preserve">
+    <value>クレジットカードのステータスが無効です</value>
+  </data>
+  <data name="E297" xml:space="preserve">
+    <value>間違ったパスワード</value>
+  </data>
+  <data name="E298" xml:space="preserve">
+    <value>あなたはコミュニティに割り当てられていません</value>
+  </data>
+  <data name="E299" xml:space="preserve">
+    <value>トピックの欠如</value>
+  </data>
+  <data name="E300" xml:space="preserve">
+    <value>説明の欠如</value>
+  </data>
+  <data name="E301" xml:space="preserve">
+    <value>サブジェクト識別子の不足</value>
+  </data>
+  <data name="E302" xml:space="preserve">
+    <value>無効な主体識別子</value>
+  </data>
+  <data name="E303" xml:space="preserve">
+    <value>存在しないトランザクション識別子</value>
+  </data>
+  <data name="E304" xml:space="preserve">
+    <value>トランザクション識別子が必要です</value>
+  </data>
+  <data name="E305" xml:space="preserve">
+    <value>緯度の値が正しくありません</value>
+  </data>
+  <data name="E306" xml:space="preserve">
+    <value>経度の値が正しくありません</value>
+  </data>
+  <data name="E310" xml:space="preserve">
+    <value>金額が無効です</value>
+  </data>
+  <data name="E500" xml:space="preserve">
+    <value>予期しないエラー</value>
+  </data>
+  <data name="E501" xml:space="preserve">
+    <value>アクセスが拒否されました</value>
+  </data>
+  <data name="E502" xml:space="preserve">
+    <value>必要な入力パラメータの欠如</value>
+  </data>
+  <data name="E503" xml:space="preserve">
+    <value>APIアクセスが拒否されました</value>
+  </data>
+  <data name="E605" xml:space="preserve">
+    <value>指定したメールアドレスのユーザーは既に存在します</value>
+  </data>
+  <data name="E606" xml:space="preserve">
+    <value>CRM に送信者が見つかりません</value>
+  </data>
+  <data name="E607" xml:space="preserve">
+    <value>メール送信中のエラー</value>
+  </data>
+  <data name="E608" xml:space="preserve">
+    <value>このトークンに記載されていない電子メール</value>
+  </data>
+  <data name="E609" xml:space="preserve">
+    <value>ユーザーが見つからない、または登録できない</value>
+  </data>
+  <data name="E610" xml:space="preserve">
+    <value>このトークンを使用して Facebook からデータを取得できません</value>
+  </data>
+  <data name="E611" xml:space="preserve">
+    <value>指定した電話番号のユーザーは既に存在します</value>
+  </data>
+  <data name="E612" xml:space="preserve">
+    <value>データベースでユーザーが見つかりません</value>
+  </data>
+  <data name="E613" xml:space="preserve">
+    <value>CRMで受信者が見つかりません</value>
+  </data>
+</root>

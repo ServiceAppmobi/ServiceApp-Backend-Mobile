@@ -1,0 +1,792 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <!-- 
+    Microsoft ResX Schema 
+    
+    Version 2.0
+    
+    The primary goals of this format is to allow a simple XML format 
+    that is mostly human readable. The generation and parsing of the 
+    various data types are done through the TypeConverter classes 
+    associated with the data types.
+    
+    Example:
+    
+    ... ado.net/XML headers & schema ...
+    <resheader name="resmimetype">text/microsoft-resx</resheader>
+    <resheader name="version">2.0</resheader>
+    <resheader name="reader">System.Resources.ResXResourceReader, System.Windows.Forms, ...</resheader>
+    <resheader name="writer">System.Resources.ResXResourceWriter, System.Windows.Forms, ...</resheader>
+    <data name="Name1"><value>this is my long string</value><comment>this is a comment</comment></data>
+    <data name="Color1" type="System.Drawing.Color, System.Drawing">Blue</data>
+    <data name="Bitmap1" mimetype="application/x-microsoft.net.object.binary.base64">
+        <value>[base64 mime encoded serialized .NET Framework object]</value>
+    </data>
+    <data name="Icon1" type="System.Drawing.Icon, System.Drawing" mimetype="application/x-microsoft.net.object.bytearray.base64">
+        <value>[base64 mime encoded string representing a byte array form of the .NET Framework object]</value>
+        <comment>This is a comment</comment>
+    </data>
+                
+    There are any number of "resheader" rows that contain simple 
+    name/value pairs.
+    
+    Each data row contains a name, and value. The row also contains a 
+    type or mimetype. Type corresponds to a .NET class that support 
+    text/value conversion through the TypeConverter architecture. 
+    Classes that don't support this are serialized and stored with the 
+    mimetype set.
+    
+    The mimetype is used for serialized objects, and tells the 
+    ResXResourceReader how to depersist the object. This is currently not 
+    extensible. For a given mimetype the value must be set accordingly:
+    
+    Note - application/x-microsoft.net.object.binary.base64 is the format 
+    that the ResXResourceWriter will generate, however the reader can 
+    read any of the formats listed below.
+    
+    mimetype: application/x-microsoft.net.object.binary.base64
+    value   : The object must be serialized with 
+            : System.Runtime.Serialization.Formatters.Binary.BinaryFormatter
+            : and then encoded with base64 encoding.
+    
+    mimetype: application/x-microsoft.net.object.soap.base64
+    value   : The object must be serialized with 
+            : System.Runtime.Serialization.Formatters.Soap.SoapFormatter
+            : and then encoded with base64 encoding.
+
+    mimetype: application/x-microsoft.net.object.bytearray.base64
+    value   : The object must be serialized into a byte array 
+            : using a System.ComponentModel.TypeConverter
+            : and then encoded with base64 encoding.
+    -->
+  <xsd:schema id="root" xmlns="" xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:msdata="urn:schemas-microsoft-com:xml-msdata">
+    <xsd:import namespace="http://www.w3.org/XML/1998/namespace" />
+    <xsd:element name="root" msdata:IsDataSet="true">
+      <xsd:complexType>
+        <xsd:choice maxOccurs="unbounded">
+          <xsd:element name="metadata">
+            <xsd:complexType>
+              <xsd:sequence>
+                <xsd:element name="value" type="xsd:string" minOccurs="0" />
+              </xsd:sequence>
+              <xsd:attribute name="name" use="required" type="xsd:string" />
+              <xsd:attribute name="type" type="xsd:string" />
+              <xsd:attribute name="mimetype" type="xsd:string" />
+              <xsd:attribute ref="xml:space" />
+            </xsd:complexType>
+          </xsd:element>
+          <xsd:element name="assembly">
+            <xsd:complexType>
+              <xsd:attribute name="alias" type="xsd:string" />
+              <xsd:attribute name="name" type="xsd:string" />
+            </xsd:complexType>
+          </xsd:element>
+          <xsd:element name="data">
+            <xsd:complexType>
+              <xsd:sequence>
+                <xsd:element name="value" type="xsd:string" minOccurs="0" msdata:Ordinal="1" />
+                <xsd:element name="comment" type="xsd:string" minOccurs="0" msdata:Ordinal="2" />
+              </xsd:sequence>
+              <xsd:attribute name="name" type="xsd:string" use="required" msdata:Ordinal="1" />
+              <xsd:attribute name="type" type="xsd:string" msdata:Ordinal="3" />
+              <xsd:attribute name="mimetype" type="xsd:string" msdata:Ordinal="4" />
+              <xsd:attribute ref="xml:space" />
+            </xsd:complexType>
+          </xsd:element>
+          <xsd:element name="resheader">
+            <xsd:complexType>
+              <xsd:sequence>
+                <xsd:element name="value" type="xsd:string" minOccurs="0" msdata:Ordinal="1" />
+              </xsd:sequence>
+              <xsd:attribute name="name" type="xsd:string" use="required" />
+            </xsd:complexType>
+          </xsd:element>
+        </xsd:choice>
+      </xsd:complexType>
+    </xsd:element>
+  </xsd:schema>
+  <resheader name="resmimetype">
+    <value>text/microsoft-resx</value>
+  </resheader>
+  <resheader name="version">
+    <value>2.0</value>
+  </resheader>
+  <resheader name="reader">
+    <value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <resheader name="writer">
+    <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <data name="E004" xml:space="preserve">
+    <value>Yanlış telefon numarası</value>
+  </data>
+  <data name="E006" xml:space="preserve">
+    <value>Yanlış SMS kodu</value>
+  </data>
+  <data name="E007" xml:space="preserve">
+    <value>SMS kodu boş</value>
+  </data>
+  <data name="E030" xml:space="preserve">
+    <value>Doğrulama kodu yanlış</value>
+  </data>
+  <data name="E031" xml:space="preserve">
+    <value>Kullanıcı zaten var</value>
+  </data>
+  <data name="E036" xml:space="preserve">
+    <value>İstenen oturum açmış olan kullanıcı zaten var</value>
+  </data>
+  <data name="E039" xml:space="preserve">
+    <value>Geçersiz sipariş tanıtıcısı</value>
+  </data>
+  <data name="E072" xml:space="preserve">
+    <value>Dil bulunamadı</value>
+  </data>
+  <data name="E074" xml:space="preserve">
+    <value>Giriş eksikliği</value>
+  </data>
+  <data name="E075" xml:space="preserve">
+    <value>Yanlış giriş formatı</value>
+  </data>
+  <data name="E076" xml:space="preserve">
+    <value>Yanlış giriş uzunluğu</value>
+  </data>
+  <data name="E077" xml:space="preserve">
+    <value>Telefon eksikliği</value>
+  </data>
+  <data name="E078" xml:space="preserve">
+    <value>Geçersiz telefon biçimi</value>
+  </data>
+  <data name="E079" xml:space="preserve">
+    <value>Geçersiz telefon uzunluğu</value>
+  </data>
+  <data name="E080" xml:space="preserve">
+    <value>Şifre eksikliği</value>
+  </data>
+  <data name="E081" xml:space="preserve">
+    <value>Şifre çok kısa</value>
+  </data>
+  <data name="E082" xml:space="preserve">
+    <value>Şifre çok uzun</value>
+  </data>
+  <data name="E083" xml:space="preserve">
+    <value>Mevcut ülke tanımlayıcısı yok</value>
+  </data>
+  <data name="E084" xml:space="preserve">
+    <value>Isim eksikliği</value>
+  </data>
+  <data name="E085" xml:space="preserve">
+    <value>Yanlış isim formatı</value>
+  </data>
+  <data name="E086" xml:space="preserve">
+    <value>Geçersiz isim uzunluğu</value>
+  </data>
+  <data name="E087" xml:space="preserve">
+    <value>Lasname eksikliği</value>
+  </data>
+  <data name="E088" xml:space="preserve">
+    <value>Yanlış lasname formatı</value>
+  </data>
+  <data name="E089" xml:space="preserve">
+    <value>Geçersiz lasname uzunluğu</value>
+  </data>
+  <data name="E090" xml:space="preserve">
+    <value>Sokak eksikliği</value>
+  </data>
+  <data name="E091" xml:space="preserve">
+    <value>Yanlış sokak formatı</value>
+  </data>
+  <data name="E092" xml:space="preserve">
+    <value>Yanlış sokak uzunluğu</value>
+  </data>
+  <data name="E093" xml:space="preserve">
+    <value>Posta kodu eksikliği</value>
+  </data>
+  <data name="E094" xml:space="preserve">
+    <value>Yanlış posta kodu uzunluğu</value>
+  </data>
+  <data name="E095" xml:space="preserve">
+    <value>Doğrulama kodunun eksikliği</value>
+  </data>
+  <data name="E096" xml:space="preserve">
+    <value>Yanlış doğrulama kodu uzunluğu</value>
+  </data>
+  <data name="E097" xml:space="preserve">
+    <value>Şehir eksikliği</value>
+  </data>
+  <data name="E098" xml:space="preserve">
+    <value>Yanlış şehir biçimi</value>
+  </data>
+  <data name="E099" xml:space="preserve">
+    <value>Yanlış şehir uzunluğu</value>
+  </data>
+  <data name="E100" xml:space="preserve">
+    <value>Hesap türü eksikliği</value>
+  </data>
+  <data name="E101" xml:space="preserve">
+    <value>Ülke kodu eksikliği</value>
+  </data>
+  <data name="E102" xml:space="preserve">
+    <value>Sayının eksikliği</value>
+  </data>
+  <data name="E103" xml:space="preserve">
+    <value>Yanlış sayı biçimi</value>
+  </data>
+  <data name="E104" xml:space="preserve">
+    <value>Yanlış numara uzunluğu</value>
+  </data>
+  <data name="E105" xml:space="preserve">
+    <value>ülke tanımlayıcısı eksikliği</value>
+  </data>
+  <data name="E106" xml:space="preserve">
+    <value>Yanlış ülke tanımlayıcı biçimi</value>
+  </data>
+  <data name="E107" xml:space="preserve">
+    <value>Kullanıcı adı veya şifre yanlış</value>
+  </data>
+  <data name="E112" xml:space="preserve">
+    <value>Dil bulunamadı</value>
+  </data>
+  <data name="E113" xml:space="preserve">
+    <value>Mevcut olmayan hizmet</value>
+  </data>
+  <data name="E114" xml:space="preserve">
+    <value>DistanceArea bulunamadı</value>
+  </data>
+  <data name="E116" xml:space="preserve">
+    <value>Giriş eksikliği</value>
+  </data>
+  <data name="E117" xml:space="preserve">
+    <value>Yanlış giriş formatı</value>
+  </data>
+  <data name="E118" xml:space="preserve">
+    <value>Yanlış giriş uzunluğu</value>
+  </data>
+  <data name="E119" xml:space="preserve">
+    <value>Telefon numarası eksikliği</value>
+  </data>
+  <data name="E120" xml:space="preserve">
+    <value>Yanlış telefon numarası biçimi</value>
+  </data>
+  <data name="E121" xml:space="preserve">
+    <value>Geçersiz telefon numarası uzunluğu</value>
+  </data>
+  <data name="E122" xml:space="preserve">
+    <value>Şifre Lak</value>
+  </data>
+  <data name="E123" xml:space="preserve">
+    <value>Şifre çok kısa</value>
+  </data>
+  <data name="E124" xml:space="preserve">
+    <value>Şifre çok uzun</value>
+  </data>
+  <data name="E125" xml:space="preserve">
+    <value>Isim eksikliği</value>
+  </data>
+  <data name="E126" xml:space="preserve">
+    <value>Yanlış isim formatı</value>
+  </data>
+  <data name="E127" xml:space="preserve">
+    <value>Yanlış isim uzunluğu</value>
+  </data>
+  <data name="E128" xml:space="preserve">
+    <value>Soyadı eksikliği</value>
+  </data>
+  <data name="E129" xml:space="preserve">
+    <value>Yanlış soya biçimi</value>
+  </data>
+  <data name="E130" xml:space="preserve">
+    <value>Yanlış soyadı uzunluğu</value>
+  </data>
+  <data name="E131" xml:space="preserve">
+    <value>Sokak eksikliği</value>
+  </data>
+  <data name="E132" xml:space="preserve">
+    <value>Yanlış sokak koruyucusu</value>
+  </data>
+  <data name="E133" xml:space="preserve">
+    <value>Geçersiz sokak uzunluğu</value>
+  </data>
+  <data name="E134" xml:space="preserve">
+    <value>Posta kodu eksikliği</value>
+  </data>
+  <data name="E135" xml:space="preserve">
+    <value>Geçersiz posta kodu uzunluğu</value>
+  </data>
+  <data name="E136" xml:space="preserve">
+    <value>Doğrulama kodunun eksikliği</value>
+  </data>
+  <data name="E137" xml:space="preserve">
+    <value>Yanlış doğrulama kodu uzunluğu</value>
+  </data>
+  <data name="E138" xml:space="preserve">
+    <value>Şehir eksikliği</value>
+  </data>
+  <data name="E139" xml:space="preserve">
+    <value>Yanlış şehir biçimi</value>
+  </data>
+  <data name="E140" xml:space="preserve">
+    <value>Geçersiz şehir uzunluğu</value>
+  </data>
+  <data name="E141" xml:space="preserve">
+    <value>Hesap türü eksikliği</value>
+  </data>
+  <data name="E142" xml:space="preserve">
+    <value>Ülke kodu eksikliği</value>
+  </data>
+  <data name="E143" xml:space="preserve">
+    <value>Sayının eksikliği</value>
+  </data>
+  <data name="E144" xml:space="preserve">
+    <value>Yanlış sayı biçimi</value>
+  </data>
+  <data name="E145" xml:space="preserve">
+    <value>Geçersiz sayı uzunluğu</value>
+  </data>
+  <data name="E146" xml:space="preserve">
+    <value>Ülke eksikliği</value>
+  </data>
+  <data name="E147" xml:space="preserve">
+    <value>Geçersiz ülke Kimliği tanımlayıcısı</value>
+  </data>
+  <data name="E148" xml:space="preserve">
+    <value>Şirket isminin eksikliği</value>
+  </data>
+  <data name="E149" xml:space="preserve">
+    <value>Geçersiz şirket adı uzunluğu</value>
+  </data>
+  <data name="E150" xml:space="preserve">
+    <value>Şirket e-postasının olmaması</value>
+  </data>
+  <data name="E151" xml:space="preserve">
+    <value>Yanlış şirket e-miali</value>
+  </data>
+  <data name="E152" xml:space="preserve">
+    <value>Şirket açıklamasının eksikliği</value>
+  </data>
+  <data name="E153" xml:space="preserve">
+    <value>Geçersiz şirket açıklaması uzunluğu</value>
+  </data>
+  <data name="E154" xml:space="preserve">
+    <value>Şirketin iş alanı eksikliği</value>
+  </data>
+  <data name="E155" xml:space="preserve">
+    <value>Geçersiz şirket alanı</value>
+  </data>
+  <data name="E156" xml:space="preserve">
+    <value>Mevcut şirket alanı yok</value>
+  </data>
+  <data name="E157" xml:space="preserve">
+    <value>Yanlış servis tipi formatı</value>
+  </data>
+  <data name="E158" xml:space="preserve">
+    <value>VERGİ eksikliği</value>
+  </data>
+  <data name="E159" xml:space="preserve">
+    <value>Geçersiz VERGI uzunluğu</value>
+  </data>
+  <data name="E160" xml:space="preserve">
+    <value>Yanlış VERGİ formatı</value>
+  </data>
+  <data name="E161" xml:space="preserve">
+    <value>Doğrulama kodu yanlış</value>
+  </data>
+  <data name="E162" xml:space="preserve">
+    <value>Kullanıcı zaten var</value>
+  </data>
+  <data name="E164" xml:space="preserve">
+    <value>Ülke bulunamadı</value>
+  </data>
+  <data name="E165" xml:space="preserve">
+    <value>Geçersiz şirket e-posta uzunluğu</value>
+  </data>
+  <data name="E166" xml:space="preserve">
+    <value>Adres, Google API’da bulunamadı</value>
+  </data>
+  <data name="E167" xml:space="preserve">
+    <value>Adres, Google API’da hoş değil</value>
+  </data>
+  <data name="E168" xml:space="preserve">
+    <value>Giriş parametresi kimliği eksikliği (servis kimliği)</value>
+  </data>
+  <data name="E176" xml:space="preserve">
+    <value>Yer eksikliği</value>
+  </data>
+  <data name="E177" xml:space="preserve">
+    <value>Yer Türü bir sayı değil</value>
+  </data>
+  <data name="E178" xml:space="preserve">
+    <value>Yer Tipi 100000000 - 100000002 aralığı dışında</value>
+  </data>
+  <data name="E179" xml:space="preserve">
+    <value>Ülke eksikliği (yer Türü 100000000 olduğunda gerçekleşir)</value>
+  </data>
+  <data name="E180" xml:space="preserve">
+    <value>Geçersiz ülke biçimi - Kılavuz değil (yer Türü 100000000 olduğunda gerçekleşir)</value>
+  </data>
+  <data name="E181" xml:space="preserve">
+    <value>Sokak eksikliği (yer Türü 100000000 olduğunda gerçekleşir)</value>
+  </data>
+  <data name="E182" xml:space="preserve">
+    <value>Yanlış sokak uzunluğu (placeType 100000000'e eşit olduğunda oluşur)</value>
+  </data>
+  <data name="E183" xml:space="preserve">
+    <value>Posta Kodu olmaması (yer Türü 100000000 olduğunda gerçekleşir)</value>
+  </data>
+  <data name="E184" xml:space="preserve">
+    <value>Yanlış posta Kodu uzunluğu (yer Türü 100000000 olduğunda gerçekleşir)</value>
+  </data>
+  <data name="E185" xml:space="preserve">
+    <value>Şehir eksikliği (yer Tip 100000000 olduğunda gerçekleşir)</value>
+  </data>
+  <data name="E186" xml:space="preserve">
+    <value>Yanlış şehir uzunluğu (yer Türü 100000000 olduğunda gerçekleşir)</value>
+  </data>
+  <data name="E187" xml:space="preserve">
+    <value>Sayı eksikliği (yer Türü 100000000 olduğunda gerçekleşir)</value>
+  </data>
+  <data name="E188" xml:space="preserve">
+    <value>Geçersiz sayı biçimi (yer Türü 100000000 olduğunda gerçekleşir)</value>
+  </data>
+  <data name="E189" xml:space="preserve">
+    <value>Yanlış numara uzunluğu (yer tipi 100000000'e eşit olduğunda oluşur)</value>
+  </data>
+  <data name="E190" xml:space="preserve">
+    <value>Lng eksikliği (yer Türü 100000002 olduğunda gerçekleşir)</value>
+  </data>
+  <data name="E191" xml:space="preserve">
+    <value>Geçersiz Ing Biçimi (Yer Türü 100000002'ye eşit olduğunda oluşur)</value>
+  </data>
+  <data name="E192" xml:space="preserve">
+    <value>Lat eksikliği (yer Türü 100000002 olduğunda gerçekleşir)</value>
+  </data>
+  <data name="E193" xml:space="preserve">
+    <value>Geçersiz lat formatı (yer tipi 100000002'ye eşit olduğunda oluşur)</value>
+  </data>
+  <data name="E194" xml:space="preserve">
+    <value>Geçersiz koordinatlar (yer tipi 100000002'ye eşit olduğunda oluşur)</value>
+  </data>
+  <data name="E195" xml:space="preserve">
+    <value>Koordinatlar bulunamadı (yer Türü 100000000 olduğunda gerçekleşir)</value>
+  </data>
+  <data name="E196" xml:space="preserve">
+    <value>Geçersiz başlangıç ​​tarihi</value>
+  </data>
+  <data name="E197" xml:space="preserve">
+    <value>3'ten fazla fotoğraf</value>
+  </data>
+  <data name="E200" xml:space="preserve">
+    <value>Dosya JPG formatında değil</value>
+  </data>
+  <data name="E201" xml:space="preserve">
+    <value>Veritabanında bulunamadı</value>
+  </data>
+  <data name="E202" xml:space="preserve">
+    <value>Geçersiz bitiş tarihi</value>
+  </data>
+  <data name="E203" xml:space="preserve">
+    <value>Hizmet sağlayıcıların veya servis sağlayıcılarının eksikliği boş</value>
+  </data>
+  <data name="E204" xml:space="preserve">
+    <value>Geçersiz servis sağlayıcıları biçimi (kılavuz değil)</value>
+  </data>
+  <data name="E207" xml:space="preserve">
+    <value>Kullanıcı Kimliği eksikliği</value>
+  </data>
+  <data name="E208" xml:space="preserve">
+    <value>Geçersiz kullanıcı Kimliği parametre değeri</value>
+  </data>
+  <data name="E214" xml:space="preserve">
+    <value>Kullanıcı bulunamadı</value>
+  </data>
+  <data name="E215" xml:space="preserve">
+    <value>Giriş parametresinin eksikliği</value>
+  </data>
+  <data name="E216" xml:space="preserve">
+    <value>Yer eksikliği</value>
+  </data>
+  <data name="E217" xml:space="preserve">
+    <value>Yer Türü bir sayı değil</value>
+  </data>
+  <data name="E218" xml:space="preserve">
+    <value>Ülke eksikliği (yer Türü 100000000 olduğunda gerçekleşir)</value>
+  </data>
+  <data name="E219" xml:space="preserve">
+    <value>Geçersiz ülke forman (Guid değil) (yer Türü 100000000 olduğunda gerçekleşir)</value>
+  </data>
+  <data name="E220" xml:space="preserve">
+    <value>Sokak eksikliği (yer Türü 100000000 olduğunda gerçekleşir)</value>
+  </data>
+  <data name="E221" xml:space="preserve">
+    <value>Yanlış sokak uzunluğu (yer Türü 100000000 olduğunda gerçekleşir)</value>
+  </data>
+  <data name="E222" xml:space="preserve">
+    <value>Posta Kodu olmaması (yer Türü 100000000 olduğunda gerçekleşir)</value>
+  </data>
+  <data name="E223" xml:space="preserve">
+    <value>Yanlış posta Kodu uzunluğu (yer Türü 100000000 olduğunda gerçekleşir)</value>
+  </data>
+  <data name="E224" xml:space="preserve">
+    <value>Şehir eksikliği (yer Tip 100000000 olduğunda gerçekleşir)</value>
+  </data>
+  <data name="E225" xml:space="preserve">
+    <value>Yanlış şehir uzunluğu (yer Türü 100000000 olduğunda gerçekleşir)</value>
+  </data>
+  <data name="E226" xml:space="preserve">
+    <value>Sayı eksikliği (yer Türü 100000000 olduğunda gerçekleşir)</value>
+  </data>
+  <data name="E227" xml:space="preserve">
+    <value>Geçersiz sayı biçimi (yer Türü 100000000 olduğunda gerçekleşir)</value>
+  </data>
+  <data name="E228" xml:space="preserve">
+    <value>Yanlış numara uzunluğu (yer tipi 100000000'e eşit olduğunda oluşur)</value>
+  </data>
+  <data name="E229" xml:space="preserve">
+    <value>Lng eksikliği (yer Türü 100000002 olduğunda gerçekleşir)</value>
+  </data>
+  <data name="E230" xml:space="preserve">
+    <value>Geçersiz Ing Biçimi (Yer Türü 100000002'ye eşit olduğunda oluşur)</value>
+  </data>
+  <data name="E231" xml:space="preserve">
+    <value>Lat eksikliği (yer Türü 100000002 olduğunda gerçekleşir)</value>
+  </data>
+  <data name="E232" xml:space="preserve">
+    <value>Geçersiz lat formatı (yer tipi 100000002'ye eşit olduğunda oluşur)</value>
+  </data>
+  <data name="E233" xml:space="preserve">
+    <value>Geçersiz koordinatlar (yer Türü 100000002'ye eşit olduğunda oluşur)</value>
+  </data>
+  <data name="E235" xml:space="preserve">
+    <value>Koordinat bulunamadı (yer Türü 100000000 olduğunda gerçekleşir)</value>
+  </data>
+  <data name="E236" xml:space="preserve">
+    <value>Hizmet veritabanında mevcut değil</value>
+  </data>
+  <data name="E237" xml:space="preserve">
+    <value>Sorun Açıklaması 5000 karakterden fazla içeriyor</value>
+  </data>
+  <data name="E238" xml:space="preserve">
+    <value>Gerekli Hizmet Grubu Kimliği eksikliği</value>
+  </data>
+  <data name="E239" xml:space="preserve">
+    <value>Hizmet GroupId parametrinin geçersiz değeri</value>
+  </data>
+  <data name="E243" xml:space="preserve">
+    <value>Yer Tipi spoza zakresu 100000000 - 100000002</value>
+  </data>
+  <data name="E246" xml:space="preserve">
+    <value>Jeton doğrulama hatası</value>
+  </data>
+  <data name="E248" xml:space="preserve">
+    <value>Hizmet Talebi Kimliği yok</value>
+  </data>
+  <data name="E249" xml:space="preserve">
+    <value>Geçersiz hizmet İsteği Kimliği parametre değeri</value>
+  </data>
+  <data name="E252" xml:space="preserve">
+    <value>Yanlış servis başlangıç ​​tarihi</value>
+  </data>
+  <data name="E253" xml:space="preserve">
+    <value>Hizmet zaten puanlandı</value>
+  </data>
+  <data name="E254" xml:space="preserve">
+    <value>Derecelendirme gerekli</value>
+  </data>
+  <data name="E255" xml:space="preserve">
+    <value>Derecelendirme 1 ile 5 arasında olmalıdır</value>
+  </data>
+  <data name="E256" xml:space="preserve">
+    <value>Görüş gerekli</value>
+  </data>
+  <data name="E257" xml:space="preserve">
+    <value>Geçersiz ülke tanımlayıcısı</value>
+  </data>
+  <data name="E258" xml:space="preserve">
+    <value>Hizmet tanımlayıcısı mevcut değil</value>
+  </data>
+  <data name="E259" xml:space="preserve">
+    <value>Sipariş zaten reddedildi</value>
+  </data>
+  <data name="E260" xml:space="preserve">
+    <value>Sipariş zaten kabul edildi</value>
+  </data>
+  <data name="E261" xml:space="preserve">
+    <value>E-posta eksikliği</value>
+  </data>
+  <data name="E262" xml:space="preserve">
+    <value>Yanlış E-posta</value>
+  </data>
+  <data name="E263" xml:space="preserve">
+    <value>Uzun e-postaya</value>
+  </data>
+  <data name="E264" xml:space="preserve">
+    <value>Mevcut hesap türü tanımlayıcısı yok</value>
+  </data>
+  <data name="E265" xml:space="preserve">
+    <value>Hizmet tanımlayıcılarının eksikliği</value>
+  </data>
+  <data name="E266" xml:space="preserve">
+    <value>Geçersiz hizmet tanımlayıcısı</value>
+  </data>
+  <data name="E267" xml:space="preserve">
+    <value>Mevcut ülke tanımlayıcısı yok</value>
+  </data>
+  <data name="E268" xml:space="preserve">
+    <value>Hesap türünü sağlayıcıdan istemciye değiştiremez</value>
+  </data>
+  <data name="E269" xml:space="preserve">
+    <value>E-posta başka bir müşteri için zaten mevcut</value>
+  </data>
+  <data name="E270" xml:space="preserve">
+    <value>Giriş mevcut değil</value>
+  </data>
+  <data name="E271" xml:space="preserve">
+    <value>Profilde e-posta adresinin eksikliği</value>
+  </data>
+  <data name="E272" xml:space="preserve">
+    <value>Bu hesap için CRM'de e-posta yok</value>
+  </data>
+  <data name="E273" xml:space="preserve">
+    <value>Mesaj göndermek için CRM'de hesap mevcut değil</value>
+  </data>
+  <data name="E274" xml:space="preserve">
+    <value>Kullanıcı adı gerekli</value>
+  </data>
+  <data name="E275" xml:space="preserve">
+    <value>Şifre gereklidir</value>
+  </data>
+  <data name="E276" xml:space="preserve">
+    <value>Cihaz Kimliği Eksikliği</value>
+  </data>
+  <data name="E277" xml:space="preserve">
+    <value>Sap eksikliği</value>
+  </data>
+  <data name="E278" xml:space="preserve">
+    <value>Geçersiz Platform değeri</value>
+  </data>
+  <data name="E279" xml:space="preserve">
+    <value>Verilen cihaz için kayıt mevcut değil</value>
+  </data>
+  <data name="E280" xml:space="preserve">
+    <value>Geçersiz jeton!</value>
+  </data>
+  <data name="E281" xml:space="preserve">
+    <value>İzin verilen hesap Tür değeri 100000009</value>
+  </data>
+  <data name="E282" xml:space="preserve">
+    <value>İzin verilen hesap Tür değeri 100000006'dır</value>
+  </data>
+  <data name="E283" xml:space="preserve">
+    <value>Isim eksikliği</value>
+  </data>
+  <data name="E284" xml:space="preserve">
+    <value>Geçersiz isim uzunluğu</value>
+  </data>
+  <data name="E285" xml:space="preserve">
+    <value>Kart numarasının olmaması</value>
+  </data>
+  <data name="E286" xml:space="preserve">
+    <value>Yanlış kredi kartı numarası uzunluğu</value>
+  </data>
+  <data name="E287" xml:space="preserve">
+    <value>Geçersiz kredi kartı biçimi</value>
+  </data>
+  <data name="E288" xml:space="preserve">
+    <value>Exp Ay'ın kullanılabilir değeri 1-12 aralığındadır</value>
+  </data>
+  <data name="E289" xml:space="preserve">
+    <value>Exp Year'ın mevcut değeri 11-50 aralığındadır.</value>
+  </data>
+  <data name="E290" xml:space="preserve">
+    <value>Yanlış kredi kartı türü. Kullanılabilir değerler: {0}</value>
+  </data>
+  <data name="E291" xml:space="preserve">
+    <value>Ülke Kodunun Bulunmaması</value>
+  </data>
+  <data name="E292" xml:space="preserve">
+    <value>Yanlış CVV kod formatı</value>
+  </data>
+  <data name="E293" xml:space="preserve">
+    <value>Kullanıcı zaten bir kredi kartı kaydetmiş</value>
+  </data>
+  <data name="E294" xml:space="preserve">
+    <value>Kullanıcının kayıtlı kartı yok</value>
+  </data>
+  <data name="E295" xml:space="preserve">
+    <value>Sipariş talebini kabul etmek için kayıtlı bir kredi kartınız yok.</value>
+  </data>
+  <data name="E296" xml:space="preserve">
+    <value>Kredi kartınızın durumu geçersiz</value>
+  </data>
+  <data name="E297" xml:space="preserve">
+    <value>yanlış parola</value>
+  </data>
+  <data name="E298" xml:space="preserve">
+    <value>Topluluğa atandınız</value>
+  </data>
+  <data name="E299" xml:space="preserve">
+    <value>Konu olmaması</value>
+  </data>
+  <data name="E300" xml:space="preserve">
+    <value>Açıklama eksikliği</value>
+  </data>
+  <data name="E301" xml:space="preserve">
+    <value>Konu tanımlayıcısının eksikliği</value>
+  </data>
+  <data name="E302" xml:space="preserve">
+    <value>Geçersiz konu tanımlayıcısı</value>
+  </data>
+  <data name="E303" xml:space="preserve">
+    <value>Varolmayan işlem tanımlayıcısı</value>
+  </data>
+  <data name="E304" xml:space="preserve">
+    <value>İşlem tanımlayıcısı gerekli</value>
+  </data>
+  <data name="E305" xml:space="preserve">
+    <value>Yanlış enlem değeri</value>
+  </data>
+  <data name="E306" xml:space="preserve">
+    <value>Yanlış boylam değeri</value>
+  </data>
+  <data name="E310" xml:space="preserve">
+    <value>Geçersiz tutar değeri</value>
+  </data>
+  <data name="E500" xml:space="preserve">
+    <value>Beklenmeyen hata</value>
+  </data>
+  <data name="E501" xml:space="preserve">
+    <value>Erişim reddedildi</value>
+  </data>
+  <data name="E502" xml:space="preserve">
+    <value>Gerekli giriş parametresinin olmaması</value>
+  </data>
+  <data name="E503" xml:space="preserve">
+    <value>API erişimi reddedildi</value>
+  </data>
+  <data name="E605" xml:space="preserve">
+    <value>Belirttiğiniz e-posta adresine sahip bir kullanıcı zaten var</value>
+  </data>
+  <data name="E606" xml:space="preserve">
+    <value>Gönderen CRM'de bulunamadı</value>
+  </data>
+  <data name="E607" xml:space="preserve">
+    <value>E-posta gönderirken hata</value>
+  </data>
+  <data name="E608" xml:space="preserve">
+    <value>Bu belirteçle listelenmemiş e-posta</value>
+  </data>
+  <data name="E609" xml:space="preserve">
+    <value>Kullanıcı bulunamıyor veya kaydedilemiyor</value>
+  </data>
+  <data name="E610" xml:space="preserve">
+    <value>Bu jetonla Facebook'tan veri alınamıyor</value>
+  </data>
+  <data name="E611" xml:space="preserve">
+    <value>Belirttiğiniz telefona sahip bir kullanıcı zaten var</value>
+  </data>
+  <data name="E612" xml:space="preserve">
+    <value>Veritabanında kullanıcı bulunamıyor</value>
+  </data>
+  <data name="E613" xml:space="preserve">
+    <value>CRM'de alıcı bulunamadı</value>
+  </data>
+</root>

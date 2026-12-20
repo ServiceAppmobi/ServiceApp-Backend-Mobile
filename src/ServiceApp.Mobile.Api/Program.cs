@@ -1,0 +1,82 @@
+using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.HttpOverrides;
+using Microsoft.IdentityModel.Tokens;
+using Newtonsoft.Json;
+using Newtonsoft.Json.Serialization;
+using RoyalApps.Areas.api.Filters;
+using RoyalApps.Infrastructure.Auth;
+using RoyalApps.Infrastructure.Crm;
+using RoyalApps.Infrastructure.Identity;
+using RoyalApps.Infrastructure.Localization;
+using RoyalApps.Repositories;
+
+var builder = WebApplication.CreateBuilder(args);
+
+// Core services
+builder.Services.AddHttpContextAccessor();
+builder.Services.AddSingleton<ILocalizationService, LocalizationService>();
+builder.Services.AddSingleton<ICrmClientFactory, CrmClientFactory>();
+builder.Services.AddScoped<ILegacyIdentityService, LegacyIdentityService>();
+builder.Services.AddSingleton<IOAuthTokenService, OAuthTokenService>();
+builder.Services.AddScoped<IHomeAccountLookupRepository, HomeAccountLookupRepository>();
+
+// Controllers + exact legacy Newtonsoft.Json camelCase contract + global Api-Key filter
+builder.Services
+    .AddControllers(options =>
+    {
+        options.Filters.Add<ApiKeyAuthorizeFilter>();
+    })
+    .AddNewtonsoftJson(options =>
+    {
+        options.SerializerSettings.ContractResolver = new CamelCasePropertyNamesContractResolver();
+        options.SerializerSettings.PreserveReferencesHandling = PreserveReferencesHandling.None;
+    });
+
+// Bearer JWT authentication compatible with /Token endpoint
+var tempTokenService = new OAuthTokenService(builder.Configuration);
+builder.Services
+    .AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
+    .AddJwtBearer(options =>
+    {
+        options.TokenValidationParameters = new TokenValidationParameters
+        {
+            ValidateIssuer = true,
+            ValidIssuer = tempTokenService.Issuer,
+            ValidateAudience = true,
+            ValidAudience = tempTokenService.Audience,
+            ValidateIssuerSigningKey = true,
+            IssuerSigningKey = tempTokenService.GetSigningKey(),
+            ValidateLifetime = true,
+            ClockSkew = TimeSpan.FromMinutes(2)
+        };
+    });
+
+builder.Services.AddAuthorization();
+builder.Services.AddEndpointsApiExplorer();
+builder.Services.AddSwaggerGen();
+
+// Forwarded headers for AWS Elastic Beanstalk / ALB (eu-mobile-prod-lb)
+builder.Services.Configure<ForwardedHeadersOptions>(options =>
+{
+    options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
+    options.KnownIPNetworks.Clear();
+    options.KnownProxies.Clear();
+});
+
+var app = builder.Build();
+
+app.UseForwardedHeaders();
+
+if (app.Environment.IsDevelopment())
+{
+    app.UseSwagger();
+    app.UseSwaggerUI();
+}
+
+app.UseAuthentication();
+app.UseAuthorization();
+app.MapControllers();
+
+app.Run();
+
+public partial class Program { }

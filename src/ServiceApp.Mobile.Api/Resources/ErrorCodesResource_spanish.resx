@@ -1,0 +1,792 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <!-- 
+    Microsoft ResX Schema 
+    
+    Version 2.0
+    
+    The primary goals of this format is to allow a simple XML format 
+    that is mostly human readable. The generation and parsing of the 
+    various data types are done through the TypeConverter classes 
+    associated with the data types.
+    
+    Example:
+    
+    ... ado.net/XML headers & schema ...
+    <resheader name="resmimetype">text/microsoft-resx</resheader>
+    <resheader name="version">2.0</resheader>
+    <resheader name="reader">System.Resources.ResXResourceReader, System.Windows.Forms, ...</resheader>
+    <resheader name="writer">System.Resources.ResXResourceWriter, System.Windows.Forms, ...</resheader>
+    <data name="Name1"><value>this is my long string</value><comment>this is a comment</comment></data>
+    <data name="Color1" type="System.Drawing.Color, System.Drawing">Blue</data>
+    <data name="Bitmap1" mimetype="application/x-microsoft.net.object.binary.base64">
+        <value>[base64 mime encoded serialized .NET Framework object]</value>
+    </data>
+    <data name="Icon1" type="System.Drawing.Icon, System.Drawing" mimetype="application/x-microsoft.net.object.bytearray.base64">
+        <value>[base64 mime encoded string representing a byte array form of the .NET Framework object]</value>
+        <comment>This is a comment</comment>
+    </data>
+                
+    There are any number of "resheader" rows that contain simple 
+    name/value pairs.
+    
+    Each data row contains a name, and value. The row also contains a 
+    type or mimetype. Type corresponds to a .NET class that support 
+    text/value conversion through the TypeConverter architecture. 
+    Classes that don't support this are serialized and stored with the 
+    mimetype set.
+    
+    The mimetype is used for serialized objects, and tells the 
+    ResXResourceReader how to depersist the object. This is currently not 
+    extensible. For a given mimetype the value must be set accordingly:
+    
+    Note - application/x-microsoft.net.object.binary.base64 is the format 
+    that the ResXResourceWriter will generate, however the reader can 
+    read any of the formats listed below.
+    
+    mimetype: application/x-microsoft.net.object.binary.base64
+    value   : The object must be serialized with 
+            : System.Runtime.Serialization.Formatters.Binary.BinaryFormatter
+            : and then encoded with base64 encoding.
+    
+    mimetype: application/x-microsoft.net.object.soap.base64
+    value   : The object must be serialized with 
+            : System.Runtime.Serialization.Formatters.Soap.SoapFormatter
+            : and then encoded with base64 encoding.
+
+    mimetype: application/x-microsoft.net.object.bytearray.base64
+    value   : The object must be serialized into a byte array 
+            : using a System.ComponentModel.TypeConverter
+            : and then encoded with base64 encoding.
+    -->
+  <xsd:schema id="root" xmlns="" xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:msdata="urn:schemas-microsoft-com:xml-msdata">
+    <xsd:import namespace="http://www.w3.org/XML/1998/namespace" />
+    <xsd:element name="root" msdata:IsDataSet="true">
+      <xsd:complexType>
+        <xsd:choice maxOccurs="unbounded">
+          <xsd:element name="metadata">
+            <xsd:complexType>
+              <xsd:sequence>
+                <xsd:element name="value" type="xsd:string" minOccurs="0" />
+              </xsd:sequence>
+              <xsd:attribute name="name" use="required" type="xsd:string" />
+              <xsd:attribute name="type" type="xsd:string" />
+              <xsd:attribute name="mimetype" type="xsd:string" />
+              <xsd:attribute ref="xml:space" />
+            </xsd:complexType>
+          </xsd:element>
+          <xsd:element name="assembly">
+            <xsd:complexType>
+              <xsd:attribute name="alias" type="xsd:string" />
+              <xsd:attribute name="name" type="xsd:string" />
+            </xsd:complexType>
+          </xsd:element>
+          <xsd:element name="data">
+            <xsd:complexType>
+              <xsd:sequence>
+                <xsd:element name="value" type="xsd:string" minOccurs="0" msdata:Ordinal="1" />
+                <xsd:element name="comment" type="xsd:string" minOccurs="0" msdata:Ordinal="2" />
+              </xsd:sequence>
+              <xsd:attribute name="name" type="xsd:string" use="required" msdata:Ordinal="1" />
+              <xsd:attribute name="type" type="xsd:string" msdata:Ordinal="3" />
+              <xsd:attribute name="mimetype" type="xsd:string" msdata:Ordinal="4" />
+              <xsd:attribute ref="xml:space" />
+            </xsd:complexType>
+          </xsd:element>
+          <xsd:element name="resheader">
+            <xsd:complexType>
+              <xsd:sequence>
+                <xsd:element name="value" type="xsd:string" minOccurs="0" msdata:Ordinal="1" />
+              </xsd:sequence>
+              <xsd:attribute name="name" type="xsd:string" use="required" />
+            </xsd:complexType>
+          </xsd:element>
+        </xsd:choice>
+      </xsd:complexType>
+    </xsd:element>
+  </xsd:schema>
+  <resheader name="resmimetype">
+    <value>text/microsoft-resx</value>
+  </resheader>
+  <resheader name="version">
+    <value>2.0</value>
+  </resheader>
+  <resheader name="reader">
+    <value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <resheader name="writer">
+    <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <data name="E004" xml:space="preserve">
+    <value>Número de teléfono incorrecto</value>
+  </data>
+  <data name="E006" xml:space="preserve">
+    <value>Código de SMS incorrecto</value>
+  </data>
+  <data name="E007" xml:space="preserve">
+    <value>El código de SMS está vacío</value>
+  </data>
+  <data name="E030" xml:space="preserve">
+    <value>El código de verificación es incorrecto</value>
+  </data>
+  <data name="E031" xml:space="preserve">
+    <value>El usuario ya existe</value>
+  </data>
+  <data name="E036" xml:space="preserve">
+    <value>El usuario con el inicio de sesión solicitado ya existe</value>
+  </data>
+  <data name="E039" xml:space="preserve">
+    <value>Identificador de orden inválido</value>
+  </data>
+  <data name="E072" xml:space="preserve">
+    <value>Idioma no encontrado</value>
+  </data>
+  <data name="E074" xml:space="preserve">
+    <value>Falta de inicio de sesión</value>
+  </data>
+  <data name="E075" xml:space="preserve">
+    <value>Formato de conexión incorrecto</value>
+  </data>
+  <data name="E076" xml:space="preserve">
+    <value>Longitud de inicio de sesión incorrecta</value>
+  </data>
+  <data name="E077" xml:space="preserve">
+    <value>La falta de teléfono</value>
+  </data>
+  <data name="E078" xml:space="preserve">
+    <value>Formato de teléfono inválido</value>
+  </data>
+  <data name="E079" xml:space="preserve">
+    <value>Longitud de teléfono no válida</value>
+  </data>
+  <data name="E080" xml:space="preserve">
+    <value>La falta de contraseña</value>
+  </data>
+  <data name="E081" xml:space="preserve">
+    <value>La contraseña es demasiado corta</value>
+  </data>
+  <data name="E082" xml:space="preserve">
+    <value>La contraseña es demasiado larga</value>
+  </data>
+  <data name="E083" xml:space="preserve">
+    <value>No identificador de país existente</value>
+  </data>
+  <data name="E084" xml:space="preserve">
+    <value>Falta de nombre</value>
+  </data>
+  <data name="E085" xml:space="preserve">
+    <value>Formato de nombre incorrecto</value>
+  </data>
+  <data name="E086" xml:space="preserve">
+    <value>Longitud de nombre inválida</value>
+  </data>
+  <data name="E087" xml:space="preserve">
+    <value>Falta de nombre de las armas</value>
+  </data>
+  <data name="E088" xml:space="preserve">
+    <value>Formato de nombre de las teclas incorrecto</value>
+  </data>
+  <data name="E089" xml:space="preserve">
+    <value>Longitud de nombre de longitud inválida</value>
+  </data>
+  <data name="E090" xml:space="preserve">
+    <value>La falta de calle</value>
+  </data>
+  <data name="E091" xml:space="preserve">
+    <value>Formato de calle incorrecto</value>
+  </data>
+  <data name="E092" xml:space="preserve">
+    <value>Longitud de calle incorrecta</value>
+  </data>
+  <data name="E093" xml:space="preserve">
+    <value>Falta de código postal</value>
+  </data>
+  <data name="E094" xml:space="preserve">
+    <value>Longitud incorrecta del código postal</value>
+  </data>
+  <data name="E095" xml:space="preserve">
+    <value>Falta de código de verificación</value>
+  </data>
+  <data name="E096" xml:space="preserve">
+    <value>Longitud incorrecta del código de verificación</value>
+  </data>
+  <data name="E097" xml:space="preserve">
+    <value>La falta de ciudad</value>
+  </data>
+  <data name="E098" xml:space="preserve">
+    <value>Formato de ciudad incorrecto</value>
+  </data>
+  <data name="E099" xml:space="preserve">
+    <value>Longitud incorrecta de la ciudad</value>
+  </data>
+  <data name="E100" xml:space="preserve">
+    <value>Falta de tipo de cuenta</value>
+  </data>
+  <data name="E101" xml:space="preserve">
+    <value>Falta de código de país</value>
+  </data>
+  <data name="E102" xml:space="preserve">
+    <value>Falta de número</value>
+  </data>
+  <data name="E103" xml:space="preserve">
+    <value>Formato de número incorrecto</value>
+  </data>
+  <data name="E104" xml:space="preserve">
+    <value>Longitud de número incorrecta</value>
+  </data>
+  <data name="E105" xml:space="preserve">
+    <value>falta de identificador de país</value>
+  </data>
+  <data name="E106" xml:space="preserve">
+    <value>Formato de identificador de país incorrecto</value>
+  </data>
+  <data name="E107" xml:space="preserve">
+    <value>El nombre de usuario o contraseña son incorrectos</value>
+  </data>
+  <data name="E112" xml:space="preserve">
+    <value>Idioma no encontrado</value>
+  </data>
+  <data name="E113" xml:space="preserve">
+    <value>Not existing serviceId</value>
+  </data>
+  <data name="E114" xml:space="preserve">
+    <value>DistanceArea no encontrado</value>
+  </data>
+  <data name="E116" xml:space="preserve">
+    <value>Falta de inicio de sesión</value>
+  </data>
+  <data name="E117" xml:space="preserve">
+    <value>Formato de conexión incorrecto</value>
+  </data>
+  <data name="E118" xml:space="preserve">
+    <value>Longitud de inicio de sesión incorrecta</value>
+  </data>
+  <data name="E119" xml:space="preserve">
+    <value>Falta de número de teléfono</value>
+  </data>
+  <data name="E120" xml:space="preserve">
+    <value>Formato de número de teléfono incorrecto</value>
+  </data>
+  <data name="E121" xml:space="preserve">
+    <value>Longitud del número de teléfono no válido</value>
+  </data>
+  <data name="E122" xml:space="preserve">
+    <value>Lak de contraseña</value>
+  </data>
+  <data name="E123" xml:space="preserve">
+    <value>La contraseña es demasiado corta</value>
+  </data>
+  <data name="E124" xml:space="preserve">
+    <value>La contraseña es demasiado larga</value>
+  </data>
+  <data name="E125" xml:space="preserve">
+    <value>Falta de nombre</value>
+  </data>
+  <data name="E126" xml:space="preserve">
+    <value>Formato de nombre incorrecto</value>
+  </data>
+  <data name="E127" xml:space="preserve">
+    <value>Longitud incorrecta del nombre</value>
+  </data>
+  <data name="E128" xml:space="preserve">
+    <value>Falta de apellido</value>
+  </data>
+  <data name="E129" xml:space="preserve">
+    <value>Formato de apellido incorrecto</value>
+  </data>
+  <data name="E130" xml:space="preserve">
+    <value>Longitud incorrecta del apellido</value>
+  </data>
+  <data name="E131" xml:space="preserve">
+    <value>La falta de calle</value>
+  </data>
+  <data name="E132" xml:space="preserve">
+    <value>Street forat incorrecto</value>
+  </data>
+  <data name="E133" xml:space="preserve">
+    <value>Longitud de calle no válida</value>
+  </data>
+  <data name="E134" xml:space="preserve">
+    <value>Falta de código postal</value>
+  </data>
+  <data name="E135" xml:space="preserve">
+    <value>Longitud del código postal inválida</value>
+  </data>
+  <data name="E136" xml:space="preserve">
+    <value>Falta de código de verificación</value>
+  </data>
+  <data name="E137" xml:space="preserve">
+    <value>Longitud incorrecta del código de verificación</value>
+  </data>
+  <data name="E138" xml:space="preserve">
+    <value>La falta de ciudad</value>
+  </data>
+  <data name="E139" xml:space="preserve">
+    <value>Ciudad incorrecta fromat</value>
+  </data>
+  <data name="E140" xml:space="preserve">
+    <value>Longitud de la ciudad no válida</value>
+  </data>
+  <data name="E141" xml:space="preserve">
+    <value>Falta de tipo de cuenta</value>
+  </data>
+  <data name="E142" xml:space="preserve">
+    <value>Falta de código de país</value>
+  </data>
+  <data name="E143" xml:space="preserve">
+    <value>Falta de número</value>
+  </data>
+  <data name="E144" xml:space="preserve">
+    <value>Formato de número incorrecto</value>
+  </data>
+  <data name="E145" xml:space="preserve">
+    <value>Longitud de número inválida</value>
+  </data>
+  <data name="E146" xml:space="preserve">
+    <value>La falta de paísID</value>
+  </data>
+  <data name="E147" xml:space="preserve">
+    <value>Identificador de país de campo no válido</value>
+  </data>
+  <data name="E148" xml:space="preserve">
+    <value>Falta de nombre de la compañía</value>
+  </data>
+  <data name="E149" xml:space="preserve">
+    <value>Longitud de nombre de compañía inválida</value>
+  </data>
+  <data name="E150" xml:space="preserve">
+    <value>Falta de correo electrónico de la compañía</value>
+  </data>
+  <data name="E151" xml:space="preserve">
+    <value>Empresa incorrecta e-mial</value>
+  </data>
+  <data name="E152" xml:space="preserve">
+    <value>Falta de descripción de la compañía</value>
+  </data>
+  <data name="E153" xml:space="preserve">
+    <value>Longitud de descripción de la compañía no válida</value>
+  </data>
+  <data name="E154" xml:space="preserve">
+    <value>Falta de área de negocios de la compañía</value>
+  </data>
+  <data name="E155" xml:space="preserve">
+    <value>Área de negocios de la compañía no válida</value>
+  </data>
+  <data name="E156" xml:space="preserve">
+    <value>No existe área de negocios de la compañía</value>
+  </data>
+  <data name="E157" xml:space="preserve">
+    <value>Formato de tipo de servicio incorrecto</value>
+  </data>
+  <data name="E158" xml:space="preserve">
+    <value>La falta de NIP</value>
+  </data>
+  <data name="E159" xml:space="preserve">
+    <value>Longitud de NIP inválida</value>
+  </data>
+  <data name="E160" xml:space="preserve">
+    <value>Formato NIP incorrecto</value>
+  </data>
+  <data name="E161" xml:space="preserve">
+    <value>El código de Veryfication es incorrecto</value>
+  </data>
+  <data name="E162" xml:space="preserve">
+    <value>Usuario ya existente</value>
+  </data>
+  <data name="E164" xml:space="preserve">
+    <value>País no encontrado</value>
+  </data>
+  <data name="E165" xml:space="preserve">
+    <value>Longitud de correo electrónico de la empresa no válida</value>
+  </data>
+  <data name="E166" xml:space="preserve">
+    <value>Dirección no encontrada en la API de google</value>
+  </data>
+  <data name="E167" xml:space="preserve">
+    <value>Dirección no encontrada en Google API</value>
+  </data>
+  <data name="E168" xml:space="preserve">
+    <value>Falta de id de parámetro de entrada (ID de servicio)</value>
+  </data>
+  <data name="E176" xml:space="preserve">
+    <value>La falta de placeType</value>
+  </data>
+  <data name="E177" xml:space="preserve">
+    <value>PlaceType no es un número</value>
+  </data>
+  <data name="E178" xml:space="preserve">
+    <value>PlaceType está fuera de rango 100000000 - 100000002</value>
+  </data>
+  <data name="E179" xml:space="preserve">
+    <value>Falta de país (se produce cuando placeType es igual a 100000000)</value>
+  </data>
+  <data name="E180" xml:space="preserve">
+    <value>Formato de país no válido: no Guid (se produce cuando placeType es igual a 100000000)</value>
+  </data>
+  <data name="E181" xml:space="preserve">
+    <value>Falta de calle (se produce cuando placeType es igual a 100000000)</value>
+  </data>
+  <data name="E182" xml:space="preserve">
+    <value>Longitud de calle incorrecta (se produce cuando placeType es igual a 100000000)</value>
+  </data>
+  <data name="E183" xml:space="preserve">
+    <value>Falta de postalCode (ocurre cuando placeType es igual a 100000000)</value>
+  </data>
+  <data name="E184" xml:space="preserve">
+    <value>Longitud del código postal incorrecta (se produce cuando placeType es igual a 100000000)</value>
+  </data>
+  <data name="E185" xml:space="preserve">
+    <value>Falta de ciudad (se produce cuando placeType es igual a 100000000)</value>
+  </data>
+  <data name="E186" xml:space="preserve">
+    <value>Longitud de ciudad incorrecta (se produce cuando placeType es igual a 100000000)</value>
+  </data>
+  <data name="E187" xml:space="preserve">
+    <value>Falta de número (ocurre cuando placeType es igual a 100000000)</value>
+  </data>
+  <data name="E188" xml:space="preserve">
+    <value>Formato de número inválido (se produce cuando placeType es igual a 100000000)</value>
+  </data>
+  <data name="E189" xml:space="preserve">
+    <value>Longitud de número incorrecta (se produce cuando placeType es igual a 100000000)</value>
+  </data>
+  <data name="E190" xml:space="preserve">
+    <value>La falta de lng (se produce cuando placeType es igual a 100000002)</value>
+  </data>
+  <data name="E191" xml:space="preserve">
+    <value>Formato lng no válido (se produce cuando placeType es igual a 100000002)</value>
+  </data>
+  <data name="E192" xml:space="preserve">
+    <value>Falta de lat (se produce cuando placeType es igual a 100000002)</value>
+  </data>
+  <data name="E193" xml:space="preserve">
+    <value>Formato lat inválido (se produce cuando placeType es igual a 100000002)</value>
+  </data>
+  <data name="E194" xml:space="preserve">
+    <value>Coordenadas no válidas (se produce cuando placeType es igual a 100000002)</value>
+  </data>
+  <data name="E195" xml:space="preserve">
+    <value>Coordenadas no encontradas (se produce cuando placeType es igual a 100000000)</value>
+  </data>
+  <data name="E196" xml:space="preserve">
+    <value>Fecha de inicio inválida</value>
+  </data>
+  <data name="E197" xml:space="preserve">
+    <value>Más de 3 fotos</value>
+  </data>
+  <data name="E200" xml:space="preserve">
+    <value>El archivo no está en formato JPG</value>
+  </data>
+  <data name="E201" xml:space="preserve">
+    <value>No encontrado en la base de datos</value>
+  </data>
+  <data name="E202" xml:space="preserve">
+    <value>Fecha de finalización inválida</value>
+  </data>
+  <data name="E203" xml:space="preserve">
+    <value>La falta de servicioProviders o ServiceProviders está vacío</value>
+  </data>
+  <data name="E204" xml:space="preserve">
+    <value>Formato de proveedor de servicio inválido (no guid)</value>
+  </data>
+  <data name="E207" xml:space="preserve">
+    <value>La falta de userId</value>
+  </data>
+  <data name="E208" xml:space="preserve">
+    <value>Valor de parámetro userId no válido</value>
+  </data>
+  <data name="E214" xml:space="preserve">
+    <value>Usuario no encontrado</value>
+  </data>
+  <data name="E215" xml:space="preserve">
+    <value>Falta de parámetro de entrada</value>
+  </data>
+  <data name="E216" xml:space="preserve">
+    <value>La falta de placeType</value>
+  </data>
+  <data name="E217" xml:space="preserve">
+    <value>PlaceType no es un número</value>
+  </data>
+  <data name="E218" xml:space="preserve">
+    <value>Falta de país (se produce cuando placeType es igual a 100000000)</value>
+  </data>
+  <data name="E219" xml:space="preserve">
+    <value>Forma de país inválida (no Guid) (se produce cuando placeType es igual a 100000000)</value>
+  </data>
+  <data name="E220" xml:space="preserve">
+    <value>Falta de calle (se produce cuando placeType es igual a 100000000)</value>
+  </data>
+  <data name="E221" xml:space="preserve">
+    <value>Longitud de calle incorrecta (se produce cuando placeType es igual a 100000000)</value>
+  </data>
+  <data name="E222" xml:space="preserve">
+    <value>Falta de postalCode (ocurre cuando placeType es igual a 100000000)</value>
+  </data>
+  <data name="E223" xml:space="preserve">
+    <value>Longitud del código postal incorrecta (se produce cuando placeType es igual a 100000000)</value>
+  </data>
+  <data name="E224" xml:space="preserve">
+    <value>Falta de ciudad (se produce cuando placeType es igual a 100000000)</value>
+  </data>
+  <data name="E225" xml:space="preserve">
+    <value>Longitud de ciudad incorrecta (se produce cuando placeType es igual a 100000000)</value>
+  </data>
+  <data name="E226" xml:space="preserve">
+    <value>Falta de número (ocurre cuando placeType es igual a 100000000)</value>
+  </data>
+  <data name="E227" xml:space="preserve">
+    <value>Formato de número inválido (se produce cuando placeType es igual a 100000000)</value>
+  </data>
+  <data name="E228" xml:space="preserve">
+    <value>Longitud de número incorrecta (se produce cuando placeType es igual a 100000000)</value>
+  </data>
+  <data name="E229" xml:space="preserve">
+    <value>La falta de lng (se produce cuando placeType es igual a 100000002)</value>
+  </data>
+  <data name="E230" xml:space="preserve">
+    <value>Formato lng no válido (se produce cuando placeType es igual a 100000002)</value>
+  </data>
+  <data name="E231" xml:space="preserve">
+    <value>Falta de lat (se produce cuando placeType es igual a 100000002)</value>
+  </data>
+  <data name="E232" xml:space="preserve">
+    <value>Formato lat inválido (se produce cuando placeType es igual a 100000002)</value>
+  </data>
+  <data name="E233" xml:space="preserve">
+    <value>Coordenadas inválidas (se produce cuando placeType es igual a 100000002)</value>
+  </data>
+  <data name="E235" xml:space="preserve">
+    <value>Coordenadas no encontradas (se produce cuando placeType es igual a 100000000)</value>
+  </data>
+  <data name="E236" xml:space="preserve">
+    <value>El servicio no existe en la base de datos</value>
+  </data>
+  <data name="E237" xml:space="preserve">
+    <value>IssueDescription contiene más de 5000 caracteres</value>
+  </data>
+  <data name="E238" xml:space="preserve">
+    <value>La falta de ServiceGroupId requerida</value>
+  </data>
+  <data name="E239" xml:space="preserve">
+    <value>Valor no válido del parámetro ServiceGroupId</value>
+  </data>
+  <data name="E243" xml:space="preserve">
+    <value>PlaceType spoza zakresu 100000000 - 100000002</value>
+  </data>
+  <data name="E246" xml:space="preserve">
+    <value>Error de validación del token</value>
+  </data>
+  <data name="E248" xml:space="preserve">
+    <value>La falta de servicioRequestId</value>
+  </data>
+  <data name="E249" xml:space="preserve">
+    <value>Valor del parámetro serviceRequestId no válido</value>
+  </data>
+  <data name="E252" xml:space="preserve">
+    <value>Fecha de inicio del servicio incorrecta</value>
+  </data>
+  <data name="E253" xml:space="preserve">
+    <value>El servicio ya ha sido calificado</value>
+  </data>
+  <data name="E254" xml:space="preserve">
+    <value>Se requiere calificación</value>
+  </data>
+  <data name="E255" xml:space="preserve">
+    <value>La calificación debe ser de 1 a 5</value>
+  </data>
+  <data name="E256" xml:space="preserve">
+    <value>La opinión es requerida</value>
+  </data>
+  <data name="E257" xml:space="preserve">
+    <value>Identificador de país inválido</value>
+  </data>
+  <data name="E258" xml:space="preserve">
+    <value>El identificador de servicio no existe</value>
+  </data>
+  <data name="E259" xml:space="preserve">
+    <value>El pedido ya ha sido rechazado</value>
+  </data>
+  <data name="E260" xml:space="preserve">
+    <value>El pedido ya ha sido aceptado</value>
+  </data>
+  <data name="E261" xml:space="preserve">
+    <value>Falta de correo electrónico</value>
+  </data>
+  <data name="E262" xml:space="preserve">
+    <value>Email incorrecto</value>
+  </data>
+  <data name="E263" xml:space="preserve">
+    <value>Para correo largo</value>
+  </data>
+  <data name="E264" xml:space="preserve">
+    <value>Identificador de tipo de cuenta no existente</value>
+  </data>
+  <data name="E265" xml:space="preserve">
+    <value>La falta de identificadores de servicio</value>
+  </data>
+  <data name="E266" xml:space="preserve">
+    <value>Identificador de servicio inválido</value>
+  </data>
+  <data name="E267" xml:space="preserve">
+    <value>No identificador de país existente</value>
+  </data>
+  <data name="E268" xml:space="preserve">
+    <value>No se puede cambiar el tipo de cuenta del proveedor al cliente</value>
+  </data>
+  <data name="E269" xml:space="preserve">
+    <value>El correo electrónico ya existe para otro cliente</value>
+  </data>
+  <data name="E270" xml:space="preserve">
+    <value>El inicio de sesión no existe</value>
+  </data>
+  <data name="E271" xml:space="preserve">
+    <value>Falta de dirección de correo electrónico en el perfil</value>
+  </data>
+  <data name="E272" xml:space="preserve">
+    <value>El correo electrónico no existe en CRM para esta cuenta</value>
+  </data>
+  <data name="E273" xml:space="preserve">
+    <value>Cuenta en CRM para enviar mensajes no existe</value>
+  </data>
+  <data name="E274" xml:space="preserve">
+    <value>Se requiere nombre de usuario</value>
+  </data>
+  <data name="E275" xml:space="preserve">
+    <value>se requiere contraseña</value>
+  </data>
+  <data name="E276" xml:space="preserve">
+    <value>La falta de DeviceId</value>
+  </data>
+  <data name="E277" xml:space="preserve">
+    <value>Falta de mango</value>
+  </data>
+  <data name="E278" xml:space="preserve">
+    <value>Valor de plataforma inválido</value>
+  </data>
+  <data name="E279" xml:space="preserve">
+    <value>El registro para un dispositivo dado no existe</value>
+  </data>
+  <data name="E280" xml:space="preserve">
+    <value>¡Simbolo no valido!</value>
+  </data>
+  <data name="E281" xml:space="preserve">
+    <value>El valor de AccountType permitido es 100000009</value>
+  </data>
+  <data name="E282" xml:space="preserve">
+    <value>El valor de AccountType permitido es 100000006</value>
+  </data>
+  <data name="E283" xml:space="preserve">
+    <value>Falta de nombre</value>
+  </data>
+  <data name="E284" xml:space="preserve">
+    <value>Longitud de nombre inválida</value>
+  </data>
+  <data name="E285" xml:space="preserve">
+    <value>Falta de número de tarjeta</value>
+  </data>
+  <data name="E286" xml:space="preserve">
+    <value>Longitud incorrecta del número de la tarjeta de crédito</value>
+  </data>
+  <data name="E287" xml:space="preserve">
+    <value>Formato de tarjeta de crédito inválido</value>
+  </data>
+  <data name="E288" xml:space="preserve">
+    <value>El valor disponible de ExpMonth está en el rango 1-12</value>
+  </data>
+  <data name="E289" xml:space="preserve">
+    <value>El valor disponible de ExpYear está en el rango 11-50</value>
+  </data>
+  <data name="E290" xml:space="preserve">
+    <value>Tipo de tarjeta de crédito incorrecta. Valores disponibles: {0}</value>
+  </data>
+  <data name="E291" xml:space="preserve">
+    <value>Falta de CountryCode</value>
+  </data>
+  <data name="E292" xml:space="preserve">
+    <value>Formato de código CVV incorrecto</value>
+  </data>
+  <data name="E293" xml:space="preserve">
+    <value>El usuario ya ha registrado una tarjeta de crédito</value>
+  </data>
+  <data name="E294" xml:space="preserve">
+    <value>El usuario no ha registrado la tarjeta</value>
+  </data>
+  <data name="E295" xml:space="preserve">
+    <value>No necesita una tarjeta de crédito registrada para aceptar la solicitud de pedido</value>
+  </data>
+  <data name="E296" xml:space="preserve">
+    <value>El estado de su tarjeta de crédito no es válido</value>
+  </data>
+  <data name="E297" xml:space="preserve">
+    <value>Contraseña incorrecta</value>
+  </data>
+  <data name="E298" xml:space="preserve">
+    <value>No estás asignado a la comunidad</value>
+  </data>
+  <data name="E299" xml:space="preserve">
+    <value>La falta de tema</value>
+  </data>
+  <data name="E300" xml:space="preserve">
+    <value>Falta de descripción</value>
+  </data>
+  <data name="E301" xml:space="preserve">
+    <value>Falta de identificador de sujeto</value>
+  </data>
+  <data name="E302" xml:space="preserve">
+    <value>Identificador de sujeto inválido</value>
+  </data>
+  <data name="E303" xml:space="preserve">
+    <value>Identificador de transacción inexistente</value>
+  </data>
+  <data name="E304" xml:space="preserve">
+    <value>El identificador de transacción es obligatorio</value>
+  </data>
+  <data name="E305" xml:space="preserve">
+    <value>Valor de latitud incorrecto</value>
+  </data>
+  <data name="E306" xml:space="preserve">
+    <value>Valor de longitud incorrecto</value>
+  </data>
+  <data name="E310" xml:space="preserve">
+    <value>Valor de cantidad inválido</value>
+  </data>
+  <data name="E500" xml:space="preserve">
+    <value>Error inesperado</value>
+  </data>
+  <data name="E501" xml:space="preserve">
+    <value>Acceso denegado</value>
+  </data>
+  <data name="E502" xml:space="preserve">
+    <value>Falta de parámetro de entrada requerido</value>
+  </data>
+  <data name="E503" xml:space="preserve">
+    <value>Acceso API denegado</value>
+  </data>
+  <data name="E605" xml:space="preserve">
+    <value>Ya existe un usuario con el correo electrónico que especificaste</value>
+  </data>
+  <data name="E606" xml:space="preserve">
+    <value>Remitente no encontrado en CRM</value>
+  </data>
+  <data name="E607" xml:space="preserve">
+    <value>Error al enviar un correo electrónico</value>
+  </data>
+  <data name="E608" xml:space="preserve">
+    <value>Correo electrónico no listado con este token</value>
+  </data>
+  <data name="E609" xml:space="preserve">
+    <value>No puedo encontrar o registrar al usuario</value>
+  </data>
+  <data name="E610" xml:space="preserve">
+    <value>No puedo obtener datos de Facebook con este token</value>
+  </data>
+  <data name="E611" xml:space="preserve">
+    <value>Ya existe un usuario con el teléfono que especificó</value>
+  </data>
+  <data name="E612" xml:space="preserve">
+    <value>No puedo encontrar el usuario en la base de datos</value>
+  </data>
+  <data name="E613" xml:space="preserve">
+    <value>Receptor no encontrado en CRM</value>
+  </data>
+</root>

@@ -1,0 +1,1326 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <!-- 
+    Microsoft ResX Schema 
+    
+    Version 2.0
+    
+    The primary goals of this format is to allow a simple XML format 
+    that is mostly human readable. The generation and parsing of the 
+    various data types are done through the TypeConverter classes 
+    associated with the data types.
+    
+    Example:
+    
+    ... ado.net/XML headers & schema ...
+    <resheader name="resmimetype">text/microsoft-resx</resheader>
+    <resheader name="version">2.0</resheader>
+    <resheader name="reader">System.Resources.ResXResourceReader, System.Windows.Forms, ...</resheader>
+    <resheader name="writer">System.Resources.ResXResourceWriter, System.Windows.Forms, ...</resheader>
+    <data name="Name1"><value>this is my long string</value><comment>this is a comment</comment></data>
+    <data name="Color1" type="System.Drawing.Color, System.Drawing">Blue</data>
+    <data name="Bitmap1" mimetype="application/x-microsoft.net.object.binary.base64">
+        <value>[base64 mime encoded serialized .NET Framework object]</value>
+    </data>
+    <data name="Icon1" type="System.Drawing.Icon, System.Drawing" mimetype="application/x-microsoft.net.object.bytearray.base64">
+        <value>[base64 mime encoded string representing a byte array form of the .NET Framework object]</value>
+        <comment>This is a comment</comment>
+    </data>
+                
+    There are any number of "resheader" rows that contain simple 
+    name/value pairs.
+    
+    Each data row contains a name, and value. The row also contains a 
+    type or mimetype. Type corresponds to a .NET class that support 
+    text/value conversion through the TypeConverter architecture. 
+    Classes that don't support this are serialized and stored with the 
+    mimetype set.
+    
+    The mimetype is used for serialized objects, and tells the 
+    ResXResourceReader how to depersist the object. This is currently not 
+    extensible. For a given mimetype the value must be set accordingly:
+    
+    Note - application/x-microsoft.net.object.binary.base64 is the format 
+    that the ResXResourceWriter will generate, however the reader can 
+    read any of the formats listed below.
+    
+    mimetype: application/x-microsoft.net.object.binary.base64
+    value   : The object must be serialized with 
+            : System.Runtime.Serialization.Formatters.Binary.BinaryFormatter
+            : and then encoded with base64 encoding.
+    
+    mimetype: application/x-microsoft.net.object.soap.base64
+    value   : The object must be serialized with 
+            : System.Runtime.Serialization.Formatters.Soap.SoapFormatter
+            : and then encoded with base64 encoding.
+
+    mimetype: application/x-microsoft.net.object.bytearray.base64
+    value   : The object must be serialized into a byte array 
+            : using a System.ComponentModel.TypeConverter
+            : and then encoded with base64 encoding.
+    -->
+  <xsd:schema id="root" xmlns="" xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:msdata="urn:schemas-microsoft-com:xml-msdata">
+    <xsd:import namespace="http://www.w3.org/XML/1998/namespace" />
+    <xsd:element name="root" msdata:IsDataSet="true">
+      <xsd:complexType>
+        <xsd:choice maxOccurs="unbounded">
+          <xsd:element name="metadata">
+            <xsd:complexType>
+              <xsd:sequence>
+                <xsd:element name="value" type="xsd:string" minOccurs="0" />
+              </xsd:sequence>
+              <xsd:attribute name="name" use="required" type="xsd:string" />
+              <xsd:attribute name="type" type="xsd:string" />
+              <xsd:attribute name="mimetype" type="xsd:string" />
+              <xsd:attribute ref="xml:space" />
+            </xsd:complexType>
+          </xsd:element>
+          <xsd:element name="assembly">
+            <xsd:complexType>
+              <xsd:attribute name="alias" type="xsd:string" />
+              <xsd:attribute name="name" type="xsd:string" />
+            </xsd:complexType>
+          </xsd:element>
+          <xsd:element name="data">
+            <xsd:complexType>
+              <xsd:sequence>
+                <xsd:element name="value" type="xsd:string" minOccurs="0" msdata:Ordinal="1" />
+                <xsd:element name="comment" type="xsd:string" minOccurs="0" msdata:Ordinal="2" />
+              </xsd:sequence>
+              <xsd:attribute name="name" type="xsd:string" use="required" msdata:Ordinal="1" />
+              <xsd:attribute name="type" type="xsd:string" msdata:Ordinal="3" />
+              <xsd:attribute name="mimetype" type="xsd:string" msdata:Ordinal="4" />
+              <xsd:attribute ref="xml:space" />
+            </xsd:complexType>
+          </xsd:element>
+          <xsd:element name="resheader">
+            <xsd:complexType>
+              <xsd:sequence>
+                <xsd:element name="value" type="xsd:string" minOccurs="0" msdata:Ordinal="1" />
+              </xsd:sequence>
+              <xsd:attribute name="name" type="xsd:string" use="required" />
+            </xsd:complexType>
+          </xsd:element>
+        </xsd:choice>
+      </xsd:complexType>
+    </xsd:element>
+  </xsd:schema>
+  <resheader name="resmimetype">
+    <value>text/microsoft-resx</value>
+  </resheader>
+  <resheader name="version">
+    <value>2.0</value>
+  </resheader>
+  <resheader name="reader">
+    <value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <resheader name="writer">
+    <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <data name="Account" xml:space="preserve">
+    <value>Счет</value>
+  </data>
+  <data name="Accountant" xml:space="preserve">
+    <value>Бухгалтер</value>
+  </data>
+  <data name="AccountDetails" xml:space="preserve">
+    <value>Детали учетной записи</value>
+  </data>
+  <data name="Accounts" xml:space="preserve">
+    <value>Счета</value>
+  </data>
+  <data name="AccountSettings" xml:space="preserve">
+    <value>Настройки аккаунта</value>
+  </data>
+  <data name="AccountStatus" xml:space="preserve">
+    <value>Статус аккаунта</value>
+  </data>
+  <data name="AccountTypeName100000006" xml:space="preserve">
+    <value>поставщик</value>
+  </data>
+  <data name="AccountTypeName100000009" xml:space="preserve">
+    <value>клиент</value>
+  </data>
+  <data name="Actions" xml:space="preserve">
+    <value>действия</value>
+  </data>
+  <data name="Acts" xml:space="preserve">
+    <value>акты</value>
+  </data>
+  <data name="AdAdds" xml:space="preserve">
+    <value>Добавить объявление</value>
+  </data>
+  <data name="AddDocument" xml:space="preserve">
+    <value>Добавить документ</value>
+  </data>
+  <data name="AddFailure" xml:space="preserve">
+    <value>Добавить сбой</value>
+  </data>
+  <data name="AdditionalIncome" xml:space="preserve">
+    <value>Дополнительный доход</value>
+  </data>
+  <data name="AddReading" xml:space="preserve">
+    <value>Добавить чтение</value>
+  </data>
+  <data name="Address" xml:space="preserve">
+    <value>Адрес</value>
+  </data>
+  <data name="AdEdit" xml:space="preserve">
+    <value>Изменить объявление</value>
+  </data>
+  <data name="Admin" xml:space="preserve">
+    <value>Администратор</value>
+  </data>
+  <data name="Administration" xml:space="preserve">
+    <value>администрация</value>
+  </data>
+  <data name="AdSave" xml:space="preserve">
+    <value>Опубликовать объявление</value>
+  </data>
+  <data name="AdvancesRent" xml:space="preserve">
+    <value>Арендная плата</value>
+  </data>
+  <data name="AllCosts" xml:space="preserve">
+    <value>Все расходы</value>
+  </data>
+  <data name="AllRevenues" xml:space="preserve">
+    <value>Все доходы</value>
+  </data>
+  <data name="Amount" xml:space="preserve">
+    <value>Количество</value>
+  </data>
+  <data name="AmountAdvanceRent" xml:space="preserve">
+    <value>Размер авансовой аренды</value>
+  </data>
+  <data name="AmountCommercialPremises" xml:space="preserve">
+    <value>Объем коммерческих помещений</value>
+  </data>
+  <data name="AmountDeposit" xml:space="preserve">
+    <value>Сумма депозита</value>
+  </data>
+  <data name="AmountPaid" xml:space="preserve">
+    <value>Сумма, уплаченная</value>
+  </data>
+  <data name="AmountToPay" xml:space="preserve">
+    <value>Сумма к оплате</value>
+  </data>
+  <data name="AnnualReport" xml:space="preserve">
+    <value>Годовой отчет</value>
+  </data>
+  <data name="ApartmentNo" xml:space="preserve">
+    <value>Номер квартиры</value>
+  </data>
+  <data name="APILoginError" xml:space="preserve">
+    <value>Ошибка: Ошибка аутентификации.</value>
+  </data>
+  <data name="APIncorectToken" xml:space="preserve">
+    <value>Неверный токен</value>
+  </data>
+  <data name="Applications" xml:space="preserve">
+    <value>базарная площадь</value>
+  </data>
+  <data name="AppliesTo" xml:space="preserve">
+    <value>Относится к</value>
+  </data>
+  <data name="AssignedTo" xml:space="preserve">
+    <value>Назначено</value>
+  </data>
+  <data name="AverageConsumptionHotWater" xml:space="preserve">
+    <value>Среднее потребление м3 горячей воды</value>
+  </data>
+  <data name="AverageConsumptionWaterPerCapita" xml:space="preserve">
+    <value>Среднее потребление м3 воды на душу населения</value>
+  </data>
+  <data name="BackList" xml:space="preserve">
+    <value>Вернуться к списку</value>
+  </data>
+  <data name="BackToListAccounts" xml:space="preserve">
+    <value>Вернуться к списку учетных записей</value>
+  </data>
+  <data name="BackToListEmails" xml:space="preserve">
+    <value>Вернуться к списку</value>
+  </data>
+  <data name="Balance" xml:space="preserve">
+    <value>Баланс</value>
+  </data>
+  <data name="BalanceCommunity" xml:space="preserve">
+    <value>Баланс сообщества</value>
+  </data>
+  <data name="BankAccountNumber" xml:space="preserve">
+    <value>номер банковского счета</value>
+  </data>
+  <data name="Basement" xml:space="preserve">
+    <value>цокольный этаж</value>
+  </data>
+  <data name="Basic" xml:space="preserve">
+    <value>основной</value>
+  </data>
+  <data name="Bill" xml:space="preserve">
+    <value>Билл</value>
+  </data>
+  <data name="BillDeleteError" xml:space="preserve">
+    <value>Сбой удаления. Причина: Произошла ошибка CRM.</value>
+  </data>
+  <data name="BillDeleteOk" xml:space="preserve">
+    <value>Снятие успешно завершено.</value>
+  </data>
+  <data name="BillErrorNoCommunity" xml:space="preserve">
+    <value>Не удалось сохранить. Причина: отсутствие выбранного сообщества.</value>
+  </data>
+  <data name="BillErrorTextEmpty" xml:space="preserve">
+    <value>Не удалось сохранить. Причина: отсутствие или плохо заполненное данными.</value>
+  </data>
+  <data name="Board" xml:space="preserve">
+    <value>Доска</value>
+  </data>
+  <data name="Building" xml:space="preserve">
+    <value>Здание</value>
+  </data>
+  <data name="BuildingInsurance" xml:space="preserve">
+    <value>Страхование зданий</value>
+  </data>
+  <data name="Business" xml:space="preserve">
+    <value>Бизнес</value>
+  </data>
+  <data name="Calendar" xml:space="preserve">
+    <value>Календарь</value>
+  </data>
+  <data name="CarPark" xml:space="preserve">
+    <value>Автопарк</value>
+  </data>
+  <data name="CaseDescription" xml:space="preserve">
+    <value>Описание случая</value>
+  </data>
+  <data name="CaseNumber" xml:space="preserve">
+    <value>Номер дела</value>
+  </data>
+  <data name="Cause" xml:space="preserve">
+    <value>причина</value>
+  </data>
+  <data name="CentralHeating" xml:space="preserve">
+    <value>Центральное отопление</value>
+  </data>
+  <data name="Certificates" xml:space="preserve">
+    <value>Сертификаты</value>
+  </data>
+  <data name="ChangeLanguage" xml:space="preserve">
+    <value>изменение языка</value>
+  </data>
+  <data name="ChangePassword" xml:space="preserve">
+    <value>Измените свой пароль</value>
+  </data>
+  <data name="ChangePasswordInfo" xml:space="preserve">
+    <value>Изменение пароля в системе</value>
+  </data>
+  <data name="ChooseIanguage" xml:space="preserve">
+    <value>выберите язык</value>
+  </data>
+  <data name="ChooseYourDestiny" xml:space="preserve">
+    <value>Выбери свою судьбу</value>
+  </data>
+  <data name="ChooseYourLanguagePanel" xml:space="preserve">
+    <value>Выберите языковую панель</value>
+  </data>
+  <data name="City" xml:space="preserve">
+    <value>город</value>
+  </data>
+  <data name="ClassifiedAds" xml:space="preserve">
+    <value>Объявления</value>
+  </data>
+  <data name="Client" xml:space="preserve">
+    <value>клиент</value>
+  </data>
+  <data name="Close" xml:space="preserve">
+    <value>Закрыть</value>
+  </data>
+  <data name="Collapse" xml:space="preserve">
+    <value>коллапс</value>
+  </data>
+  <data name="Community" xml:space="preserve">
+    <value>Общество</value>
+  </data>
+  <data name="CompanyBusinessArea100000000" xml:space="preserve">
+    <value>1 км</value>
+  </data>
+  <data name="CompanyBusinessArea100000001" xml:space="preserve">
+    <value>2 км</value>
+  </data>
+  <data name="CompanyBusinessArea100000002" xml:space="preserve">
+    <value>5 км</value>
+  </data>
+  <data name="CompanyBusinessArea100000003" xml:space="preserve">
+    <value>10 км</value>
+  </data>
+  <data name="CompanyBusinessArea100000004" xml:space="preserve">
+    <value>20 км</value>
+  </data>
+  <data name="CompanyBusinessArea100000005" xml:space="preserve">
+    <value>50 км</value>
+  </data>
+  <data name="CompanyBusinessArea100000006" xml:space="preserve">
+    <value>100 км</value>
+  </data>
+  <data name="CompanyBusinessArea100000007" xml:space="preserve">
+    <value>200 км</value>
+  </data>
+  <data name="CompanyBusinessArea100000008" xml:space="preserve">
+    <value>500 км</value>
+  </data>
+  <data name="CompanyBusinessArea100000009" xml:space="preserve">
+    <value>1000 км</value>
+  </data>
+  <data name="CompanyBusinessArea100000010" xml:space="preserve">
+    <value>2000 км</value>
+  </data>
+  <data name="CompanyBusinessArea100000011" xml:space="preserve">
+    <value>5000 км</value>
+  </data>
+  <data name="CompanyBusinessArea100000012" xml:space="preserve">
+    <value>10000 км</value>
+  </data>
+  <data name="ComponentsRent" xml:space="preserve">
+    <value>Компоненты аренды</value>
+  </data>
+  <data name="Condition" xml:space="preserve">
+    <value>Состояние</value>
+  </data>
+  <data name="Contact" xml:space="preserve">
+    <value>контакт</value>
+  </data>
+  <data name="ContactNoAdded" xml:space="preserve">
+    <value>Он не добавляет контактов</value>
+  </data>
+  <data name="ContactNoClientError" xml:space="preserve">
+    <value>Мы не можем получить адрес, так как у контакта нет определенного клиента.</value>
+  </data>
+  <data name="ContactNumber" xml:space="preserve">
+    <value>Контактный номер</value>
+  </data>
+  <data name="Content" xml:space="preserve">
+    <value>содержание</value>
+  </data>
+  <data name="Correspondence" xml:space="preserve">
+    <value>переписка</value>
+  </data>
+  <data name="CounterReadValue" xml:space="preserve">
+    <value>Значение показания счетчика</value>
+  </data>
+  <data name="CounterReadValueText" xml:space="preserve">
+    <value>На этом этапе вы добавляете показание счетчика</value>
+  </data>
+  <data name="Counters" xml:space="preserve">
+    <value>Счетчики</value>
+  </data>
+  <data name="CounterType" xml:space="preserve">
+    <value>Тип счетчика</value>
+  </data>
+  <data name="Country" xml:space="preserve">
+    <value>Страна</value>
+  </data>
+  <data name="CreationDate" xml:space="preserve">
+    <value>Дата создания</value>
+  </data>
+  <data name="CurrentlTthereAccounts" xml:space="preserve">
+    <value>В настоящее время нет аккаунтов</value>
+  </data>
+  <data name="Dashboard" xml:space="preserve">
+    <value>Панель приборов</value>
+  </data>
+  <data name="Date" xml:space="preserve">
+    <value>Дата</value>
+  </data>
+  <data name="DateReading" xml:space="preserve">
+    <value>Дата чтения</value>
+  </data>
+  <data name="Days" xml:space="preserve">
+    <value>дней</value>
+  </data>
+  <data name="Defects" xml:space="preserve">
+    <value>дефекты</value>
+  </data>
+  <data name="Delete" xml:space="preserve">
+    <value>Удалить</value>
+  </data>
+  <data name="DesignAndImplementation" xml:space="preserve">
+    <value>Дизайн и реализация</value>
+  </data>
+  <data name="Designation" xml:space="preserve">
+    <value>обозначение</value>
+  </data>
+  <data name="Destiny" xml:space="preserve">
+    <value>судьба</value>
+  </data>
+  <data name="DetailsBalance" xml:space="preserve">
+    <value>Подробная информация о компонентах баланса</value>
+  </data>
+  <data name="DetailsCounter" xml:space="preserve">
+    <value>Подробнее счетчик</value>
+  </data>
+  <data name="DetailsEMail" xml:space="preserve">
+    <value>Подробная информация о электронной почте</value>
+  </data>
+  <data name="DetailsFailure" xml:space="preserve">
+    <value>Ошибка детализации</value>
+  </data>
+  <data name="Documents" xml:space="preserve">
+    <value>документы</value>
+  </data>
+  <data name="DrainImpurity" xml:space="preserve">
+    <value>Дренажная примесь</value>
+  </data>
+  <data name="Edit" xml:space="preserve">
+    <value>редактировать</value>
+  </data>
+  <data name="EditFailure" xml:space="preserve">
+    <value>Исправить ошибку</value>
+  </data>
+  <data name="Electricity" xml:space="preserve">
+    <value>Электричество</value>
+  </data>
+  <data name="ElectricityMeter" xml:space="preserve">
+    <value>Счетчик электроэнергии</value>
+  </data>
+  <data name="ElectricityShort" xml:space="preserve">
+    <value>Электричество</value>
+  </data>
+  <data name="EMail" xml:space="preserve">
+    <value>Эл. почта</value>
+  </data>
+  <data name="EmailDetail" xml:space="preserve">
+    <value>Подробнее Почта</value>
+  </data>
+  <data name="EmailSend" xml:space="preserve">
+    <value>Отправить электронное письмо</value>
+  </data>
+  <data name="EmptyPasswordToEMail" xml:space="preserve">
+    <value>В случае отсутствия электронной почты свяжитесь с администратором</value>
+  </data>
+  <data name="EmptySMSCode" xml:space="preserve">
+    <value>Не указан код подтверждения.</value>
+  </data>
+  <data name="EndDate" xml:space="preserve">
+    <value>Дата окончания</value>
+  </data>
+  <data name="English" xml:space="preserve">
+    <value>английский</value>
+  </data>
+  <data name="EnglishCode" xml:space="preserve">
+    <value>ан</value>
+  </data>
+  <data name="EnterData" xml:space="preserve">
+    <value>Введите данные</value>
+  </data>
+  <data name="ErrorMessage" xml:space="preserve">
+    <value>Ошибка добавления!</value>
+  </data>
+  <data name="ErrorText" xml:space="preserve">
+    <value>Запись не выполнена. Сообщите о проблеме своему администратору.</value>
+  </data>
+  <data name="EventDetails" xml:space="preserve">
+    <value>Информация о мероприятии</value>
+  </data>
+  <data name="ExhibitorAccount" xml:space="preserve">
+    <value>Счет экспонента</value>
+  </data>
+  <data name="Expand" xml:space="preserve">
+    <value>Подробный просмотр</value>
+  </data>
+  <data name="FacebookLogin" xml:space="preserve">
+    <value>Логин в фейсбук</value>
+  </data>
+  <data name="Failures" xml:space="preserve">
+    <value>Отказы</value>
+  </data>
+  <data name="FeeForHousing" xml:space="preserve">
+    <value>Плата за жилье</value>
+  </data>
+  <data name="FeeHousing" xml:space="preserve">
+    <value>Плата за жилье</value>
+  </data>
+  <data name="FinancialInformation" xml:space="preserve">
+    <value>Финансовая информация</value>
+  </data>
+  <data name="FirstNameLastName" xml:space="preserve">
+    <value>Имя и фамилия</value>
+  </data>
+  <data name="Flag" xml:space="preserve">
+    <value>Флаг</value>
+  </data>
+  <data name="Flat" xml:space="preserve">
+    <value>Квартира</value>
+  </data>
+  <data name="From" xml:space="preserve">
+    <value>Из</value>
+  </data>
+  <data name="Garage" xml:space="preserve">
+    <value>Гараж</value>
+  </data>
+  <data name="GarageSpaceExt" xml:space="preserve">
+    <value>Гараж.</value>
+  </data>
+  <data name="GarbageDisposal" xml:space="preserve">
+    <value>Вывоз мусора</value>
+  </data>
+  <data name="Gas" xml:space="preserve">
+    <value>газ</value>
+  </data>
+  <data name="GasMeter" xml:space="preserve">
+    <value>Газовый счетчик</value>
+  </data>
+  <data name="GrandTotal" xml:space="preserve">
+    <value>Общая сумма</value>
+  </data>
+  <data name="HaveBeenSendSms" xml:space="preserve">
+    <value>включая текстовые сообщения:</value>
+  </data>
+  <data name="HeadRightText1" xml:space="preserve">
+    <value>Мы контролируем счета</value>
+  </data>
+  <data name="HeadRightText2" xml:space="preserve">
+    <value>не выходя из дома</value>
+  </data>
+  <data name="Heating" xml:space="preserve">
+    <value>Обогрев</value>
+  </data>
+  <data name="Home" xml:space="preserve">
+    <value>Главная</value>
+  </data>
+  <data name="Ident" xml:space="preserve">
+    <value>идент</value>
+  </data>
+  <data name="IDNumber" xml:space="preserve">
+    <value>идентификационный номер</value>
+  </data>
+  <data name="Information" xml:space="preserve">
+    <value>Информация</value>
+  </data>
+  <data name="Insurance" xml:space="preserve">
+    <value>страхование</value>
+  </data>
+  <data name="InteractiveAgency" xml:space="preserve">
+    <value>Интерактивное агентство</value>
+  </data>
+  <data name="Invoice" xml:space="preserve">
+    <value>Выставленный счет</value>
+  </data>
+  <data name="InvoiceID" xml:space="preserve">
+    <value>Идентификатор счета</value>
+  </data>
+  <data name="InvoiceIssuer" xml:space="preserve">
+    <value>Эмитент-эмитент</value>
+  </data>
+  <data name="InvoicesManager" xml:space="preserve">
+    <value>Счета и менеджер</value>
+  </data>
+  <data name="Issued" xml:space="preserve">
+    <value>Выпущен</value>
+  </data>
+  <data name="IssuedDate" xml:space="preserve">
+    <value>Дата выпуска</value>
+  </data>
+  <data name="Language" xml:space="preserve">
+    <value>язык</value>
+  </data>
+  <data name="LastName" xml:space="preserve">
+    <value>Фамилия</value>
+  </data>
+  <data name="LastRent" xml:space="preserve">
+    <value>Последний взнос за аренду</value>
+  </data>
+  <data name="LeadEmailSubject" xml:space="preserve">
+    <value>Регистрация потенциального клиента в системе</value>
+  </data>
+  <data name="LegalStatus" xml:space="preserve">
+    <value>Легальное положение</value>
+  </data>
+  <data name="LegalSupport" xml:space="preserve">
+    <value>Юридическая поддержка</value>
+  </data>
+  <data name="Letter" xml:space="preserve">
+    <value>Письмо</value>
+  </data>
+  <data name="ListedAdvances" xml:space="preserve">
+    <value>Перечисленные авансы</value>
+  </data>
+  <data name="LogoTitle" xml:space="preserve">
+    <value>Панель управления</value>
+  </data>
+  <data name="LOGOUT" xml:space="preserve">
+    <value>ВЫЙТИ</value>
+  </data>
+  <data name="MaintenanceCleanliness" xml:space="preserve">
+    <value>Поддержание чистоты</value>
+  </data>
+  <data name="ManagementText" xml:space="preserve">
+    <value>Выделите или выберите поля ниже, если вы хотите заблокировать или разрешить соответствующую видимость: свое имя, фамилию и адрес электронной почты.</value>
+  </data>
+  <data name="Manager" xml:space="preserve">
+    <value>Менеджер</value>
+  </data>
+  <data name="ManufacturerMeter" xml:space="preserve">
+    <value>Производитель</value>
+  </data>
+  <data name="Masseur" xml:space="preserve">
+    <value>массажист</value>
+  </data>
+  <data name="MemberBoard" xml:space="preserve">
+    <value>Член правления</value>
+  </data>
+  <data name="MembersCommunity" xml:space="preserve">
+    <value>Памятная записка сообщества</value>
+  </data>
+  <data name="Menu" xml:space="preserve">
+    <value>Меню</value>
+  </data>
+  <data name="MenuFinances" xml:space="preserve">
+    <value>Финансы</value>
+  </data>
+  <data name="MenuInformation" xml:space="preserve">
+    <value>Информация</value>
+  </data>
+  <data name="MeterReading" xml:space="preserve">
+    <value>Показания счетчика</value>
+  </data>
+  <data name="Minimum" xml:space="preserve">
+    <value>минимальный</value>
+  </data>
+  <data name="ModernizationWorks" xml:space="preserve">
+    <value>Модернизация</value>
+  </data>
+  <data name="MonthDateCreation" xml:space="preserve">
+    <value>Месяц (дата создания)</value>
+  </data>
+  <data name="MonthlySalaryBoard" xml:space="preserve">
+    <value>Ежемесячная плата за зарплату</value>
+  </data>
+  <data name="MonthReport" xml:space="preserve">
+    <value>Месячный отчет</value>
+  </data>
+  <data name="MyData" xml:space="preserve">
+    <value>Мои данные</value>
+  </data>
+  <data name="Name" xml:space="preserve">
+    <value>имя</value>
+  </data>
+  <data name="NewPosts" xml:space="preserve">
+    <value>Новые сообщения</value>
+  </data>
+  <data name="Next" xml:space="preserve">
+    <value>следующий</value>
+  </data>
+  <data name="NextWeek" xml:space="preserve">
+    <value>Следующая неделя</value>
+  </data>
+  <data name="No" xml:space="preserve">
+    <value>нет</value>
+  </data>
+  <data name="NoDataDisplay" xml:space="preserve">
+    <value>Нет данных для отображения</value>
+  </data>
+  <data name="NoDataDisplayForPackage" xml:space="preserve">
+    <value>В приобретенной упаковке нет товаров для отображения</value>
+  </data>
+  <data name="NoDataDisplayText" xml:space="preserve">
+    <value>Извините, но у меня нет данных для отображения в модуле, чтобы получить доступ к этой области, вам нужно изменить пакет услуг.</value>
+  </data>
+  <data name="NoDataManager" xml:space="preserve">
+    <value>Нет диспетчера данных</value>
+  </data>
+  <data name="NoDataToShowBasements" xml:space="preserve">
+    <value>В настоящее время у нас нет подвалов</value>
+  </data>
+  <data name="NoDataToShowCounter" xml:space="preserve">
+    <value>У вас нет зарегистрированного счетчика</value>
+  </data>
+  <data name="NoDataToShowGarages" xml:space="preserve">
+    <value>В настоящее время у нас нет гаражей</value>
+  </data>
+  <data name="NoDataToShowHousing" xml:space="preserve">
+    <value>В настоящее время у нас нет жилья</value>
+  </data>
+  <data name="NoDataToShowInfluence" xml:space="preserve">
+    <value>В настоящее время мы не имеем никакого влияния</value>
+  </data>
+  <data name="NoDataToShowInvoices" xml:space="preserve">
+    <value>В настоящее время у нас нет счетов-фактур</value>
+  </data>
+  <data name="NoDataToShowRents" xml:space="preserve">
+    <value>В настоящее время у нас нет информации о аренде</value>
+  </data>
+  <data name="NoDataToShowSpaces" xml:space="preserve">
+    <value>В настоящее время у нас нет парковочных мест</value>
+  </data>
+  <data name="NoEmail" xml:space="preserve">
+    <value>Нет электронной почты</value>
+  </data>
+  <data name="NoShowTabTryAgain" xml:space="preserve">
+    <value>Невозможно загрузить закладки. Пожалуйста, попробуйте еще раз.</value>
+  </data>
+  <data name="Not" xml:space="preserve">
+    <value>Не</value>
+  </data>
+  <data name="NotPaid" xml:space="preserve">
+    <value>Не оплачен</value>
+  </data>
+  <data name="Nr" xml:space="preserve">
+    <value>Nr</value>
+  </data>
+  <data name="NumberAdvance" xml:space="preserve">
+    <value>Продвижение номера</value>
+  </data>
+  <data name="NumberBuildings" xml:space="preserve">
+    <value>Количество зданий</value>
+  </data>
+  <data name="NumberCellars" xml:space="preserve">
+    <value>Количество подвалов</value>
+  </data>
+  <data name="NumberDwellings" xml:space="preserve">
+    <value>Количество жилых помещений</value>
+  </data>
+  <data name="NumberExternalGarages" xml:space="preserve">
+    <value>Количество внешних гаражей</value>
+  </data>
+  <data name="NumberGaragesBuilding" xml:space="preserve">
+    <value>Количество гаражей в здании</value>
+  </data>
+  <data name="OfferDetails" xml:space="preserve">
+    <value>Детали предложения</value>
+  </data>
+  <data name="OrderCompletedError" xml:space="preserve">
+    <value>Заказ не был закрыт</value>
+  </data>
+  <data name="OrderCompletedOK" xml:space="preserve">
+    <value>Заказ закрыт</value>
+  </data>
+  <data name="OtherCosts" xml:space="preserve">
+    <value>Другие расходы</value>
+  </data>
+  <data name="Package" xml:space="preserve">
+    <value>пакет</value>
+  </data>
+  <data name="PageTitle" xml:space="preserve">
+    <value>Панель управления</value>
+  </data>
+  <data name="Paid" xml:space="preserve">
+    <value>оплаченный</value>
+  </data>
+  <data name="PanelLanguage" xml:space="preserve">
+    <value>Установка языка панели</value>
+  </data>
+  <data name="PanelLoginLogoLabel" xml:space="preserve">
+    <value>РЕАЛИСТАЦИЯ ЭЛЕКТРОННОГО МЕНЕДЖЕРА</value>
+  </data>
+  <data name="PanelLoginMenuAplication" xml:space="preserve">
+    <value>ЗАЯВЛЕНИЕ</value>
+  </data>
+  <data name="PanelLoginMenuContact" xml:space="preserve">
+    <value>контакт</value>
+  </data>
+  <data name="PanelLoginMenuGetAplication" xml:space="preserve">
+    <value>Загрузить приложения</value>
+  </data>
+  <data name="PanelLoginMenuHowWeWork" xml:space="preserve">
+    <value>КАК МЫ РАБОТАЕМ</value>
+  </data>
+  <data name="PanelLoginMenuInformation" xml:space="preserve">
+    <value>ИНФОРМАЦИЯ</value>
+  </data>
+  <data name="PanelLoginMenuLogin" xml:space="preserve">
+    <value>Авторизоваться</value>
+  </data>
+  <data name="PanelLoginMenuOpinion" xml:space="preserve">
+    <value>МНЕНИЯ</value>
+  </data>
+  <data name="PanelLoginMenuPortal" xml:space="preserve">
+    <value>ПОРТАЛ</value>
+  </data>
+  <data name="PanelLoginMenuPrice" xml:space="preserve">
+    <value>ценообразование</value>
+  </data>
+  <data name="PanelLoginMenuRegister" xml:space="preserve">
+    <value>регистр</value>
+  </data>
+  <data name="PanelLoginMenuService" xml:space="preserve">
+    <value>Сервисы</value>
+  </data>
+  <data name="PanelLoginMenuTerms" xml:space="preserve">
+    <value>Условия и положения</value>
+  </data>
+  <data name="PanelLoginMenuWelcome" xml:space="preserve">
+    <value>Добро пожаловать</value>
+  </data>
+  <data name="PanelLoginPassword" xml:space="preserve">
+    <value>пароль</value>
+  </data>
+  <data name="PanelLoginPesel" xml:space="preserve">
+    <value>Номер выручки</value>
+  </data>
+  <data name="PanelLoginRemindPassword" xml:space="preserve">
+    <value>Напоминание, если вы забыли свой пароль</value>
+  </data>
+  <data name="PanelLoginSubmit" xml:space="preserve">
+    <value>Идти</value>
+  </data>
+  <data name="PanelLoginText" xml:space="preserve">
+    <value>Если вы забыли свой пароль, используйте ссылку «напоминание, если вы забыли свой пароль».</value>
+  </data>
+  <data name="ParkingSpaceBuilding" xml:space="preserve">
+    <value>Парковка в здании</value>
+  </data>
+  <data name="PasswordRemiderEmailText" xml:space="preserve">
+    <value>Новый пароль для вашей учетной записи в ServiceApp: {0}  Этот пароль можно изменить после входа в свою учетную запись на веб-сайте.</value>
+  </data>
+  <data name="PayAll" xml:space="preserve">
+    <value>Отплатить все</value>
+  </data>
+  <data name="PaymentDeadline" xml:space="preserve">
+    <value>Срок оплаты</value>
+  </data>
+  <data name="PaymentError" xml:space="preserve">
+    <value>Оплата не увенчалась успехом.</value>
+  </data>
+  <data name="PaymentOk" xml:space="preserve">
+    <value>Оплата выполнена успешно.</value>
+  </data>
+  <data name="PaymentRent" xml:space="preserve">
+    <value>Оплата аренды</value>
+  </data>
+  <data name="Payments" xml:space="preserve">
+    <value>платежи</value>
+  </data>
+  <data name="PaymentStatus" xml:space="preserve">
+    <value>Статус платежа</value>
+  </data>
+  <data name="PaymentType" xml:space="preserve">
+    <value>Способ оплаты</value>
+  </data>
+  <data name="PESEL" xml:space="preserve">
+    <value>Я БЫ</value>
+  </data>
+  <data name="Phone" xml:space="preserve">
+    <value>Телефон</value>
+  </data>
+  <data name="PhoneKs" xml:space="preserve">
+    <value>Pho. кс.</value>
+  </data>
+  <data name="PLN" xml:space="preserve">
+    <value>PLN</value>
+  </data>
+  <data name="Polish" xml:space="preserve">
+    <value>полировать</value>
+  </data>
+  <data name="PolishCode" xml:space="preserve">
+    <value>пл</value>
+  </data>
+  <data name="PostalCode" xml:space="preserve">
+    <value>Почтовый индекс</value>
+  </data>
+  <data name="PostDate" xml:space="preserve">
+    <value>Дата публикации</value>
+  </data>
+  <data name="PostOffice" xml:space="preserve">
+    <value>Почта</value>
+  </data>
+  <data name="PredictionCommunity" xml:space="preserve">
+    <value>Сообщество прогнозов</value>
+  </data>
+  <data name="Premises" xml:space="preserve">
+    <value>Предпосылки</value>
+  </data>
+  <data name="Previous" xml:space="preserve">
+    <value>предыдущий</value>
+  </data>
+  <data name="PreviousWeek" xml:space="preserve">
+    <value>Предыдущая неделя</value>
+  </data>
+  <data name="PriceBasement" xml:space="preserve">
+    <value>Цена м2 подвал</value>
+  </data>
+  <data name="PriceGarbageDisposalCommercialPremises" xml:space="preserve">
+    <value>Вывоз мусора в коммерческих помещениях</value>
+  </data>
+  <data name="PriceGarbageDisposalPerson" xml:space="preserve">
+    <value>Цена вывоз мусора на 1 человека</value>
+  </data>
+  <data name="PriceLocal" xml:space="preserve">
+    <value>Цена м2 квартира</value>
+  </data>
+  <data name="PriceLocalCommercial" xml:space="preserve">
+    <value>Цена м2 коммерческих помещений</value>
+  </data>
+  <data name="PriceParkingExt" xml:space="preserve">
+    <value>Стоимость парковки доп.</value>
+  </data>
+  <data name="PriceParkingSpaceBuilding" xml:space="preserve">
+    <value>Стоимость парковочного места в здании</value>
+  </data>
+  <data name="PriceRentGaragBuilding" xml:space="preserve">
+    <value>Цена аренды гаража в здании</value>
+  </data>
+  <data name="PriceRentGarageExt" xml:space="preserve">
+    <value>Цена аренды гаража.</value>
+  </data>
+  <data name="PriceRentingBasement" xml:space="preserve">
+    <value>Цена аренды подвала</value>
+  </data>
+  <data name="PriceWasteWater" xml:space="preserve">
+    <value>Цена м3 сточной воды</value>
+  </data>
+  <data name="PriceWastewaterDischarged" xml:space="preserve">
+    <value>Цена м3 сброшенных сточных вод</value>
+  </data>
+  <data name="PrimaryContact" xml:space="preserve">
+    <value>Важный контакт</value>
+  </data>
+  <data name="Print" xml:space="preserve">
+    <value>Распечатать</value>
+  </data>
+  <data name="Priority" xml:space="preserve">
+    <value>приоритет</value>
+  </data>
+  <data name="Professional" xml:space="preserve">
+    <value>профессиональный</value>
+  </data>
+  <data name="Profits" xml:space="preserve">
+    <value>доходы</value>
+  </data>
+  <data name="ProfitSumToEarn" xml:space="preserve">
+    <value>Сумма доходов в месяц</value>
+  </data>
+  <data name="Proprietor" xml:space="preserve">
+    <value>владелец</value>
+  </data>
+  <data name="Protection" xml:space="preserve">
+    <value>защита</value>
+  </data>
+  <data name="ProvideTenants" xml:space="preserve">
+    <value>Предоставлять арендаторам</value>
+  </data>
+  <data name="Province" xml:space="preserve">
+    <value>Провинция</value>
+  </data>
+  <data name="PushClientCloseYourOrderMessageText" xml:space="preserve">
+    <value>Клиент закрыл заказ, реализованный вами!</value>
+  </data>
+  <data name="PushClientSetOrderOpinionMessageText" xml:space="preserve">
+    <value>Клиент отправил ваше мнение на заказ, реализованный вами!</value>
+  </data>
+  <data name="PushProviderAcceptedYourServiceMessageText" xml:space="preserve">
+    <value>Поставщик принял ваш запрос на обслуживание</value>
+  </data>
+  <data name="PushProviderNewServiceRequestMessageText" xml:space="preserve">
+    <value>Существует новый запрос на обслуживание!</value>
+  </data>
+  <data name="PutYourEmail" xml:space="preserve">
+    <value>Введите свой адрес электронной почты для восстановления пароля</value>
+  </data>
+  <data name="R000" xml:space="preserve">
+    <value>Платформа не поддерживается!</value>
+  </data>
+  <data name="R001" xml:space="preserve">
+    <value>Забыл пароль</value>
+  </data>
+  <data name="R002" xml:space="preserve">
+    <value>Чтобы установить новый пароль, нажмите здесь</value>
+  </data>
+  <data name="R003" xml:space="preserve">
+    <value>Подтверждение электронного адреса</value>
+  </data>
+  <data name="R004" xml:space="preserve">
+    <value>Чтобы подтвердить адрес электронной почты, нажмите здесь</value>
+  </data>
+  <data name="R005" xml:space="preserve">
+    <value>Удалить учетную запись из ServiceApp</value>
+  </data>
+  <data name="RealEstate" xml:space="preserve">
+    <value>Недвижимость</value>
+  </data>
+  <data name="Receipt" xml:space="preserve">
+    <value>Квитанция</value>
+  </data>
+  <data name="ReceivedPayment" xml:space="preserve">
+    <value>Получил платеж</value>
+  </data>
+  <data name="Recipient" xml:space="preserve">
+    <value>Получатель</value>
+  </data>
+  <data name="RemindPassword" xml:space="preserve">
+    <value>Напомнить пароль</value>
+  </data>
+  <data name="RemunerationBoard" xml:space="preserve">
+    <value>Вознаграждение правления</value>
+  </data>
+  <data name="Rent" xml:space="preserve">
+    <value>Аренда</value>
+  </data>
+  <data name="RepairFund" xml:space="preserve">
+    <value>Ремонтный фонд</value>
+  </data>
+  <data name="RepairFundGarage" xml:space="preserve">
+    <value>Ремонтный фонд - гараж</value>
+  </data>
+  <data name="RepairFundParking" xml:space="preserve">
+    <value>Ремонтный фонд - Парковка</value>
+  </data>
+  <data name="RepairMaintenance" xml:space="preserve">
+    <value>Ремонт и обслуживание</value>
+  </data>
+  <data name="ReportCrashAdministrator" xml:space="preserve">
+    <value>Администратор аварийных сообщений</value>
+  </data>
+  <data name="ResetPassword" xml:space="preserve">
+    <value>Сброс пароля</value>
+  </data>
+  <data name="ResultReading" xml:space="preserve">
+    <value>Результат чтения</value>
+  </data>
+  <data name="RTV" xml:space="preserve">
+    <value>Радио / ТВ</value>
+  </data>
+  <data name="Save" xml:space="preserve">
+    <value>Сохранить</value>
+  </data>
+  <data name="SaveOpinionError" xml:space="preserve">
+    <value>Ошибка: не добавлена ​​новая тема.</value>
+  </data>
+  <data name="SaveOpinionOk" xml:space="preserve">
+    <value>Добавлена ​​новая тема.</value>
+  </data>
+  <data name="SaveProfit" xml:space="preserve">
+    <value>Сохранить прибыль</value>
+  </data>
+  <data name="SelectCommunity" xml:space="preserve">
+    <value>Выберите сообщество</value>
+  </data>
+  <data name="SelectExhibitor" xml:space="preserve">
+    <value>Выберите участника</value>
+  </data>
+  <data name="SelectStatus" xml:space="preserve">
+    <value>Выберите статус</value>
+  </data>
+  <data name="SelecType" xml:space="preserve">
+    <value>выбрать тип</value>
+  </data>
+  <data name="SendReport" xml:space="preserve">
+    <value>Отправить жалобу</value>
+  </data>
+  <data name="SentTo" xml:space="preserve">
+    <value>Отправлено</value>
+  </data>
+  <data name="ServiceCompanies" xml:space="preserve">
+    <value>Сервисные компании</value>
+  </data>
+  <data name="ServiceDeleteOK" xml:space="preserve">
+    <value>Заказ был удален.</value>
+  </data>
+  <data name="ServiceExists" xml:space="preserve">
+    <value>Эта услуга уже существует</value>
+  </data>
+  <data name="ServiceHasRegistered" xml:space="preserve">
+    <value>Услуга зарегистрирована</value>
+  </data>
+  <data name="Services" xml:space="preserve">
+    <value>Сервисы</value>
+  </data>
+  <data name="ShareBuildingArea" xml:space="preserve">
+    <value>% Доля в строительной зоне</value>
+  </data>
+  <data name="ShareData" xml:space="preserve">
+    <value>Совместное использование данных</value>
+  </data>
+  <data name="Show" xml:space="preserve">
+    <value>Показать</value>
+  </data>
+  <data name="SiteTitle" xml:space="preserve">
+    <value>Панель управления</value>
+  </data>
+  <data name="Skype" xml:space="preserve">
+    <value>Skype</value>
+  </data>
+  <data name="SMS" xml:space="preserve">
+    <value>смс</value>
+  </data>
+  <data name="SmsCodeStatusError" xml:space="preserve">
+    <value>Извините, но следующий код неверен или недействителен.</value>
+  </data>
+  <data name="SmsCodeStatusOk" xml:space="preserve">
+    <value>Спасибо. Ваш код успешно проверен.</value>
+  </data>
+  <data name="SMSStatus" xml:space="preserve">
+    <value>Статус SMS</value>
+  </data>
+  <data name="SocialMedia" xml:space="preserve">
+    <value>Социальные медиа</value>
+  </data>
+  <data name="SsumManagedSpace" xml:space="preserve">
+    <value>Сумма управляемого пространства</value>
+  </data>
+  <data name="StartDate" xml:space="preserve">
+    <value>Дата начала</value>
+  </data>
+  <data name="Status" xml:space="preserve">
+    <value>Положение дел</value>
+  </data>
+  <data name="StatusCase" xml:space="preserve">
+    <value>Статус дела</value>
+  </data>
+  <data name="Street" xml:space="preserve">
+    <value>улица</value>
+  </data>
+  <data name="Subject" xml:space="preserve">
+    <value>Предмет</value>
+  </data>
+  <data name="SuccesMessage" xml:space="preserve">
+    <value>Правильно добавлено!</value>
+  </data>
+  <data name="SuccesText" xml:space="preserve">
+    <value>Запись завершена успешно.</value>
+  </data>
+  <data name="SumAdvancePaymentsTenants" xml:space="preserve">
+    <value>Сумма авансовых платежей арендаторов</value>
+  </data>
+  <data name="SumSpendingMonth" xml:space="preserve">
+    <value>Сумма расходов в месяц</value>
+  </data>
+  <data name="SumTenants" xml:space="preserve">
+    <value>Сумма арендаторов</value>
+  </data>
+  <data name="SumTenants2" xml:space="preserve">
+    <value>Сумма арендаторов</value>
+  </data>
+  <data name="Surface" xml:space="preserve">
+    <value>поверхность</value>
+  </data>
+  <data name="SWITCHADMINISTRATOR" xml:space="preserve">
+    <value>Переключиться на администратора</value>
+  </data>
+  <data name="SWITCHTENANT" xml:space="preserve">
+    <value>Переключиться на арендатора</value>
+  </data>
+  <data name="TaxesPublicFees" xml:space="preserve">
+    <value>Налоги и государственные пошлины</value>
+  </data>
+  <data name="Tenant" xml:space="preserve">
+    <value>жилец</value>
+  </data>
+  <data name="TimeUntilSession" xml:space="preserve">
+    <value>Оставшееся время до конца сеанса</value>
+  </data>
+  <data name="Title" xml:space="preserve">
+    <value>заглавие</value>
+  </data>
+  <data name="TitleCase" xml:space="preserve">
+    <value>Название дела</value>
+  </data>
+  <data name="TitleMessage" xml:space="preserve">
+    <value>Название сообщения</value>
+  </data>
+  <data name="To" xml:space="preserve">
+    <value>к</value>
+  </data>
+  <data name="Today" xml:space="preserve">
+    <value>Cегодня</value>
+  </data>
+  <data name="Total" xml:space="preserve">
+    <value>Всего</value>
+  </data>
+  <data name="TotalAmountIssuedInvoices" xml:space="preserve">
+    <value>Общее количество счетов-фактур</value>
+  </data>
+  <data name="TotalAmountOf" xml:space="preserve">
+    <value>Общая сумма</value>
+  </data>
+  <data name="TotalAmountPaid" xml:space="preserve">
+    <value>Общая сумма, подлежащая выплате</value>
+  </data>
+  <data name="TotalInvoice" xml:space="preserve">
+    <value>Общий счет-фактура</value>
+  </data>
+  <data name="TotalSmsToSend" xml:space="preserve">
+    <value>Общее количество отправляемых SMS-сообщений:</value>
+  </data>
+  <data name="TotalUpper" xml:space="preserve">
+    <value>КОЛИЧЕСТВО</value>
+  </data>
+  <data name="Type" xml:space="preserve">
+    <value>Тип</value>
+  </data>
+  <data name="TypeAccount" xml:space="preserve">
+    <value>Тип аккаунта</value>
+  </data>
+  <data name="Use" xml:space="preserve">
+    <value>использование</value>
+  </data>
+  <data name="UserExistError" xml:space="preserve">
+    <value>Это пользователь уже существует.</value>
+  </data>
+  <data name="UserExists" xml:space="preserve">
+    <value>Пользователь существует</value>
+  </data>
+  <data name="UserExistsError" xml:space="preserve">
+    <value>Пользователь с именем входа уже существует.</value>
+  </data>
+  <data name="UserExistsOK" xml:space="preserve">
+    <value>Пользователь с именем входа не существует.</value>
+  </data>
+  <data name="UserHasRegistered" xml:space="preserve">
+    <value>Пользователь зарегистрировался</value>
+  </data>
+  <data name="UserNoExistError" xml:space="preserve">
+    <value>Выбранный пользователь не существует в базе данных</value>
+  </data>
+  <data name="UserNoExists" xml:space="preserve">
+    <value>Вы не можете завершить регистрацию, потому что они не существуют в базе данных. Начните процесс с самого начала.</value>
+  </data>
+  <data name="UserProfilUpdate" xml:space="preserve">
+    <value>Процесс регистрации завершился положительно. Спасибо!</value>
+  </data>
+  <data name="UserRegisterEmailSubject" xml:space="preserve">
+    <value>Системная учетная запись</value>
+  </data>
+  <data name="ValidityLegalization" xml:space="preserve">
+    <value>Срок действия легализации</value>
+  </data>
+  <data name="VAT" xml:space="preserve">
+    <value>НАЛОГОВЫЙ</value>
+  </data>
+  <data name="VerificationCode" xml:space="preserve">
+    <value>Код подтверждения для подтверждения:</value>
+  </data>
+  <data name="VerificationCodeError" xml:space="preserve">
+    <value>Неверный код подтверждения.</value>
+  </data>
+  <data name="VerificationSMSError" xml:space="preserve">
+    <value>Ошибка: SMS с кодом подтверждения отправлен неправильно.</value>
+  </data>
+  <data name="VerificationSMSOk" xml:space="preserve">
+    <value>Все прошло гладко. Проверьте полученное текстовое сообщение и введите свой код, чтобы подтвердить свою регистрацию.</value>
+  </data>
+  <data name="Voting" xml:space="preserve">
+    <value>голосование</value>
+  </data>
+  <data name="Water" xml:space="preserve">
+    <value>вода</value>
+  </data>
+  <data name="WaterHeating" xml:space="preserve">
+    <value>Обогрев воды</value>
+  </data>
+  <data name="WaterMeter" xml:space="preserve">
+    <value>Водомер</value>
+  </data>
+  <data name="Wear" xml:space="preserve">
+    <value>носить</value>
+  </data>
+  <data name="WeControlBills" xml:space="preserve">
+    <value>Мы контролируем счета, не выходя из дома</value>
+  </data>
+  <data name="Yes" xml:space="preserve">
+    <value>да</value>
+  </data>
+  <data name="YouAreIn" xml:space="preserve">
+    <value>Вы находитесь в</value>
+  </data>
+  <data name="YouDoNotHave" xml:space="preserve">
+    <value>У тебя нет</value>
+  </data>
+</root>
