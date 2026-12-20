@@ -160,4 +160,33 @@ public class NotificationsRepository : INotificationsRepository
             IsActive = true
         }).ToList();
     }
+
+    public List<DeviceRegistration> GetUserDeviceRegistrationsForServiceOrder(Guid orderId)
+    {
+        var service = _crmFactory.CreateOrganizationService();
+        var query = new QueryExpression("new_z")
+        {
+            ColumnSet = new ColumnSet("new_informacjawysanadofirmid"),
+            Criteria = new FilterExpression
+            {
+                Conditions = { new ConditionExpression("new_informacjawysanadofirmid", ConditionOperator.Equal, orderId) }
+            }
+        };
+        var accountLink = query.AddLink("account", "new_informacjawysanado", "accountid", JoinOperator.Inner);
+        var contactLink = accountLink.AddLink("contact", "primarycontactid", "contactid", JoinOperator.Inner);
+        var deviceLink = contactLink.AddLink("new_urzadzenia", "contactid", "new_kontakt", JoinOperator.Inner);
+        deviceLink.Columns = new ColumnSet("new_handle", "new_idurzadzenia", "new_systemoperacyjny");
+        deviceLink.EntityAlias = "device";
+        deviceLink.LinkCriteria.AddCondition("statuscode", ConditionOperator.Equal, StatusActive);
+
+        return service.RetrieveMultiple(query).Entities.Select(e => new DeviceRegistration
+        {
+            Handle = e.GetAttributeValue<AliasedValue>("device.new_handle")?.Value as string,
+            DeviceId = e.GetAttributeValue<AliasedValue>("device.new_idurzadzenia")?.Value as string,
+            Platform = (DevicePlatform)(((OptionSetValue)e.GetAttributeValue<AliasedValue>("device.new_systemoperacyjny")?.Value)?.Value ?? (int)DevicePlatform.Android),
+            IsActive = true
+        }).Where(d => !string.IsNullOrWhiteSpace(d.Handle)).ToList();
+    }
+
+
 }
