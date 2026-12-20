@@ -2,6 +2,7 @@ using System.Security.Cryptography;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using RoyalApps.Areas.api.Receptionist;
+using RoyalApps.Areas.API.Filters;
 
 namespace RoyalApps.Areas.API;
 
@@ -95,6 +96,7 @@ public class ReceptionistController : ApiControllerBase
 
     [HttpGet]
     [Route("/api/tenants/{tenantId}")]
+    [ReceptionistTenantAuthorize]
     public IActionResult GetTenant([FromRoute] string tenantId)
     {
         var tenant = ReceptionistStore.Instance.GetTenant(tenantId);
@@ -104,6 +106,7 @@ public class ReceptionistController : ApiControllerBase
 
     [HttpPut]
     [Route("/api/tenants/{tenantId}/config")]
+    [ReceptionistTenantAuthorize]
     public IActionResult SaveConfig([FromRoute] string tenantId, [FromBody] ReceptionistConfigDto config)
     {
         if (config == null) return BadRequest(new { error = "Config is required." });
@@ -116,6 +119,7 @@ public class ReceptionistController : ApiControllerBase
 
     [HttpPost]
     [Route("/api/tenants/{tenantId}/push-token")]
+    [ReceptionistTenantAuthorize]
     public IActionResult RegisterPushToken([FromRoute] string tenantId, [FromBody] ReceptionistPushTokenRequest req)
     {
         if (req == null || string.IsNullOrWhiteSpace(req.Token))
@@ -132,6 +136,7 @@ public class ReceptionistController : ApiControllerBase
 
     [HttpGet]
     [Route("/api/tenants/{tenantId}/voices")]
+    [ReceptionistTenantAuthorize]
     public IActionResult ListVoices([FromRoute] string tenantId)
     {
         return Ok(ReceptionistStore.CuratedVoices);
@@ -139,6 +144,7 @@ public class ReceptionistController : ApiControllerBase
 
     [HttpPost]
     [Route("/api/tenants/{tenantId}/live-token")]
+    [ReceptionistTenantAuthorize]
     public async Task<IActionResult> CreateLiveToken([FromRoute] string tenantId)
     {
         var tenant = ReceptionistStore.Instance.GetTenant(tenantId);
@@ -149,6 +155,7 @@ public class ReceptionistController : ApiControllerBase
 
     [HttpPost]
     [Route("/api/tenants/{tenantId}/voice-preview")]
+    [ReceptionistTenantAuthorize]
     public async Task<IActionResult> VoicePreview([FromRoute] string tenantId, [FromBody] ReceptionistVoicePreviewRequest req)
     {
         var voice = string.IsNullOrWhiteSpace(req?.VoiceName) ? "Aoede" : req.VoiceName.Trim();
@@ -160,13 +167,16 @@ public class ReceptionistController : ApiControllerBase
 
     [HttpGet]
     [Route("/api/tenants/{tenantId}/calls")]
+    [ReceptionistTenantAuthorize]
     public IActionResult ListCalls([FromRoute] string tenantId)
     {
         return Ok(ReceptionistStore.Instance.ListCalls(tenantId));
     }
 
     [HttpPut]
+    [HttpPatch]
     [Route("/api/tenants/{tenantId}/calls/{callId}")]
+    [ReceptionistTenantAuthorize]
     public IActionResult UpdateCallStatus([FromRoute] string tenantId, [FromRoute] string callId, [FromBody] ReceptionistUpdateCallStatusRequest req)
     {
         var ok = ReceptionistStore.Instance.UpdateCallStatus(tenantId, callId, req?.Status ?? "reviewed");
@@ -175,6 +185,7 @@ public class ReceptionistController : ApiControllerBase
 
     [HttpGet]
     [Route("/api/tenants/{tenantId}/bookings")]
+    [ReceptionistTenantAuthorize]
     public IActionResult ListBookings([FromRoute] string tenantId)
     {
         return Ok(ReceptionistStore.Instance.ListBookings(tenantId));
@@ -182,6 +193,7 @@ public class ReceptionistController : ApiControllerBase
 
     [HttpGet]
     [Route("/api/tenants/{tenantId}/forwarding")]
+    [ReceptionistTenantAuthorize]
     public IActionResult GetForwarding([FromRoute] string tenantId)
     {
         var tenant = ReceptionistStore.Instance.GetTenant(tenantId);
@@ -198,6 +210,7 @@ public class ReceptionistController : ApiControllerBase
 
     [HttpGet]
     [Route("/api/tenants/{tenantId}/forwarding/verify")]
+    [ReceptionistTenantAuthorize]
     public IActionResult VerifyForwarding([FromRoute] string tenantId, [FromQuery] string since = null)
     {
         var tenant = ReceptionistStore.Instance.GetTenant(tenantId);
@@ -209,6 +222,7 @@ public class ReceptionistController : ApiControllerBase
 
     [HttpGet]
     [Route("/api/tenants/{tenantId}/calendar/google/url")]
+    [ReceptionistTenantAuthorize]
     public IActionResult GetGoogleCalendarUrl([FromRoute] string tenantId)
     {
         return Ok(new { tenantId, url = string.Empty });
@@ -224,6 +238,7 @@ public class ReceptionistController : ApiControllerBase
 
     [HttpGet]
     [Route("/api/tenants/{tenantId}/billing/usage")]
+    [ReceptionistTenantAuthorize]
     public IActionResult GetUsage([FromRoute] string tenantId)
     {
         var tenant = ReceptionistStore.Instance.GetTenant(tenantId);
@@ -251,6 +266,7 @@ public class ReceptionistController : ApiControllerBase
 
     [HttpPost]
     [Route("/api/tenants/{tenantId}/billing/subscribe-native")]
+    [ReceptionistTenantAuthorize]
     public async Task<IActionResult> SubscribeNative([FromRoute] string tenantId, [FromBody] ReceptionistCheckoutRequest req, CancellationToken ct)
     {
         var plan = ReceptionistStore.FindPlan(req?.Plan ?? "starter", req?.Country)
@@ -313,6 +329,7 @@ public class ReceptionistController : ApiControllerBase
 
     [HttpPost]
     [Route("/api/tenants/{tenantId}/billing/checkout")]
+    [ReceptionistTenantAuthorize]
     public async Task<IActionResult> CreateCheckout([FromRoute] string tenantId, [FromBody] ReceptionistCheckoutRequest req, CancellationToken ct)
     {
         var plan = ReceptionistStore.FindPlan(req?.Plan ?? "starter", req?.Country)
@@ -346,6 +363,7 @@ public class ReceptionistController : ApiControllerBase
 
     [HttpPost]
     [Route("/api/tenants/{tenantId}/billing/pix")]
+    [ReceptionistTenantAuthorize]
     public IActionResult CreatePix([FromRoute] string tenantId, [FromBody] ReceptionistPixRequest req)
     {
         return Ok(new { tenantId, plan = req?.Plan });
@@ -353,6 +371,7 @@ public class ReceptionistController : ApiControllerBase
 
     [HttpPost]
     [Route("/api/tenants/{tenantId}/billing/verify")]
+    [ReceptionistTenantAuthorize]
     public IActionResult VerifyPayment([FromRoute] string tenantId, [FromBody] ReceptionistVerifyPaymentRequest req)
     {
         var tenant = ReceptionistStore.Instance.GetTenant(tenantId);
@@ -374,6 +393,7 @@ public class ReceptionistController : ApiControllerBase
 
     [HttpPost]
     [Route("/api/tenants/{tenantId}/billing/cancel")]
+    [ReceptionistTenantAuthorize]
     public IActionResult CancelSubscription([FromRoute] string tenantId)
     {
         var tenant = ReceptionistStore.Instance.GetTenant(tenantId);
