@@ -272,15 +272,16 @@ public class ServiceRepository : IServiceRepository
     public async Task SendServicePromotionNotificationsAsync(IDictionary<string, string> metadata, CultureInfo culture,
         CancellationToken cancellationToken = default)
     {
-        if (metadata == null ||
-            !Guid.TryParse(metadata.GetValueOrDefault("provider_id"), out var providerId) ||
-            !Guid.TryParse(metadata.GetValueOrDefault("service_id"), out var serviceId) ||
-            !double.TryParse(metadata.GetValueOrDefault("radius_km"), NumberStyles.Float, CultureInfo.InvariantCulture, out var radiusKm) ||
-            !DateTime.TryParse(metadata.GetValueOrDefault("valid_until"), CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var validUntil))
+        if (metadata == null) throw new InvalidOperationException("Service promotion webhook metadata is missing.");
+        string MetadataValue(string key) => metadata.TryGetValue(key, out var value) ? value : null;
+        if (!Guid.TryParse(MetadataValue("provider_id"), out var providerId) ||
+            !Guid.TryParse(MetadataValue("service_id"), out var serviceId) ||
+            !double.TryParse(MetadataValue("radius_km"), NumberStyles.Float, CultureInfo.InvariantCulture, out var radiusKm) ||
+            !DateTime.TryParse(MetadataValue("valid_until"), CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var validUntil))
             throw new InvalidOperationException("Service promotion webhook metadata is incomplete.");
 
-        var description = metadata.GetValueOrDefault("description") ?? string.Empty;
-        int? maxRecipients = int.TryParse(metadata.GetValueOrDefault("max_recipients"), NumberStyles.Integer,
+        var description = MetadataValue("description") ?? string.Empty;
+        int? maxRecipients = int.TryParse(MetadataValue("max_recipients"), NumberStyles.Integer,
             CultureInfo.InvariantCulture, out var max) ? max : null;
 
         var service = _crmFactory.CreateOrganizationService();
