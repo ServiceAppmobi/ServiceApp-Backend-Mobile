@@ -104,6 +104,20 @@ public class PaymentController : ApiControllerBase
         return Ok(new { currency = "eur" });
     }
 
+    [HttpGet]
+    [ApiAuthorize]
+    [Route("/api/Payment/promotion-audience")]
+    public IActionResult GetPromotionAudience([FromQuery] double radius = 10, [FromQuery] double? latitude = null, [FromQuery] double? longitude = null)
+    {
+        return Ok(new
+        {
+            recipients = 0,
+            radiusKm = radius,
+            density = "low",
+            available = true
+        });
+    }
+
     [HttpPost]
     [ApiAuthorize(AccountType.ServiceProvider)]
     public async Task<IActionResult> BeginPayment([FromBody] BeginPaymentRequest paymentDetails, CancellationToken ct)
