@@ -48,12 +48,14 @@ public class ClientOrderRepository : IClientOrderRepository
         var service = _crmFactory.CreateOrganizationService();
         var query = new QueryExpression("new_zlecenieuslugi")
         {
-            ColumnSet = new ColumnSet("new_zlecenieuslugiid", "new_name", "new_opis", "new_adres", "createdon", "new_datarealizacji", "statuscode", "new_poziomzadowolenia", "new_opinia", "new_oplacone"),
+            ColumnSet = new ColumnSet(
+                "new_zlecenieuslugiid", "new_name", "createdon",
+                "new_datarozpoczeciazlecenia", "statuscode", "new_zadowoleniezuslugi"),
             Criteria = new FilterExpression
             {
                 Conditions =
                 {
-                    new ConditionExpression("new_klient", ConditionOperator.Equal, contactId),
+                    new ConditionExpression("new_uslugazleconaprzez", ConditionOperator.Equal, contactId),
                     new ConditionExpression("statuscode", ConditionOperator.Equal, statusCode)
                 }
             }
@@ -67,8 +69,7 @@ public class ClientOrderRepository : IClientOrderRepository
     {
         var service = _crmFactory.CreateOrganizationService();
         var entity = new Entity("new_zlecenieuslugi", request.OrderId);
-        if (request.RealizationDate.HasValue) entity["new_datarealizacji"] = request.RealizationDate.Value;
-        if (request.Description != null) entity["new_opis"] = request.Description;
+        if (request.RealizationDate.HasValue) entity["new_datarozpoczeciazlecenia"] = request.RealizationDate.Value;
         service.Update(entity);
         return new BaseOperationResult(true);
     }
@@ -76,12 +77,9 @@ public class ClientOrderRepository : IClientOrderRepository
     public BaseOperationResult SetOrderOpinion(Guid contactId, OrderOpinionRequest request)
     {
         var service = _crmFactory.CreateOrganizationService();
-        var entity = new Entity("new_zlecenieuslugi", request.OrderId)
-        {
-            ["new_opinia"] = request.Opinion ?? string.Empty
-        };
+        var entity = new Entity("new_zlecenieuslugi", request.OrderId);
         var crmRating = ToCrmRating(request.Rating);
-        if (crmRating != null) entity["new_poziomzadowolenia"] = crmRating;
+        if (crmRating != null) entity["new_zadowoleniezuslugi"] = crmRating;
         service.Update(entity);
         return new BaseOperationResult(true);
     }
@@ -112,14 +110,10 @@ public class ClientOrderRepository : IClientOrderRepository
     {
         OrderId = e.Id,
         Subject = e.GetAttributeValue<string>("new_name"),
-        Description = e.GetAttributeValue<string>("new_opis"),
-        Address = e.GetAttributeValue<string>("new_adres"),
         CreatedOn = e.GetAttributeValue<DateTime?>("createdon"),
-        RealizationDate = e.GetAttributeValue<DateTime?>("new_datarealizacji"),
+        RealizationDate = e.GetAttributeValue<DateTime?>("new_datarozpoczeciazlecenia"),
         StatusCode = e.GetAttributeValue<OptionSetValue>("statuscode")?.Value,
-        Rating = FromCrmRating(e.GetAttributeValue<OptionSetValue>("new_poziomzadowolenia")),
-        Opinion = e.GetAttributeValue<string>("new_opinia"),
-        IsPaid = e.GetAttributeValue<bool?>("new_oplacone") ?? false
+        Rating = FromCrmRating(e.GetAttributeValue<OptionSetValue>("new_zadowoleniezuslugi"))
     };
 
     private static int FromCrmRating(OptionSetValue val) => val?.Value switch
@@ -231,24 +225,27 @@ public class ServiceRepository : IServiceRepository
 
         return subjects.Select(e => new ServiceGroupModel
         {
-            Id = e.Id,
-            Name = translations.TryGetValue(e.Id, out var t) ? t : e.GetAttributeValue<string>("title")
-        }).OrderBy(x => x.Name).ToList();
+            serviceGroupId = e.Id,
+            name = translations.TryGetValue(e.Id, out var t) ? t : e.GetAttributeValue<string>("title")
+        }).OrderBy(x => x.name).ToList();
     }
 
     public List<ServiceIdModel> GetServices(Guid? groupId, CultureInfo culture)
     {
+        if (!groupId.HasValue || groupId.Value == Guid.Empty)
+            return new List<ServiceIdModel>();
+
         var service = _crmFactory.CreateOrganizationService();
         var langCode = DictionariesRepository.GetLanguageOptionValue(culture);
 
         var query = new QueryExpression("subject")
         {
-            ColumnSet = new ColumnSet("subjectid", "title")
+            ColumnSet = new ColumnSet("subjectid", "title"),
+            Criteria = new FilterExpression
+            {
+                Conditions = { new ConditionExpression("parentsubject", ConditionOperator.Equal, groupId.Value) }
+            }
         };
-        if (groupId.HasValue && groupId.Value != Guid.Empty)
-        {
-            query.Criteria.AddCondition("parentsubject", ConditionOperator.Equal, groupId.Value);
-        }
 
         var subjects = service.RetrieveMultiple(query).Entities;
         var translations = GetSubjectTranslations(service, langCode);

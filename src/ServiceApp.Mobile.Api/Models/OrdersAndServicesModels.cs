@@ -88,7 +88,8 @@ public class GetCompaniesModel
 
 public class TypeServiceModel
 {
-    public Guid? ServiceGroupId { get; set; }
+    public string ServiceGroupId { get; set; }
+    public string Distance { get; set; }
 }
 
 public class ServiceProviderSummaryModel
@@ -107,8 +108,9 @@ public class ServiceProviderSummaryModel
 
 public class ServiceGroupModel
 {
-    public Guid Id { get; set; }
-    public string Name { get; set; }
+    public Guid serviceGroupId { get; set; }
+    public Guid Id => serviceGroupId;
+    public string name { get; set; }
 }
 
 public class AcceptanceVerifyRequest
