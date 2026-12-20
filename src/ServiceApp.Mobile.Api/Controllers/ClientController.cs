@@ -3,7 +3,13 @@ using Microsoft.AspNetCore.Mvc;
 using RoyalApps.Areas.api.Consts;
 using RoyalApps.Areas.api.Filters;
 using RoyalApps.Areas.API.Models;
-using RoyalApps.Repositories;\nusing RoyalApps.Infrastructure.Notifications;\nusing RoyalApps.Infrastructure.Localization;\nusing RoyalApps.Areas.api.Models.NotificationsModel;
+using RoyalApps.Repositories;
+using RoyalApps.Infrastructure.Notifications;
+using RoyalApps.Infrastructure.Localization;
+using RoyalApps.Areas.api.Models.NotificationsModel;
+using RoyalApps.Infrastructure.Notifications;
+using RoyalApps.Infrastructure.Localization;
+using RoyalApps.Areas.api.Models.NotificationsModel;
 
 namespace RoyalApps.Areas.API;
 
@@ -11,12 +17,22 @@ namespace RoyalApps.Areas.API;
 public class ClientController : ApiControllerBase
 {
     private readonly IClientOrderRepository _clientRepository;
-    private readonly IUserDetailsRepository _userDetailsRepository;\n    private readonly INotificationsRepository _notificationsRepository;\n    private readonly IPushNotificationAdapter _pushNotifications;\n    private readonly ILocalizationService _localization;
+    private readonly IUserDetailsRepository _userDetailsRepository;
+    private readonly INotificationsRepository _notificationsRepository;
+    private readonly IPushNotificationAdapter _pushNotifications;
+    private readonly ILocalizationService _localization;
+    private readonly INotificationsRepository _notificationsRepository;
+    private readonly IPushNotificationAdapter _pushNotifications;
+    private readonly ILocalizationService _localization;
 
-    public ClientController(IClientOrderRepository clientRepository, IUserDetailsRepository userDetailsRepository)
+    public ClientController(IClientOrderRepository clientRepository, IUserDetailsRepository userDetailsRepository,
+        INotificationsRepository notificationsRepository, IPushNotificationAdapter pushNotifications, ILocalizationService localization)
     {
         _clientRepository = clientRepository;
         _userDetailsRepository = userDetailsRepository;
+        _notificationsRepository = notificationsRepository;
+        _pushNotifications = pushNotifications;
+        _localization = localization;
     }
 
     private Guid? GetContactId()
@@ -70,7 +86,9 @@ public class ClientController : ApiControllerBase
         if (!contactId.HasValue) return ErrorResponse(CommonConsts.E501, HttpStatusCode.Unauthorized);
 
         var result = _clientRepository.SetOrderOpinion(contactId.Value, request);
-        return result.IsSuccess ? NoContent() : BadRequest(result.ErrorMessage);
+        if (!result.IsSuccess) return BadRequest(result.ErrorMessage);
+        await NotifyProviderAsync(request.OrderId, PushActionType.ProviderServiceRating, "PushClientSetOrderOpinionMessageText");
+        return NoContent();
     }
 
     [HttpPost]
@@ -82,7 +100,9 @@ public class ClientController : ApiControllerBase
         if (!contactId.HasValue) return ErrorResponse(CommonConsts.E501, HttpStatusCode.Unauthorized);
 
         var result = _clientRepository.CloseOrder(contactId.Value, request.OrderId);
-        return result.IsSuccess ? NoContent() : BadRequest(result.ErrorMessage);
+        if (!result.IsSuccess) return BadRequest(result.ErrorMessage);
+        await NotifyProviderAsync(request.OrderId, PushActionType.ProviderServiceClosed, "PushClientCloseYourOrderMessageText");
+        return NoContent();
     }
 
     [HttpPost]
