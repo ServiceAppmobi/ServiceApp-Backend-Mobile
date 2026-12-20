@@ -308,15 +308,17 @@ public class ProviderOrderRepository : IProviderOrderRepository
         var service = _crmFactory.CreateOrganizationService();
         var query = new QueryExpression("new_zlecenieuslugi")
         {
-            ColumnSet = new ColumnSet("new_zlecenieuslugiid", "new_name", "new_opis", "new_adres", "createdon", "new_datarealizacji", "statuscode", "new_poziomzadowolenia", "new_opinia", "new_oplacone"),
+            ColumnSet = new ColumnSet(
+                "new_zlecenieuslugiid", "new_name", "createdon",
+                "new_datarozpoczeciazlecenia", "statuscode", "new_zadowoleniezuslugi"),
             Criteria = new FilterExpression
             {
                 Conditions =
                 {
-                    new ConditionExpression("new_uslugodawca", ConditionOperator.Equal, accountId),
                     new ConditionExpression("statuscode", ConditionOperator.Equal, statusCode)
                 }
-            }
+            },
+            TopCount = 50
         };
         query.AddOrder("createdon", OrderType.Descending);
         return service.RetrieveMultiple(query).Entities.Select(ClientOrderRepository.MapOrder).ToList();
@@ -325,8 +327,7 @@ public class ProviderOrderRepository : IProviderOrderRepository
     public OrderSummaryModel GetOrderDetails(Guid orderId)
     {
         var service = _crmFactory.CreateOrganizationService();
-        var entity = service.Retrieve("new_zlecenieuslugi", orderId,
-            new ColumnSet("new_zlecenieuslugiid", "new_name", "new_opis", "new_adres", "createdon", "new_datarealizacji", "statuscode", "new_poziomzadowolenia", "new_opinia", "new_oplacone"));
+        var entity = service.Retrieve("new_zlecenieuslugi", orderId, new ColumnSet(true));
         return ClientOrderRepository.MapOrder(entity);
     }
 

@@ -35,12 +35,7 @@ public class AccountRepository : IAccountRepository
     public UserProfileExtend GetUserData(Guid contactId, CultureInfo culture)
     {
         var service = _crmFactory.CreateOrganizationService();
-        var cols = new ColumnSet(
-            "contactid", "middlename", "firstname", "lastname", "emailaddress1",
-            "mobilephone", "new_ulica", "new_budynek", "new_miejscowosc",
-            "new_kodpocztowy", "new_kraj", "new_stanowisko", "new_latgeo", "new_lnggeo", "entityimage");
-
-        var entity = service.Retrieve("contact", contactId, cols);
+        var entity = service.Retrieve("contact", contactId, new ColumnSet(true));
         return MapContact(entity);
     }
 
