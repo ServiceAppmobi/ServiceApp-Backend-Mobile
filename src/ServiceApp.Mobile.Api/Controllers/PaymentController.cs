@@ -188,19 +188,27 @@ public class PaymentController : ApiControllerBase
     }
 
     [HttpGet]
-    [ApiAuthorize]
+    [ApiAuthorize(AccountType.ServiceProvider)]
     [Route("/api/Payment/promotion-audience")]
-    public IActionResult GetPromotionAudience([FromQuery] double radius = 10, [FromQuery] double? latitude = null, [FromQuery] double? longitude = null)
+    public IActionResult GetPromotionAudience()
     {
         var details = _userDetailsRepository.GetByUserId(UserId);
         if (details == null || !Guid.TryParse(details.UserIdCrm, out var providerContactId))
             return ErrorResponse(CommonConsts.E501, HttpStatusCode.Unauthorized);
+
+        var serviceArea = _accountRepository.GetServiceArea(providerContactId);
+        var radius = serviceArea.RadiusKm.GetValueOrDefault(10);
+        var profile = _accountRepository.GetUserData(providerContactId, Culture);
         var recipients = _serviceRepository.GetPromotionRecipients(providerContactId, radius);
         return Ok(new
         {
-            recipients = recipients.Count,
+            recipientCount = recipients.Count,
+            eligibleCustomers = recipients.Count,
+            minRecipients = 10,
+            latitude = profile.Lat,
+            longitude = profile.Lng,
             radiusKm = radius,
-            density = recipients.Count >= 5 ? "high" : recipients.Count > 0 ? "medium" : "low",
+            areaName = $"{radius:0.#} km",
             available = true
         });
     }
