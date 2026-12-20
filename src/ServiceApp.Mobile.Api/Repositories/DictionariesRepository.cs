@@ -47,7 +47,7 @@ public class DictionariesRepository : IDictionariesRepository
         var service = _crmFactory.CreateOrganizationService();
         var query = new QueryExpression("new_panstwo")
         {
-            ColumnSet = new ColumnSet("new_panstwoid", "new_name", "new_kodpanstwa", "new_prefix"),
+            ColumnSet = new ColumnSet("new_panstwoid", "new_name", "new_kodpanstwa", "new_prefix", "new_aireceptionist"),
             Criteria = new FilterExpression
             {
                 Conditions = { new ConditionExpression("new_udostepnij", ConditionOperator.Equal, true) }
@@ -61,7 +61,7 @@ public class DictionariesRepository : IDictionariesRepository
             name = e.GetAttributeValue<string>("new_name"),
             countryCode = e.GetAttributeValue<string>("new_kodpanstwa"),
             areaCode = e.GetAttributeValue<EntityReference>("new_prefix")?.Name ?? string.Empty,
-            aiReceptionist = false
+            aiReceptionist = e.GetAttributeValue<bool?>("new_aireceptionist") == true
         }).ToList();
     }
 
