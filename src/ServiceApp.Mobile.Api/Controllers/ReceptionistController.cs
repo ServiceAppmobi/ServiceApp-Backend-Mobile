@@ -63,35 +63,116 @@ public class ReceptionistController : ApiControllerBase
     public IActionResult ProvisionTenant([FromBody] ReceptionistProvisionRequest req)
     {
         if (req == null) return BadRequest(new { error = "Request body is required." });
-        var ownerId = !string.IsNullOrWhiteSpace(UserId)
-            ? UserId
-            : (!string.IsNullOrWhiteSpace(req.UserId) ? req.UserId.Trim() : Guid.NewGuid().ToString("N"));
 
-        var existing = ReceptionistStore.Instance.GetTenantByOwner(ownerId);
+        // A body UserId is not proof of ownership. For signed-in users,
+        // resolve existing owner formats only from validated token claims
+        // and server-side account linkage. Anonymous first-time provision
+        // remains possible only with the shared application Api-Key.
+        var authenticated = User?.Identity?.IsAuthenticated == true;
+        var authenticatedIds = authenticated
+            ? User.Claims
+                .Where(c => c.Type == System.Security.Claims.ClaimTypes.NameIdentifier
+                    || c.Type == System.Security.Claims.ClaimTypes.Name
+                    || c.Type == System.Security.Claims.ClaimTypes.Email
+                    || c.Type == "sub" || c.Type == "name" || c.Type == "email")
+                .Select(c => c.Value)
+                .Where(v => !string.IsNullOrWhiteSpace(v))
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .Take(8)
+                .ToList()
+            : new List<string>();
+
+        if (authenticated && !string.IsNullOrWhiteSpace(User.Identity?.Name)
+            && !authenticatedIds.Contains(User.Identity.Name, StringComparer.OrdinalIgnoreCase))
+            authenticatedIds.Insert(0, User.Identity.Name);
+
+        var bodyOwnerId = string.IsNullOrWhiteSpace(req.UserId) ? null : req.UserId.Trim();
+        var linkage = authenticated
+            ? ReceptionistStore.Instance.GetAccountLinkage(authenticatedIds)
+            : null;
+        var trustedOwnerIds = linkage?.OwnerIds ?? authenticatedIds;
+
+        ReceptionistTenantRecord existing = null;
+        foreach (var ownerId in trustedOwnerIds)
+        {
+            existing = ReceptionistStore.Instance.GetTenantByOwner(ownerId);
+            if (existing != null) break;
+        }
+
+        // If a tenant already belongs to this authenticated identity, return
+        // it. Never let a caller choose another account by supplying UserId.
         if (existing != null)
             return Ok(ToTenantInfo(existing));
 
-        var cfg = ReceptionistConfigDto.CreateDefault();
-        if (!string.IsNullOrWhiteSpace(req.BusinessName)) cfg.BusinessName = req.BusinessName;
-        if (!string.IsNullOrWhiteSpace(req.OwnerName)) cfg.OwnerName = req.OwnerName;
-        if (!string.IsNullOrWhiteSpace(req.Phone)) cfg.TransferNumber = req.Phone;
-        if (!string.IsNullOrWhiteSpace(req.Language)) cfg.VoiceLanguage = req.Language;
+        var bodyTenant = bodyOwnerId == null
+            ? null
+            : ReceptionistStore.Instance.GetTenantByOwner(bodyOwnerId);
 
-        var tenant = new ReceptionistTenantRecord
+        var providedTenantKey = Request.Headers["x-api-key"].FirstOrDefault();
+        if (bodyTenant != null)
         {
-            TenantId = Guid.NewGuid().ToString("N"),
-            OwnerUserId = ownerId,
-            ApiKey = GenerateApiKey(),
-            TwilioNumber = ReceptionistStore.DefaultTwilioNumber(),
-            PlanId = "free",
-            MinutesUsed = 0,
-            MinutesLimit = 0,
-            Country = req.Country,
-            CreatedAtUtc = DateTime.UtcNow,
-            Config = cfg
-        };
-        ReceptionistStore.Instance.SaveTenant(tenant);
+            // Possession of the tenant-specific secret is valid recovery
+            // proof. The shared app Api-Key alone is deliberately not.
+            if (FixedTimeEquals(providedTenantKey, bodyTenant.ApiKey))
+            {
+                if (authenticated && trustedOwnerIds.Count > 0)
+                {
+                    bodyTenant.OwnerUserId = trustedOwnerIds[0];
+                    ReceptionistStore.Instance.SaveTenant(bodyTenant);
+                }
+                return Ok(ToTenantInfo(bodyTenant));
+            }
+
+            // Do not disclose whether the body-supplied owner has a tenant,
+            // nor return its private ApiKey, without tenant key or login.
+            if (!authenticated)
+                return Unauthorized(new
+                {
+                    error = "tenant_recovery_requires_login",
+                    message = "Please sign in again to recover your Receptionist account.",
+                    action = "sign_in"
+                });
+            // A signed-in caller who cannot prove the body tenant belongs
+            // to them gets a new tenant under their authenticated identity;
+            // the unrelated tenant remains untouched.
+        }
+
+        if (!authenticated)
+        {
+            var cfg = HttpContext.RequestServices.GetRequiredService<IConfiguration>();
+            var expectedAppKey = cfg["AppSettings:Api-Key"] ?? cfg["Api-Key"];
+            var providedAppKey = Request.Headers["Api-Key"].FirstOrDefault();
+            if (!FixedTimeEquals(providedAppKey, expectedAppKey) || string.IsNullOrWhiteSpace(bodyOwnerId))
+                return Unauthorized(new
+                {
+                    error = "unauthorized",
+                    message = "Please sign in to set up your Receptionist account.",
+                    action = "sign_in"
+                });
+        }
+
+        var owner = authenticated
+            ? (User.Identity?.Name ?? authenticatedIds.FirstOrDefault())
+            : bodyOwnerId;
+        if (string.IsNullOrWhiteSpace(owner))
+            return Unauthorized(new { error = "unauthorized", action = "sign_in" });
+
+        var tenant = ReceptionistStore.Instance.ProvisionOrGetByOwner(
+            owner,
+            req.BusinessName,
+            req.OwnerName,
+            req.Phone,
+            req.Language);
         return Ok(ToTenantInfo(tenant));
+    }
+
+    private static bool FixedTimeEquals(string provided, string expected)
+    {
+        if (string.IsNullOrWhiteSpace(provided) || string.IsNullOrWhiteSpace(expected))
+            return false;
+        var a = System.Text.Encoding.UTF8.GetBytes(provided.Trim());
+        var b = System.Text.Encoding.UTF8.GetBytes(expected.Trim());
+        return a.Length == b.Length && CryptographicOperations.FixedTimeEquals(a, b);
     }
 
     [HttpGet]
