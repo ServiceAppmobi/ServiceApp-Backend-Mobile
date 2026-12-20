@@ -173,18 +173,149 @@ public class PaymentController : ApiControllerBase
     }
 
     [HttpGet]
-    [ApiAuthorize]
+    [ApiAuthorize(AccountType.ServiceProvider)]
     [Route("/api/Payment/promotion-policy")]
     public IActionResult GetPromotionPolicy()
     {
+        var details = _userDetailsRepository.GetByUserId(UserId);
+        if (details == null || !Guid.TryParse(details.UserIdCrm, out var providerContactId))
+            return ErrorResponse(CommonConsts.E501, HttpStatusCode.Unauthorized);
+        var price = _paymentRepository.GetPromotionPriceInfo(providerContactId);
+        var serviceArea = _accountRepository.GetServiceArea(providerContactId);
+        if (price == null || price.UnitAmountMinor <= 0)
+            return StatusCode((int)HttpStatusCode.ServiceUnavailable, new { error = "promotion_price_not_configured" });
         return Ok(new
         {
             enabled = true,
             minRadiusKm = 1,
-            maxRadiusKm = 50,
-            defaultRadiusKm = 10,
-            currency = "EUR"
+            maxRadiusKm = 100,
+            defaultRadiusKm = serviceArea.RadiusKm ?? 10,
+            minRecipients = 10,
+            minimumTotalAmountMinor = price.UnitAmountMinor * 10,
+            unitAmountMinor = price.UnitAmountMinor,
+            currency = price.Currency,
+            currencyDecimals = price.CurrencyDecimals,
+            paymentRequired = true,
+            paymentAvailable = true
         });
+    }
+
+    [HttpPost]
+    [ApiAuthorize(AccountType.ServiceProvider)]
+    [Route("/api/Payment/promotion-quote")]
+    public IActionResult GetPromotionQuote([FromBody] PromotionQuoteRequest request)
+    {
+        if (request == null || request.RecipientCount < 10 || request.RecipientCount > 1000)
+            return ErrorResponse(CommonConsts.E502, HttpStatusCode.BadRequest);
+        var details = _userDetailsRepository.GetByUserId(UserId);
+        if (details == null || !Guid.TryParse(details.UserIdCrm, out var providerContactId))
+            return ErrorResponse(CommonConsts.E501, HttpStatusCode.Unauthorized);
+        var price = _paymentRepository.GetPromotionPriceInfo(providerContactId);
+        if (price == null || price.UnitAmountMinor <= 0)
+            return StatusCode((int)HttpStatusCode.ServiceUnavailable, new { error = "promotion_price_not_configured" });
+        var total = checked(price.UnitAmountMinor * request.RecipientCount);
+        return Ok(new
+        {
+            recipientCount = request.RecipientCount,
+            totalAmountMinor = total,
+            amountMinor = total,
+            minimumTotalAmountMinor = price.UnitAmountMinor * 10,
+            unitAmountMinor = price.UnitAmountMinor,
+            minRecipients = 10,
+            currency = price.Currency,
+            currencyDecimals = price.CurrencyDecimals,
+            priceId = price.PriceId,
+            paymentRequired = true,
+            paymentAvailable = true
+        });
+    }
+
+    [HttpPost]
+    [ApiAuthorize(AccountType.ServiceProvider)]
+    [Route("/api/Payment/promotion-checkout")]
+    public async Task<IActionResult> CreatePromotionCheckout([FromBody] PromotionCheckoutRequest request, CancellationToken ct)
+    {
+        if (request == null || request.ServiceId == Guid.Empty || request.RecipientCount < 10 ||
+            request.RecipientCount > 1000 || string.IsNullOrWhiteSpace(request.IdempotencyKey))
+            return ErrorResponse(CommonConsts.E502, HttpStatusCode.BadRequest);
+
+        var details = _userDetailsRepository.GetByUserId(UserId);
+        if (details == null || !Guid.TryParse(details.UserIdCrm, out var providerContactId))
+            return ErrorResponse(CommonConsts.E501, HttpStatusCode.Unauthorized);
+
+        var price = _paymentRepository.GetPromotionPriceInfo(providerContactId);
+        if (price == null || price.UnitAmountMinor <= 0)
+            return StatusCode((int)HttpStatusCode.ServiceUnavailable, new { error = "promotion_price_not_configured" });
+
+        var expectedTotal = checked(price.UnitAmountMinor * request.RecipientCount);
+        var expectedCurrency = price.Currency?.ToLowerInvariant();
+        if (request.ExpectedTotalAmountMinor != expectedTotal ||
+            !string.Equals(request.ExpectedCurrency, expectedCurrency, StringComparison.OrdinalIgnoreCase) ||
+            !string.Equals(request.ExpectedPriceId, price.PriceId, StringComparison.Ordinal) ||
+            !request.ExpectedPaymentRequired)
+            return Conflict(new { error = "promotion_quote_conflict" });
+
+        var serviceArea = _accountRepository.GetServiceArea(providerContactId);
+        var availableRecipients = _serviceRepository.GetPromotionRecipients(providerContactId, serviceArea.RadiusKm ?? 10).Count;
+        if (availableRecipients < request.RecipientCount)
+            return BadRequest(new { error = "promotion_audience_too_small", recipientCount = availableRecipients });
+
+        var customerId = GetStripeCustomerId();
+        var intentResult = await _paymentRepository.CreatePromotionPaymentIntentAsync(customerId, providerContactId,
+            new SendServicePromotionRequest
+            {
+                ServiceTypeId = request.ServiceId,
+                RadiusKm = serviceArea.RadiusKm ?? 10,
+                MaxRecipients = request.RecipientCount,
+                Amount = expectedTotal,
+                Currency = expectedCurrency
+            }, ct, request.IdempotencyKey);
+
+        var intent = JObject.FromObject(intentResult);
+        var publishableKey = _configuration["AppSettings:StripePublishableKey"] ?? _configuration["Stripe:PublishableKey"];
+        return Ok(new
+        {
+            campaignId = intent["id"]?.ToString(),
+            clientSecret = intent["clientSecret"]?.ToString(),
+            currency = intent["currency"]?.ToString()?.ToUpperInvariant(),
+            totalAmountMinor = intent["amount"]?.Value<long>() ?? expectedTotal,
+            paymentRequired = true,
+            status = intent["status"]?.ToString(),
+            publishableKey
+        });
+    }
+
+    [HttpPost]
+    [ApiAuthorize(AccountType.ServiceProvider)]
+    [Route("/api/Payment/promotion-campaign/{campaignId}/verify")]
+    public async Task<IActionResult> VerifyPromotionCampaign([FromRoute] string campaignId, CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(campaignId)) return ErrorResponse(CommonConsts.E502, HttpStatusCode.BadRequest);
+        var intent = await _paymentRepository.GetPromotionPaymentIntentAsync(campaignId, ct);
+        if (intent.Metadata == null || !intent.Metadata.TryGetValue("purpose", out var purpose) ||
+            !string.Equals(purpose, "service_promotion", StringComparison.Ordinal))
+            return NotFound();
+        if (!string.Equals(intent.Status, "succeeded", StringComparison.OrdinalIgnoreCase))
+            return StatusCode((int)HttpStatusCode.PaymentRequired, new { campaignId, status = intent.Status, paymentRequired = true });
+        return Ok(new { campaignId, status = "succeeded", paymentRequired = true });
+    }
+
+    [HttpPost]
+    [ApiAuthorize(AccountType.ServiceProvider)]
+    [Route("/api/Payment/promotion-campaign/{campaignId}/cancel")]
+    public async Task<IActionResult> CancelPromotionCampaign([FromRoute] string campaignId, CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(campaignId)) return ErrorResponse(CommonConsts.E502, HttpStatusCode.BadRequest);
+        var intent = await _paymentRepository.GetPromotionPaymentIntentAsync(campaignId, ct);
+        if (intent.Metadata == null || !intent.Metadata.TryGetValue("purpose", out var purpose) ||
+            !string.Equals(purpose, "service_promotion", StringComparison.Ordinal))
+            return NotFound();
+        if (string.Equals(intent.Status, "succeeded", StringComparison.OrdinalIgnoreCase))
+            return Conflict(new { error = "promotion_payment_already_succeeded" });
+        if (string.Equals(intent.Status, "canceled", StringComparison.OrdinalIgnoreCase))
+            return Ok(new { campaignId, status = "canceled" });
+        var canceled = await _paymentRepository.CancelPromotionPaymentIntentAsync(campaignId, ct);
+        return Ok(new { campaignId, status = canceled.Status });
     }
 
     [HttpGet]
