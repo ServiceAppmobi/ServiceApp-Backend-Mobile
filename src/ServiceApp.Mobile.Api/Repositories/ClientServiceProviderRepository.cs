@@ -37,7 +37,7 @@ public interface IProviderOrderRepository
     BaseOperationResult AcceptOrder(Guid contactId, Guid orderId);
     BaseOperationResult RejectOrder(Guid contactId, Guid orderId);
     BaseOperationResult MarkOrderAsPaid(Guid contactId, Guid orderId);
-    decimal GetOrderAcceptCost(Guid contactId);
+    OrderAcceptCostModel GetOrderAcceptCost(Guid contactId);
 }
 
 public class ClientOrderRepository : IClientOrderRepository
@@ -326,6 +326,12 @@ public class ServiceRepository : IServiceRepository
     };
 }
 
+public sealed class OrderAcceptCostModel
+{
+    public decimal Price { get; set; }
+    public string Currency { get; set; }
+}
+
 public class ProviderOrderRepository : IProviderOrderRepository
 {
     private const int ActiveOrderInfoStatus = 1;
@@ -587,7 +593,52 @@ public class ProviderOrderRepository : IProviderOrderRepository
         });
     }
 
-    public decimal GetOrderAcceptCost(Guid contactId) => 0m;
+    public OrderAcceptCostModel GetOrderAcceptCost(Guid contactId)
+    {
+        var service = _crmFactory.CreateOrganizationService();
+        var accountId = ResolveProviderAccountId(service, contactId);
+        if (!accountId.HasValue) return null;
+
+        var account = service.Retrieve("account", accountId.Value, new ColumnSet("new_cennik"));
+        var priceList = account.GetAttributeValue<EntityReference>("new_cennik");
+        if (priceList == null) return null;
+
+        var query = new QueryExpression("productpricelevel")
+        {
+            ColumnSet = new ColumnSet("amount"),
+            Criteria = new FilterExpression
+            {
+                Conditions = { new ConditionExpression("pricelevelid", ConditionOperator.Equal, priceList.Id) }
+            }
+        };
+        var product = query.AddLink("product", "productid", "productid", JoinOperator.Inner);
+        product.Columns = new ColumnSet("name");
+        product.EntityAlias = "acceptanceProduct";
+        var currency = query.AddLink("transactioncurrency", "transactioncurrencyid", "transactioncurrencyid", JoinOperator.Inner);
+        currency.Columns = new ColumnSet("isocurrencycode");
+        currency.EntityAlias = "acceptanceCurrency";
+
+        var rows = service.RetrieveMultiple(query).Entities;
+        foreach (var row in rows)
+        {
+            var productName = row.GetAttributeValue<AliasedValue>("acceptanceProduct.name")?.Value as string;
+            if (!string.Equals(productName, "Akceptacja zlecenia usługi", StringComparison.Ordinal))
+                continue;
+
+            var amount = row.GetAttributeValue<Money>("amount")?.Value;
+            var currencyCode = row.GetAttributeValue<AliasedValue>("acceptanceCurrency.isocurrencycode")?.Value as string;
+            if (!amount.HasValue || string.IsNullOrWhiteSpace(currencyCode)) return null;
+
+            // Legacy mobile contract expresses the fee in minor currency units.
+            return new OrderAcceptCostModel
+            {
+                Price = Math.Round(amount.Value, 2) * 100m,
+                Currency = currencyCode
+            };
+        }
+
+        return null;
+    }
 
     private static Guid? ResolveProviderAccountId(IOrganizationService service, Guid contactId)
     {
