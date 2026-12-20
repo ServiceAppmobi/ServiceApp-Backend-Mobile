@@ -7,9 +7,6 @@ using RoyalApps.Repositories;
 using RoyalApps.Infrastructure.Notifications;
 using RoyalApps.Infrastructure.Localization;
 using RoyalApps.Areas.api.Models.NotificationsModel;
-using RoyalApps.Infrastructure.Notifications;
-using RoyalApps.Infrastructure.Localization;
-using RoyalApps.Areas.api.Models.NotificationsModel;
 
 namespace RoyalApps.Areas.API;
 
@@ -18,9 +15,6 @@ public class ClientController : ApiControllerBase
 {
     private readonly IClientOrderRepository _clientRepository;
     private readonly IUserDetailsRepository _userDetailsRepository;
-    private readonly INotificationsRepository _notificationsRepository;
-    private readonly IPushNotificationAdapter _pushNotifications;
-    private readonly ILocalizationService _localization;
     private readonly INotificationsRepository _notificationsRepository;
     private readonly IPushNotificationAdapter _pushNotifications;
     private readonly ILocalizationService _localization;
