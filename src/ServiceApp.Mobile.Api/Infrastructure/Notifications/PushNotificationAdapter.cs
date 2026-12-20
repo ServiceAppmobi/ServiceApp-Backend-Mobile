@@ -40,7 +40,21 @@ public sealed class PushNotificationAdapter : IPushNotificationAdapter
         {
             var messaging = await GetMessagingAsync(cancellationToken);
             var data = new Dictionary<string, string> { ["alert"] = message };
-            if (action != PushActionType.None) data[action.ToString()] = identifier;
+            if (action != PushActionType.None)
+            {
+                data[action.ToString()] = identifier;
+                if (Guid.TryParse(identifier, out _)) data["orderId"] = identifier;
+                var clientType = action switch
+                {
+                    PushActionType.ProviderServicePending => "NewEnquiry",
+                    PushActionType.ClientServiceAccepted => "OrderAccepted",
+                    PushActionType.ProviderServiceClosed => "OrderCompleted",
+                    PushActionType.ProviderServiceRating => "OrderRated",
+                    PushActionType.ServicePromotion => "ServicePromotion",
+                    _ => null
+                };
+                if (!string.IsNullOrWhiteSpace(clientType)) data["type"] = clientType;
+            }
 
             var sent = 0;
             foreach (var device in recipients)
