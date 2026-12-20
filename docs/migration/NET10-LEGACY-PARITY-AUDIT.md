@@ -149,3 +149,14 @@ These findings were confirmed by reading the legacy and target Receptionist/Paym
 - Tenant provisioning does not yet port the complete legacy Stripe/account-based recovery and safe paid-tenant relinking algorithm; the new logic intentionally avoids disclosing or stealing an unproven tenant.
 - Receptionist and Payment Stripe webhooks remain incomplete in target. Twilio status callback now has signature verification and call-state persistence, but the full Twilio lifecycle (including provider callback configuration, retries, and end-to-end usage reconciliation) still needs verification. No webhook URL should be switched to this backend.
 - Continue with full legacy parity and dedicated authorization/webhook integration tests before any production exposure.
+
+
+### Provider repository authorization regression found in the next pass
+
+- Target `ProviderController.GetCompletedOrderDetails`, `GetAcceptedOrderDetails`, and `GetPendingOrderDetails` call `GetOrderDetails(orderId)`; the target repository retrieves the CRM order by GUID without verifying that the authenticated provider is linked to it.
+- Target `ProviderOrderRepository.AcceptOrder` writes the authenticated CRM contact GUID into `new_firmaprzyjmujacazlecenie` as though it were an Account GUID, and does not verify the provider's active `new_z` dispatch record, inactive state, existing acceptance, or order availability.
+- Target `RejectOrder` changes the order status without verifying an active dispatch record for the provider. `MarkOrderAsPaid` changes the paid flag using only the order GUID and no provider ownership check.
+- This differs from legacy `ProviderRepository`: it resolves the provider's Account through `Account.PrimaryContactId`, validates the provider/order `new_z` relationship, checks inactive/already-accepted/closed/deleted states, and changes the correct CRM records. The legacy detail methods also filter by the provider's Account and acceptance/pending state.
+- These target methods must not be used as evidence of parity and should not be exposed as safe until the CRM ownership and state checks are ported. Do not paper over this by adding controller-only checks; enforce the relationship in the repository immediately before CRM mutations.
+- The target also currently reports an acceptance cost of `0m` and has no card/PIX acceptance checkout, verification, or cancellation contract. The legacy implementation resolves country-specific Stripe product/price, creates a PaymentIntent with order/provider metadata, verifies payment before final acceptance, and supports PIX. These operations remain open.
+
