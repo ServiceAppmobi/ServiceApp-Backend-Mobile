@@ -106,6 +106,21 @@ public class PaymentController : ApiControllerBase
 
     [HttpGet]
     [ApiAuthorize]
+    [Route("/api/Payment/promotion-policy")]
+    public IActionResult GetPromotionPolicy()
+    {
+        return Ok(new
+        {
+            enabled = true,
+            minRadiusKm = 1,
+            maxRadiusKm = 50,
+            defaultRadiusKm = 10,
+            currency = "EUR"
+        });
+    }
+
+    [HttpGet]
+    [ApiAuthorize]
     [Route("/api/Payment/promotion-audience")]
     public IActionResult GetPromotionAudience([FromQuery] double radius = 10, [FromQuery] double? latitude = null, [FromQuery] double? longitude = null)
     {
