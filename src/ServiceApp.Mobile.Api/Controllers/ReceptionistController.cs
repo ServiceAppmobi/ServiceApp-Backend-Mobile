@@ -626,7 +626,7 @@ public class ReceptionistController : ApiControllerBase
         if (string.IsNullOrWhiteSpace(authToken)
             || authToken.Contains("REPLACE_ON_SERVER", StringComparison.OrdinalIgnoreCase)
             || authToken.StartsWith("__", StringComparison.Ordinal))
-            return true; // Matches legacy behaviour in unconfigured local/dev environments.
+            return HttpContext.RequestServices.GetRequiredService<IWebHostEnvironment>().IsDevelopment();
 
         var signature = Request.Headers["X-Twilio-Signature"].FirstOrDefault();
         if (string.IsNullOrWhiteSpace(signature)) return false;
@@ -661,8 +661,33 @@ public class ReceptionistController : ApiControllerBase
 
     [HttpPost]
     [Route("/api/twilio/status")]
-    public IActionResult TwilioStatusWebhook()
+    [Route("/api/receptionist/twilio/status")]
+    public async Task<IActionResult> TwilioStatusWebhook()
     {
-        return Ok(new { received = true });
+        if (!await IsTwilioSignatureValidAsync())
+            return StatusCode(StatusCodes.Status403Forbidden, new { error = "invalid_twilio_signature" });
+
+        var form = Request.HasFormContentType ? await Request.ReadFormAsync() : null;
+        string ReadValue(string key) => form?[key].FirstOrDefault() ?? Request.Query[key].FirstOrDefault();
+        var tenantId = ReadValue("tenantId");
+        var callSid = ReadValue("CallSid");
+        var callStatus = (ReadValue("CallStatus") ?? string.Empty).Trim().ToLowerInvariant();
+
+        if (string.IsNullOrWhiteSpace(tenantId) || string.IsNullOrWhiteSpace(callSid))
+            return BadRequest(new { error = "missing_tenant_or_call_id" });
+
+        // The mobile receptionist UI uses the stable states answered/missed/callback.
+        // Twilio's terminal delivery states are normalized to that existing contract.
+        var normalizedStatus = callStatus switch
+        {
+            "no-answer" or "busy" or "failed" or "canceled" => "missed",
+            "completed" or "in-progress" or "ringing" or "queued" or "initiated" => "answered",
+            _ => null
+        };
+        if (normalizedStatus == null)
+            return BadRequest(new { error = "unsupported_call_status" });
+
+        var updated = ReceptionistStore.Instance.UpdateCallStatus(tenantId, callSid, normalizedStatus);
+        return updated ? Ok(new { received = true, updated = true }) : Ok(new { received = true, updated = false });
     }
 }
