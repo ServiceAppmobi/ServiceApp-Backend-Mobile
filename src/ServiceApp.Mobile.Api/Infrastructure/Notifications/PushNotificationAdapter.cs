@@ -78,7 +78,7 @@ public sealed class PushNotificationAdapter : IPushNotificationAdapter
             FirebaseApp app;
             try
             {
-                app = FirebaseApp.GetInstance(FirebaseApp.DefaultInstanceName);
+                app = FirebaseApp.GetInstance("[DEFAULT]");
             }
             catch (InvalidOperationException)
             {
