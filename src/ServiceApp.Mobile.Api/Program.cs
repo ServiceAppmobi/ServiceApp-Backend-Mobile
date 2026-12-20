@@ -24,6 +24,9 @@ builder.Services.AddScoped<INotificationsRepository, NotificationsRepository>();
 builder.Services.AddScoped<IDictionariesRepository, DictionariesRepository>();
 builder.Services.AddScoped<IRegisterRepository, RegisterRepository>();
 builder.Services.AddScoped<IAccountRepository, AccountRepository>();
+builder.Services.AddScoped<IClientOrderRepository, ClientOrderRepository>();
+builder.Services.AddScoped<IServiceRepository, ServiceRepository>();
+builder.Services.AddScoped<IProviderOrderRepository, ProviderOrderRepository>();
 
 // Controllers + exact legacy Newtonsoft.Json camelCase contract + global Api-Key filter
 builder.Services
