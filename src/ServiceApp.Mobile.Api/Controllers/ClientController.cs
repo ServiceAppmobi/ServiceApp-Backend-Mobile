@@ -110,4 +110,15 @@ public class ClientController : ApiControllerBase
         var result = _clientRepository.DeletePendingOrder(contactId.Value, request.OrderId);
         return result.IsSuccess ? NoContent() : BadRequest(result.ErrorMessage);
     }
+
+    private async Task NotifyProviderAsync(Guid orderId, PushActionType action, string messageKey)
+    {
+        var providerContactId = _clientRepository.GetOrderProviderContactId(orderId);
+        if (!providerContactId.HasValue) return;
+        var devices = _notificationsRepository.GetUserDeviceRegistrations(providerContactId.Value);
+        var message = _localization.GetString(messageKey, Culture);
+        await _pushNotifications.SendPushAsync(devices, message, action, orderId.ToString(), HttpContext.RequestAborted);
+    }
+
+
 }
