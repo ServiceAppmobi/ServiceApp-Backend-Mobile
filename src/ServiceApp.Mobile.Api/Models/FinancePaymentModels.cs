@@ -43,3 +43,29 @@ public class BraintreePaymentRequest
     public Guid? OrderId { get; set; }
     public string Description { get; set; }
 }
+
+public class PromotionQuoteRequest
+{
+    public int RecipientCount { get; set; }
+}
+
+public class PromotionCheckoutRequest
+{
+    public Guid ServiceId { get; set; }
+    public int RecipientCount { get; set; }
+    public long ExpectedTotalAmountMinor { get; set; }
+    public string ExpectedCurrency { get; set; }
+    public string ExpectedPriceId { get; set; }
+    public bool ExpectedPaymentRequired { get; set; }
+    public string IdempotencyKey { get; set; }
+}
+
+public class PromotionPriceInfo
+{
+    public long UnitAmountMinor { get; set; }
+    public string Currency { get; set; }
+    public string PriceId { get; set; }
+    public string ProductId { get; set; }
+    public string CountryName { get; set; }
+    public int CurrencyDecimals { get; set; }
+}
