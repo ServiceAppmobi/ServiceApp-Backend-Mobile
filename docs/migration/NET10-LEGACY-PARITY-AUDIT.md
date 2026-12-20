@@ -68,3 +68,48 @@ The target test file currently contains five tests: health, password-hash round-
 - No changes to AWS/Elastic Beanstalk, RDS, DNS, S3, Resend, Twilio account configuration, or other infrastructure.
 - No changes to iOS/Android clients to accommodate a changed backend contract.
 - No removal or regression of AI Receptionist functionality.
+
+
+## Second-pass security and integration findings (2026-12-20)
+
+These findings were confirmed by reading the legacy and target Receptionist/Payment controller source. Matching route names alone do not establish parity.
+
+### Critical: Receptionist tenant authorization is not preserved
+
+- Legacy ReceptionistController contains explicit tenant-ownership checks: AuthorizeTenant, HasValidTenantKey, BearerMatchesTenantOwner, and ownership-proof logic. Tenant endpoints call these checks before reading or mutating tenant data.
+- The target controller is class-level [AllowAnonymous]. Tenant endpoints including GetTenant, SaveConfig, RegisterPushToken, CreateLiveToken, ListCalls, UpdateCallStatus, ListBookings, forwarding, and billing access the tenant store without equivalent per-tenant authorization.
+- This is a security regression. Do not expose the target service to production traffic until the legacy tenant access model (per-tenant x-api-key OR valid owner bearer identity, plus safe relinking rules) is restored and tested.
+- Target ProvisionTenant also uses a simplified owner lookup/create flow and does not reproduce legacy authenticated-owner discovery, account linkage, safe relinking, Stripe ownership proof, and transient-Stripe retry handling. Supporting store/account interfaces must be ported and tested; copying helper methods alone is insufficient.
+
+### Critical: Receptionist Stripe webhook is a no-op in target
+
+- Legacy route: POST /api/billing/stripe-webhook. Legacy handler requires a configured webhook secret, reads the raw request body and Stripe signature header, verifies the event, and applies subscription/payment state changes to the Receptionist store.
+- Target route: POST /api/billing/webhook. Target handler only returns { received = true }; it does not verify the Stripe signature or process events.
+- Stripe may therefore consider events delivered while tenant subscription/payment state is never updated. Do not point the live Stripe webhook at this target handler. Restore signature verification and event processing before cutover, retaining the legacy URL as a compatibility alias.
+
+### Critical: Twilio callback behaviour is incomplete
+
+- Legacy voice callback route is /api/receptionist/twilio/voice (GET and POST). The legacy handler validates the Twilio request signature and performs call/tenant handling.
+- Target voice callback routes are /api/twilio/voice and /api/twilio/voice/{tenantId}; the current implementation directly emits TwiML without legacy signature validation and call-processing behaviour.
+- Legacy status callback is part of the call lifecycle; target /api/twilio/status simply returns { received = true }.
+- Callback authenticity and call lifecycle/usage side effects are not preserved. Restore signature verification, tenant/call resolution, status/usage/minutes processing, and failure handling. Keep newer routes only as additive aliases.
+
+### Critical: Payment webhook and provider acceptance operations are incomplete
+
+- Legacy PaymentController webhook at POST /api/Payment/webhook reads the raw payload and Stripe signature, calls paymentRepository.HandleStripeWebhookEvent, and maps Stripe errors to HTTP responses.
+- Target PaymentController.StripeWebhook only returns { received = true }; promotion notifications/payment state side effects are absent.
+- Legacy Provider exposes card acceptance checkout, acceptance verification, cancellation, and PIX acceptance payment operations. Target ProviderController does not expose these methods; it only has the simpler AcceptOrder and MarkOrderAsPaid flow. Legacy actions include provider/order ownership checks, availability/race handling, Stripe payment verification/cancellation, PIX payer validation, and push notification after successful acceptance.
+- Do not replace these operations with simplified methods. Port original repository operations and response contracts, including legacy route paths and status/error bodies.
+
+### Additional Receptionist verb mismatch
+
+- Legacy call status update is PATCH /api/tenants/{tenantId}/calls/{callId}; target currently exposes only PUT. Add PATCH compatibility without removing PUT, preserving legacy validation and response contract.
+
+### Safe remediation order
+
+1. Restore tenant authorization and secure provisioning/relinking before any public exposure.
+2. Restore both Stripe webhook implementations (Receptionist subscription lifecycle and general Payment/promotion lifecycle), with raw-body signature verification and idempotent event processing.
+3. Restore Twilio signature verification, voice/status processing, call/usage side effects, and the legacy callback route.
+4. Restore Provider acceptance card/verify/cancel/PIX operations and push side effects.
+5. Add route/auth/contract tests for all restored behaviour; run build and tests in CI.
+6. Continue remaining controller parity work. Production and infrastructure remain untouched throughout this branch work.
