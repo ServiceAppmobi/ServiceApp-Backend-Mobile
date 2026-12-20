@@ -21,6 +21,8 @@ public interface IPaymentRepository
     Task<object> CreatePaymentIntentAsync(string stripeCustomerId, BeginPaymentRequest request, CancellationToken ct = default);
     Task<object> CreatePromotionPaymentIntentAsync(string stripeCustomerId, Guid providerContactId, SendServicePromotionRequest request, CancellationToken ct = default, string idempotencyKey = null);
     PromotionPriceInfo GetPromotionPriceInfo(Guid providerContactId);
+    Task<Stripe.PaymentIntent> GetPromotionPaymentIntentAsync(string paymentIntentId, CancellationToken ct = default);
+    Task<Stripe.PaymentIntent> CancelPromotionPaymentIntentAsync(string paymentIntentId, CancellationToken ct = default);
     Task<object> ConfirmPaymentIntentAsync(string paymentIntentId, CancellationToken ct = default);
     Task<object> ListPaymentMethodsAsync(string stripeCustomerId, CancellationToken ct = default);
 }
@@ -207,6 +209,19 @@ public class PaymentRepository : IPaymentRepository
             currency = intent.Currency,
             validUntil
         };
+    }
+
+
+    public async Task<Stripe.PaymentIntent> GetPromotionPaymentIntentAsync(string paymentIntentId, CancellationToken ct = default)
+    {
+        var service = new PaymentIntentService(CreateStripeClient());
+        return await service.GetAsync(paymentIntentId, cancellationToken: ct);
+    }
+
+    public async Task<Stripe.PaymentIntent> CancelPromotionPaymentIntentAsync(string paymentIntentId, CancellationToken ct = default)
+    {
+        var service = new PaymentIntentService(CreateStripeClient());
+        return await service.CancelAsync(paymentIntentId, cancellationToken: ct);
     }
 
     public async Task<object> ConfirmPaymentIntentAsync(string paymentIntentId, CancellationToken ct = default)
