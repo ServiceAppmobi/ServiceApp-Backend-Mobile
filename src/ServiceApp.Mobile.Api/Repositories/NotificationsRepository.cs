@@ -13,7 +13,8 @@ public interface INotificationsRepository
 {
     BaseOperationResult RegisterOrUpdateDevice(DeviceRegistration deviceRegistration, Guid contactId, CultureInfo culture);
     BaseOperationResult DeleteDevice(string deviceId, Guid contactId, CultureInfo culture);
-    List<DeviceRegistration> GetUserDeviceRegistrations(Guid contactId);\n    List<DeviceRegistration> GetUserDeviceRegistrationsForServiceOrder(Guid orderId);
+    List<DeviceRegistration> GetUserDeviceRegistrations(Guid contactId);
+    List<DeviceRegistration> GetUserDeviceRegistrationsForServiceOrder(Guid orderId);
 }
 
 public class NotificationsRepository : INotificationsRepository
