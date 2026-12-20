@@ -30,6 +30,7 @@ public interface IServiceRepository
     List<ServiceGroupModel> GetServicesGroups(CultureInfo culture);
     List<ServiceIdModel> GetServices(Guid? groupId, CultureInfo culture);
     List<PromotionRecipientModel> GetPromotionRecipients(Guid providerId, double radiusKilometers, int? maxRecipients = null);
+    List<object> GetNearbyProviderMapPins(double latitude, double longitude, int radiusMeters);
     Task SendServicePromotionNotificationsAsync(IDictionary<string, string> metadata, CultureInfo culture, CancellationToken cancellationToken = default);
 }
 
