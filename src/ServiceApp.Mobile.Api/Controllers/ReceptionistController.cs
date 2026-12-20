@@ -552,15 +552,99 @@ public class ReceptionistController : ApiControllerBase
     }
 
     [HttpPost]
+    [HttpGet]
     [Route("/api/twilio/voice")]
     [Route("/api/twilio/voice/{tenantId}")]
-    public IActionResult TwilioVoiceWebhook([FromRoute] string tenantId = null)
+    [Route("/api/receptionist/twilio/voice")]
+    public async Task<IActionResult> TwilioVoiceWebhook([FromRoute] string tenantId = null)
     {
-        var host = Request.Host.Value;
-        var wsUrl = $"wss://{host}/Areas/api/Receptionist/TwilioMediaStreamHandler.ashx" +
-            (string.IsNullOrWhiteSpace(tenantId) ? string.Empty : $"?tenantId={Uri.EscapeDataString(tenantId)}");
-        var twiml = $"<?xml version=\"1.0\" encoding=\"UTF-8\"?><Response><Connect><Stream url=\"{wsUrl}\" /></Connect></Response>";
+        if (!await IsTwilioSignatureValidAsync())
+        {
+            var rejected = "<?xml version=\"1.0\" encoding=\"UTF-8\"?><Response><Hangup/></Response>";
+            return StatusCode(StatusCodes.Status403Forbidden, rejected);
+        }
+
+        var form = Request.HasFormContentType ? await Request.ReadFormAsync() : null;
+        string ReadValue(string key) => form?[key].FirstOrDefault() ?? Request.Query[key].FirstOrDefault();
+        var toNumber = ReadValue("To");
+        var forwardedFrom = ReadValue("ForwardedFrom");
+        var fromNumber = ReadValue("From") ?? string.Empty;
+        var callSid = ReadValue("CallSid") ?? Guid.NewGuid().ToString("D");
+        var explicitTenantId = Request.Query["tenantId"].FirstOrDefault() ?? tenantId;
+
+        var tenant = !string.IsNullOrWhiteSpace(explicitTenantId)
+            ? ReceptionistStore.Instance.GetTenant(explicitTenantId)
+            : (ReceptionistStore.Instance.FindTenantByPhoneNumber(forwardedFrom)
+                ?? ReceptionistStore.Instance.FindTenantByPhoneNumber(toNumber));
+
+        if (tenant == null)
+            tenant = ReceptionistStore.Instance.ProvisionOrGetByOwner("default-twilio", "ServiceApp", "", toNumber, "pt-BR");
+
+        var aiAllowed = HasPaidSubscription(tenant) && tenant.Config != null
+            && !string.Equals(tenant.Config.Mode, "manual", StringComparison.OrdinalIgnoreCase);
+        if (!aiAllowed)
+        {
+            if (tenant.Config != null && !string.IsNullOrWhiteSpace(tenant.Config.TransferNumber))
+            {
+                var transfer = System.Security.SecurityElement.Escape(tenant.Config.TransferNumber);
+                return Content($"<?xml version=\"1.0\" encoding=\"UTF-8\"?><Response><Dial>{transfer}</Dial></Response>", "application/xml");
+            }
+            return Content("<?xml version=\"1.0\" encoding=\"UTF-8\"?><Response><Hangup/></Response>", "application/xml");
+        }
+
+        var host = Request.Headers["X-Forwarded-Host"].FirstOrDefault()?.Split(',')[0].Trim();
+        if (string.IsNullOrWhiteSpace(host)) host = Request.Host.Value;
+        var wsUrl = $"wss://{host}/Areas/api/Receptionist/TwilioMediaStreamHandler.ashx";
+        var twiml = "<?xml version=\"1.0\" encoding=\"UTF-8\"?><Response><Connect><Stream url=\"" +
+            System.Security.SecurityElement.Escape(wsUrl) + "\">" +
+            "<Parameter name=\"tenantId\" value=\"" + System.Security.SecurityElement.Escape(tenant.TenantId) + "\" />" +
+            "<Parameter name=\"callerPhone\" value=\"" + System.Security.SecurityElement.Escape(fromNumber) + "\" />" +
+            "<Parameter name=\"callSid\" value=\"" + System.Security.SecurityElement.Escape(callSid) + "\" />" +
+            "</Stream></Connect></Response>";
         return Content(twiml, "application/xml");
+    }
+
+    private async Task<bool> IsTwilioSignatureValidAsync()
+    {
+        var cfg = HttpContext.RequestServices.GetRequiredService<IConfiguration>();
+        var authToken = cfg["Integrations:Twilio:AuthToken"]
+            ?? Environment.GetEnvironmentVariable("Integrations__Twilio__AuthToken")
+            ?? Environment.GetEnvironmentVariable("TWILIO_AUTH_TOKEN")
+            ?? cfg["TwilioAuthToken"];
+        if (string.IsNullOrWhiteSpace(authToken)
+            || authToken.Contains("REPLACE_ON_SERVER", StringComparison.OrdinalIgnoreCase)
+            || authToken.StartsWith("__", StringComparison.Ordinal))
+            return true; // Matches legacy behaviour in unconfigured local/dev environments.
+
+        var signature = Request.Headers["X-Twilio-Signature"].FirstOrDefault();
+        if (string.IsNullOrWhiteSpace(signature)) return false;
+        var form = Request.HasFormContentType ? await Request.ReadFormAsync() : null;
+        var suffix = new StringBuilder();
+        if (form != null)
+            foreach (var key in form.Keys.OrderBy(x => x, StringComparer.Ordinal))
+                suffix.Append(key).Append(form[key].ToString());
+
+        var pathAndQuery = Request.Path + Request.QueryString;
+        var candidates = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var host = Request.Headers["X-Forwarded-Host"].FirstOrDefault()?.Split(',')[0].Trim();
+        if (string.IsNullOrWhiteSpace(host)) host = Request.Host.Value;
+        candidates.Add("https://" + host + pathAndQuery);
+        candidates.Add("http://" + host + pathAndQuery);
+        var publicBase = cfg["AppSettings:HostUrl"] ?? cfg["HostUrl"] ?? Environment.GetEnvironmentVariable("HOST_URL");
+        if (Uri.TryCreate(publicBase, UriKind.Absolute, out var publicUri))
+            candidates.Add(publicUri.GetLeftPart(UriPartial.Authority) + pathAndQuery);
+
+        using var hmac = new HMACSHA1(Encoding.UTF8.GetBytes(authToken.Trim()));
+        foreach (var candidate in candidates)
+        {
+            var hash = hmac.ComputeHash(Encoding.UTF8.GetBytes(candidate + suffix));
+            var expected = Convert.ToBase64String(hash);
+            var left = Encoding.UTF8.GetBytes(expected);
+            var right = Encoding.UTF8.GetBytes(signature.Trim());
+            if (left.Length == right.Length && CryptographicOperations.FixedTimeEquals(left, right))
+                return true;
+        }
+        return false;
     }
 
     [HttpPost]
