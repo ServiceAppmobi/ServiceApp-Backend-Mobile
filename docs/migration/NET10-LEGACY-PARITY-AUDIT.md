@@ -141,10 +141,11 @@ These findings were confirmed by reading the legacy and target Receptionist/Paym
 
 ### Twilio voice compatibility progress
 
-- Twilio incoming voice endpoint now restores the legacy route alias `/api/receptionist/twilio/voice` (GET/POST), validates `X-Twilio-Signature` using HMAC-SHA1 over the public URL and sorted form parameters when an auth token is configured, resolves tenant by explicit tenant id or forwarded/destination phone, applies the paid-subscription + non-manual-mode gate, supports transfer/hangup fallback, and passes tenant/caller/call identifiers to the secure WebSocket stream. Signature comparison is constant-time. Full Twilio callback lifecycle and call persistence still require parity work; the current status callback is not yet a replacement for the legacy call processing.
+- Twilio incoming voice endpoint restores the legacy route alias `/api/receptionist/twilio/voice` (GET/POST), validates `X-Twilio-Signature` using HMAC-SHA1 over the public URL and sorted form parameters, resolves tenant by explicit tenant id or forwarded/destination phone, applies the paid-subscription + non-manual-mode gate, supports transfer/hangup fallback, and passes tenant/caller/call identifiers to the existing Gemini/Twilio WebSocket bridge. Signature comparison is constant-time. Missing/placeholder auth token now bypasses signature validation only in Development; other environments fail closed.
+- Twilio status callback now supports `/api/twilio/status` and legacy alias `/api/receptionist/twilio/status`, verifies the same Twilio signature, requires tenant id + CallSid, normalizes Twilio terminal states to the mobile UI's existing `answered`/`missed` values, and updates the matching tenant call record through `ReceptionistStore.UpdateCallStatus`. Unknown states and missing identifiers are rejected; an unmatched call is acknowledged without falsely claiming it was updated.
 
 ### Still open
 
 - Tenant provisioning does not yet port the complete legacy Stripe/account-based recovery and safe paid-tenant relinking algorithm; the new logic intentionally avoids disclosing or stealing an unproven tenant.
-- Receptionist and Payment Stripe webhooks remain incomplete in target; Twilio callbacks remain incomplete. No webhook URL should be switched to this backend.
+- Receptionist and Payment Stripe webhooks remain incomplete in target. Twilio status callback now has signature verification and call-state persistence, but the full Twilio lifecycle (including provider callback configuration, retries, and end-to-end usage reconciliation) still needs verification. No webhook URL should be switched to this backend.
 - Continue with full legacy parity and dedicated authorization/webhook integration tests before any production exposure.
