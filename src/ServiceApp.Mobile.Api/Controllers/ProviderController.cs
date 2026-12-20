@@ -142,4 +142,37 @@ public class ProviderController : ApiControllerBase
     }
 
 
+
+    [HttpGet]
+    [ApiAuthorize(AccountType.ServiceProvider)]
+    [Route("Arrival/Orders")]
+    public IActionResult GetArrivalOrders()
+    {
+        var contactId = GetContactId();
+        if (!contactId.HasValue) return ErrorResponse(CommonConsts.E501, HttpStatusCode.Unauthorized);
+        return Ok(_providerRepository.GetArrivalOrders(contactId.Value));
+    }
+
+    [HttpPost]
+    [ApiAuthorize(AccountType.ServiceProvider)]
+    [Route("Arrival/{orderId:guid}/Location")]
+    public IActionResult UploadArrivalLocation([FromRoute] Guid orderId, [FromBody] ArrivalLocationRequest request)
+    {
+        if (request == null || orderId == Guid.Empty || !double.IsFinite(request.Latitude) ||
+            !double.IsFinite(request.Longitude) || Math.Abs(request.Latitude) > 90 ||
+            Math.Abs(request.Longitude) > 180 || request.Accuracy < 0)
+            return ErrorResponse(CommonConsts.E502, HttpStatusCode.BadRequest);
+
+        var contactId = GetContactId();
+        if (!contactId.HasValue) return ErrorResponse(CommonConsts.E501, HttpStatusCode.Unauthorized);
+        if (!_providerRepository.IsActiveAcceptedOrder(contactId.Value, orderId))
+            return Ok(new { received = false, stop = true, status = "canceled" });
+
+        // No provider-location CRM field/entity exists in the migrated schema yet.
+        // Do not overwrite the customer's fixed service-address coordinates.
+        return StatusCode((int)HttpStatusCode.ServiceUnavailable,
+            new { error = "arrival_location_storage_not_configured" });
+    }
+
+
 }
