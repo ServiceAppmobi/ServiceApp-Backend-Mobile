@@ -129,3 +129,22 @@ public class AcceptancePixRequest
     public Guid OrderId { get; set; }
     public string TaxId { get; set; }
 }
+
+public class PromotionRecipientModel
+{
+    public Guid id { get; set; }
+    public string displayName { get; set; }
+    public string city { get; set; }
+    public double distanceKilometers { get; set; }
+}
+
+public class PromotionPushPayload
+{
+    public Guid promotionId { get; set; }
+    public Guid serviceId { get; set; }
+    public string serviceName { get; set; }
+    public Guid providerContactId { get; set; }
+    public string providerName { get; set; }
+    public string description { get; set; }
+    public DateTime validUntil { get; set; }
+}
