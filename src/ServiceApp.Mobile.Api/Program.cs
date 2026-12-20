@@ -19,6 +19,9 @@ builder.Services.AddSingleton<ICrmClientFactory, CrmClientFactory>();
 builder.Services.AddScoped<ILegacyIdentityService, LegacyIdentityService>();
 builder.Services.AddSingleton<IOAuthTokenService, OAuthTokenService>();
 builder.Services.AddScoped<IHomeAccountLookupRepository, HomeAccountLookupRepository>();
+builder.Services.AddScoped<IUserDetailsRepository, UserDetailsRepository>();
+builder.Services.AddScoped<INotificationsRepository, NotificationsRepository>();
+builder.Services.AddScoped<IDictionariesRepository, DictionariesRepository>();
 
 // Controllers + exact legacy Newtonsoft.Json camelCase contract + global Api-Key filter
 builder.Services
