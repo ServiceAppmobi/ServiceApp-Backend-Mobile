@@ -12,6 +12,18 @@ namespace RoyalApps.Areas.API;
 [AllowAnonymous]
 public class ReceptionistController : ApiControllerBase
 {
+    private static bool HasPaidSubscription(ReceptionistTenantRecord tenant)
+    {
+        if (tenant == null || string.IsNullOrWhiteSpace(tenant.PlanId)) return false;
+        if (string.Equals(tenant.PlanId, "free", StringComparison.OrdinalIgnoreCase)) return false;
+        if (tenant.PaymentFailed) return false;
+        if (string.Equals(tenant.SubscriptionStatus, "canceled", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(tenant.SubscriptionStatus, "unpaid", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(tenant.SubscriptionStatus, "incomplete_expired", StringComparison.OrdinalIgnoreCase)) return false;
+        if (tenant.PaidUntilUtc.HasValue && tenant.PaidUntilUtc.Value <= DateTime.UtcNow) return false;
+        return tenant.MinutesUsed < tenant.MinutesLimit;
+    }
+
     private Stripe.StripeClient CreateStripeClient()
     {
         var cfg = HttpContext.RequestServices.GetRequiredService<IConfiguration>();
