@@ -2,19 +2,29 @@ namespace RoyalApps.Areas.api.Models.AccountModel;
 
 public class UserProfileExtend
 {
+    public string UserId { get; set; }
     public Guid? Id { get; set; }
     public string Login { get; set; }
+    public string Name { get; set; }
     public string FirstName { get; set; }
     public string LastName { get; set; }
     public string Email { get; set; }
     public string Phone { get; set; }
     public string CountryId { get; set; }
+    public string Street { get; set; }
+    public string Number { get; set; }
     public string Address { get; set; }
     public string City { get; set; }
     public string PostalCode { get; set; }
+    public string AccountType { get; set; }
     public int? AccountTypeId { get; set; }
+    public double? Lat { get; set; }
+    public double? Lng { get; set; }
+    public bool OrderAcceptingFee { get; set; }
+    public bool ConvertBalance { get; set; }
     public string StripeCustomerId { get; set; }
     public string PhotoBase64 { get; set; }
+    public List<object> Apartments { get; set; } = new();
 }
 
 public class ChangePasswordRequest

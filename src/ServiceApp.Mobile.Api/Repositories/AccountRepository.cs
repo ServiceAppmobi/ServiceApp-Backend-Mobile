@@ -37,8 +37,8 @@ public class AccountRepository : IAccountRepository
         var service = _crmFactory.CreateOrganizationService();
         var cols = new ColumnSet(
             "contactid", "middlename", "firstname", "lastname", "emailaddress1",
-            "mobilephone", "address1_line1", "address1_city",
-            "address1_postalcode", "new_stanowisko", "entityimage");
+            "mobilephone", "new_ulica", "new_budynek", "new_miejscowosc",
+            "new_kodpocztowy", "new_kraj", "new_stanowisko", "new_latgeo", "new_lnggeo", "entityimage");
 
         var entity = service.Retrieve("contact", contactId, cols);
         return MapContact(entity);
@@ -51,8 +51,8 @@ public class AccountRepository : IAccountRepository
         {
             ColumnSet = new ColumnSet(
                 "contactid", "middlename", "firstname", "lastname", "emailaddress1",
-                "mobilephone", "address1_line1", "address1_city",
-                "address1_postalcode", "new_stanowisko"),
+                "mobilephone", "new_ulica", "new_budynek", "new_miejscowosc",
+                "new_kodpocztowy", "new_kraj", "new_stanowisko", "new_latgeo", "new_lnggeo"),
             TopCount = 1,
             Criteria = new FilterExpression
             {
@@ -69,13 +69,17 @@ public class AccountRepository : IAccountRepository
         var service = _crmFactory.CreateOrganizationService();
         var entity = new Entity("contact", contactId);
 
-        if (profile.FirstName != null) entity["firstname"] = profile.FirstName;
+        var firstName = profile.Name ?? profile.FirstName;
+        if (firstName != null) entity["firstname"] = firstName;
         if (profile.LastName != null) entity["lastname"] = profile.LastName;
         if (profile.Email != null) entity["emailaddress1"] = profile.Email;
         if (profile.Phone != null) entity["mobilephone"] = profile.Phone;
-        if (profile.Address != null) entity["address1_line1"] = profile.Address;
-        if (profile.City != null) entity["address1_city"] = profile.City;
-        if (profile.PostalCode != null) entity["address1_postalcode"] = profile.PostalCode;
+        if (profile.Street != null) entity["new_ulica"] = profile.Street;
+        if (profile.Number != null) entity["new_budynek"] = profile.Number;
+        if (profile.City != null) entity["new_miejscowosc"] = profile.City;
+        if (profile.PostalCode != null) entity["new_kodpocztowy"] = profile.PostalCode;
+        if (Guid.TryParse(profile.CountryId, out var countryId))
+            entity["new_kraj"] = new EntityReference("new_panstwo", countryId);
 
         service.Update(entity);
         return new BaseOperationResult(true);
@@ -140,7 +144,7 @@ public class AccountRepository : IAccountRepository
         var customer = await customerService.CreateAsync(new CustomerCreateOptions
         {
             Email = profile.Email,
-            Name = $"{profile.FirstName} {profile.LastName}".Trim(),
+            Name = $"{profile.Name} {profile.LastName}".Trim(),
             Phone = profile.Phone
         }, cancellationToken: ct);
 
@@ -150,18 +154,33 @@ public class AccountRepository : IAccountRepository
     private static UserProfileExtend MapContact(Entity entity)
     {
         var imageBytes = entity.GetAttributeValue<byte[]>("entityimage");
+        var firstName = entity.GetAttributeValue<string>("firstname");
+        var street = entity.GetAttributeValue<string>("new_ulica");
+        var number = entity.GetAttributeValue<string>("new_budynek");
+        var city = entity.GetAttributeValue<string>("new_miejscowosc");
+        var postal = entity.GetAttributeValue<string>("new_kodpocztowy");
+        var accountTypeVal = entity.GetAttributeValue<OptionSetValue>("new_stanowisko")?.Value;
+
         return new UserProfileExtend
         {
+            UserId = entity.Id.ToString(),
             Id = entity.Id,
             Login = entity.GetAttributeValue<string>("middlename"),
-            FirstName = entity.GetAttributeValue<string>("firstname"),
+            Name = firstName,
+            FirstName = firstName,
             LastName = entity.GetAttributeValue<string>("lastname"),
             Email = entity.GetAttributeValue<string>("emailaddress1"),
             Phone = entity.GetAttributeValue<string>("mobilephone"),
-            Address = entity.GetAttributeValue<string>("address1_line1"),
-            City = entity.GetAttributeValue<string>("address1_city"),
-            PostalCode = entity.GetAttributeValue<string>("address1_postalcode"),
-            AccountTypeId = entity.GetAttributeValue<OptionSetValue>("new_stanowisko")?.Value,
+            CountryId = entity.GetAttributeValue<EntityReference>("new_kraj")?.Id.ToString(),
+            Street = street,
+            Number = number,
+            Address = $"{street} {number}".Trim(),
+            City = city,
+            PostalCode = postal,
+            AccountType = accountTypeVal?.ToString(),
+            AccountTypeId = accountTypeVal,
+            Lat = entity.GetAttributeValue<double?>("new_latgeo"),
+            Lng = entity.GetAttributeValue<double?>("new_lnggeo"),
             PhotoBase64 = imageBytes != null ? Convert.ToBase64String(imageBytes) : null
         };
     }
