@@ -148,3 +148,23 @@ public class PromotionPushPayload
     public string description { get; set; }
     public DateTime validUntil { get; set; }
 }
+
+public class ArrivalOrderModel
+{
+    public Guid id { get; set; }
+    public double latitude { get; set; }
+    public double longitude { get; set; }
+    public bool active { get; set; }
+    public DateTime? dayStartUtc { get; set; }
+    public DateTime? dayEndUtc { get; set; }
+    public DateTime? appointmentUtc { get; set; }
+}
+
+public class ArrivalLocationRequest
+{
+    public double Latitude { get; set; }
+    public double Longitude { get; set; }
+    public double Accuracy { get; set; }
+    public DateTime? CapturedUtc { get; set; }
+    public bool Mock { get; set; }
+}
