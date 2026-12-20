@@ -329,18 +329,29 @@ public class ProviderOrderRepository : IProviderOrderRepository
 
     public ProviderOrderRepository(ICrmClientFactory crmFactory) => _crmFactory = crmFactory;
 
-    public List<OrderSummaryModel> GetProviderOrders(Guid accountId, int statusCode)
+    public List<OrderSummaryModel> GetProviderOrders(Guid contactId, int statusCode)
     {
         var service = _crmFactory.CreateOrganizationService();
+        var acctQuery = new QueryExpression("account")
+        {
+            ColumnSet = new ColumnSet("accountid"),
+            TopCount = 1,
+            Criteria = new FilterExpression
+            {
+                Conditions = { new ConditionExpression("primarycontactid", ConditionOperator.Equal, contactId) }
+            }
+        };
+        var acct = service.RetrieveMultiple(acctQuery).Entities.FirstOrDefault();
+        var filterAccountId = acct != null ? acct.Id : contactId;
+
         var query = new QueryExpression("new_zlecenieuslugi")
         {
-            ColumnSet = new ColumnSet(
-                "new_zlecenieuslugiid", "new_name", "createdon",
-                "new_datarozpoczeciazlecenia", "statuscode", "new_zadowoleniezuslugi"),
+            ColumnSet = new ColumnSet(true),
             Criteria = new FilterExpression
             {
                 Conditions =
                 {
+                    new ConditionExpression("new_firmaprzyjmujacazlecenie", ConditionOperator.Equal, filterAccountId),
                     new ConditionExpression("statuscode", ConditionOperator.Equal, statusCode)
                 }
             },

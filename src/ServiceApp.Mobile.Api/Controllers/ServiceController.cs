@@ -75,10 +75,12 @@ public class ServiceController : ApiControllerBase
         return Ok(_serviceRepository.GetServicesGroups(Culture));
     }
 
+    [HttpGet]
     [HttpPost]
-    public IActionResult GetServices([FromBody] TypeServiceModel request)
+    public IActionResult GetServices([FromQuery] string serviceGroupId = null, [FromBody] TypeServiceModel request = null)
     {
-        Guid? groupId = Guid.TryParse(request?.ServiceGroupId, out var g) ? g : null;
+        var rawId = !string.IsNullOrWhiteSpace(request?.ServiceGroupId) ? request.ServiceGroupId : serviceGroupId;
+        Guid? groupId = Guid.TryParse(rawId, out var g) ? g : null;
         return Ok(_serviceRepository.GetServices(groupId, Culture));
     }
 

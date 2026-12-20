@@ -36,7 +36,21 @@ public class AccountRepository : IAccountRepository
     {
         var service = _crmFactory.CreateOrganizationService();
         var entity = service.Retrieve("contact", contactId, new ColumnSet(true));
-        return MapContact(entity);
+        var profile = MapContact(entity);
+        var countryRef = entity.GetAttributeValue<EntityReference>("new_kraj");
+        if (countryRef != null)
+        {
+            try
+            {
+                var countryEntity = service.Retrieve("new_panstwo", countryRef.Id, new ColumnSet("new_aireceptionist"));
+                profile.AiReceptionist = countryEntity.GetAttributeValue<bool?>("new_aireceptionist") == true;
+            }
+            catch
+            {
+                profile.AiReceptionist = false;
+            }
+        }
+        return profile;
     }
 
     public UserProfileExtend GetUserDataByPhone(string phoneNumber)

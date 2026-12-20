@@ -24,6 +24,7 @@ public class UserProfileExtend
     public bool ConvertBalance { get; set; }
     public string StripeCustomerId { get; set; }
     public string PhotoBase64 { get; set; }
+    public bool AiReceptionist { get; set; }
     public List<object> Apartments { get; set; } = new();
 }
 
