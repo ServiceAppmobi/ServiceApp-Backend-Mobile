@@ -23,7 +23,7 @@ public class ProviderController : ApiControllerBase
     private Guid? GetAccountId()
     {
         var details = _userDetailsRepository.GetByUserId(UserId);
-        return details != null && Guid.TryParse(details.AccountIdCrm, out var id) ? id : null;
+        return details != null && Guid.TryParse(details.UserIdCrm, out var id) ? id : null;
     }
 
     [HttpGet]
