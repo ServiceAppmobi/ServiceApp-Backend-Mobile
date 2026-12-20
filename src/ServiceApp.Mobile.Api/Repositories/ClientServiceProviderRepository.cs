@@ -30,6 +30,8 @@ public interface IServiceRepository
 public interface IProviderOrderRepository
 {
     List<OrderSummaryModel> GetProviderOrders(Guid contactId, int infoStatusCode);
+    List<OrderSummaryModel> GetPendingOrders(Guid contactId);
+    List<OrderSummaryModel> GetAcceptedOrders(Guid contactId);
     OrderSummaryModel GetAcceptedOrderDetails(Guid contactId, Guid orderId);
     OrderSummaryModel GetPendingOrderDetails(Guid contactId, Guid orderId);
     BaseOperationResult AcceptOrder(Guid contactId, Guid orderId);
@@ -327,7 +329,7 @@ public class ServiceRepository : IServiceRepository
 public class ProviderOrderRepository : IProviderOrderRepository
 {
     private const int ActiveOrderInfoStatus = 1;
-    private const int InactiveOrderInfoStatus = 2;
+    private const int InactiveOrderInfoStatus = 100000000;
     private const int AcceptedOrderStatus = 1;
     private const int ClosedOrderStatus = 100000000;
     private const int DeletedOrderStatus = 100000001;
@@ -336,6 +338,68 @@ public class ProviderOrderRepository : IProviderOrderRepository
     private readonly ICrmClientFactory _crmFactory;
 
     public ProviderOrderRepository(ICrmClientFactory crmFactory) => _crmFactory = crmFactory;
+
+    public List<OrderSummaryModel> GetAcceptedOrders(Guid contactId)
+    {
+        var service = _crmFactory.CreateOrganizationService();
+        var accountId = ResolveProviderAccountId(service, contactId);
+        if (!accountId.HasValue) return new List<OrderSummaryModel>();
+
+        // Mirrors legacy GetAcceptedOrders: an order is accepted only when
+        // assigned to this provider, active, and explicitly confirmed.
+        var query = new QueryExpression("new_zlecenieuslugi")
+        {
+            ColumnSet = new ColumnSet(true),
+            Criteria = new FilterExpression
+            {
+                Conditions =
+                {
+                    new ConditionExpression("new_firmaprzyjmujacazlecenie", ConditionOperator.Equal, accountId.Value),
+                    new ConditionExpression("statuscode", ConditionOperator.Equal, AcceptedOrderStatus),
+                    new ConditionExpression("new_potwierdzenieprzyjeciazlecenia", ConditionOperator.Equal, true)
+                }
+            }
+        };
+        query.AddOrder("new_datarozpoczeciazlecenia", OrderType.Descending);
+        return service.RetrieveMultiple(query).Entities.Select(ClientOrderRepository.MapOrder).ToList();
+    }
+
+    public List<OrderSummaryModel> GetPendingOrders(Guid contactId)
+    {
+        var service = _crmFactory.CreateOrganizationService();
+        var accountId = ResolveProviderAccountId(service, contactId);
+        if (!accountId.HasValue) return new List<OrderSummaryModel>();
+
+        // The legacy pending list is sourced from active new_z dispatch records,
+        // not from orders already assigned to the provider account.
+        var query = new QueryExpression("new_zlecenieuslugi")
+        {
+            ColumnSet = new ColumnSet(true),
+            Distinct = true
+        };
+        var dispatch = query.AddLink("new_z", "new_zlecenieuslugiid", "new_informacjawysanadofirmid", JoinOperator.Inner);
+        dispatch.LinkCriteria = new FilterExpression
+        {
+            Conditions =
+            {
+                new ConditionExpression("new_informacjawysanado", ConditionOperator.Equal, accountId.Value),
+                new ConditionExpression("statuscode", ConditionOperator.Equal, ActiveOrderInfoStatus),
+                new ConditionExpression("new_potwierdzenieprzyjecia", ConditionOperator.NotNull)
+            }
+        };
+        var pendingConfirmation = new FilterExpression(LogicalOperator.Or);
+        pendingConfirmation.AddCondition("new_potwierdzenieprzyjecia", ConditionOperator.Equal, false);
+        var paymentStarted = new FilterExpression(LogicalOperator.And);
+        paymentStarted.AddCondition("new_potwierdzenieprzyjecia", ConditionOperator.Equal, true);
+        paymentStarted.AddCondition("new_rozpoczeta_platnosc", ConditionOperator.Equal, true);
+        pendingConfirmation.AddFilter(paymentStarted);
+        query.Criteria.AddFilter(pendingConfirmation);
+        query.Criteria.AddCondition("statuscode", ConditionOperator.Equal, AcceptedOrderStatus);
+        query.Criteria.AddCondition("new_potwierdzenieprzyjeciazlecenia", ConditionOperator.Equal, false);
+        query.AddOrder("new_datarozpoczeciazlecenia", OrderType.Descending);
+
+        return service.RetrieveMultiple(query).Entities.Select(ClientOrderRepository.MapOrder).ToList();
+    }
 
     public List<OrderSummaryModel> GetProviderOrders(Guid contactId, int statusCode)
     {
