@@ -98,6 +98,18 @@ app.Use(async (context, next) =>
             context.Request.Method, context.Request.Path, context.Response.StatusCode, context.Response.ContentLength);
     }
 });
+app.UseWebSockets();
+app.Map("/Areas/api/Receptionist/TwilioMediaStreamHandler.ashx", async context =>
+{
+    if (!context.WebSockets.IsWebSocketRequest)
+    {
+        context.Response.StatusCode = StatusCodes.Status400BadRequest;
+        return;
+    }
+    using var ws = await context.WebSockets.AcceptWebSocketAsync();
+    var bridge = new RoyalApps.Areas.api.Receptionist.GeminiTwilioBridge(ws);
+    await bridge.RunAsync();
+});
 app.MapControllers();
 
 app.Run();
