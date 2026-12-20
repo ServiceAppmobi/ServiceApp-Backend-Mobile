@@ -1,4 +1,7 @@
 using System.Security.Cryptography;
+using System.Text;
+using Newtonsoft.Json.Linq;
+using Stripe;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using RoyalApps.Areas.api.Receptionist;
@@ -488,9 +491,64 @@ public class ReceptionistController : ApiControllerBase
 
     [HttpPost]
     [Route("/api/billing/webhook")]
-    public IActionResult StripeWebhook()
+    [Route("/api/billing/stripe-webhook")]
+    public async Task<IActionResult> StripeWebhook()
     {
-        return Ok(new { received = true });
+        var cfg = HttpContext.RequestServices.GetRequiredService<IConfiguration>();
+        var webhookSecret = cfg["AppSettings:StripeWebhookSecret"]
+            ?? cfg["Stripe:WebhookSecret"]
+            ?? Environment.GetEnvironmentVariable("AppSettings__StripeWebhookSecret")
+            ?? Environment.GetEnvironmentVariable("STRIPE_WEBHOOK_SECRET");
+
+        if (string.IsNullOrWhiteSpace(webhookSecret)
+            || webhookSecret.Contains("REPLACE_ON_SERVER", StringComparison.OrdinalIgnoreCase)
+            || webhookSecret.TrimStart().StartsWith("__", StringComparison.Ordinal))
+        {
+            return StatusCode(StatusCodes.Status503ServiceUnavailable,
+                new { error = "stripe_webhook_secret_not_configured" });
+        }
+
+        var signature = Request.Headers["Stripe-Signature"].FirstOrDefault();
+        if (string.IsNullOrWhiteSpace(signature))
+            return BadRequest(new { error = "stripe_signature_missing" });
+
+        using var reader = new StreamReader(Request.Body, Encoding.UTF8, leaveOpen: true);
+        var payload = await reader.ReadToEndAsync();
+        if (string.IsNullOrWhiteSpace(payload))
+            return BadRequest(new { error = "stripe_payload_empty" });
+
+        Stripe.Event stripeEvent;
+        try
+        {
+            stripeEvent = EventUtility.ConstructEvent(payload, signature, webhookSecret);
+        }
+        catch (StripeException)
+        {
+            return BadRequest(new { error = "stripe_signature_invalid" });
+        }
+        catch (Exception)
+        {
+            return BadRequest(new { error = "stripe_payload_invalid" });
+        }
+
+        // These are the exact legacy event families that mutate Receptionist
+        // subscription/payment state. Until their idempotent store updates are
+        // ported, do not acknowledge them as successfully fulfilled.
+        var requiresLegacyProcessing = stripeEvent.Type is
+            "invoice.paid" or
+            "invoice.payment_failed" or
+            "customer.subscription.updated" or
+            "customer.subscription.deleted" or
+            "payment_intent.succeeded" or
+            "payment_intent.payment_failed";
+
+        if (requiresLegacyProcessing)
+        {
+            return StatusCode(StatusCodes.Status503ServiceUnavailable,
+                new { error = "receptionist_billing_event_processing_not_available" });
+        }
+
+        return Ok();
     }
 
     [HttpPost]
