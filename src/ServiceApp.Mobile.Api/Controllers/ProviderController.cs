@@ -62,8 +62,8 @@ public class ProviderController : ApiControllerBase
         if (!contactId.HasValue) return ErrorResponse(CommonConsts.E501, HttpStatusCode.Unauthorized);
         var result = _providerRepository.AcceptOrder(contactId.Value, request.OrderId);
         if (!result.IsSuccess) return BadRequest(result.ErrorMessage);
-        await NotifyClientAsync(request.OrderId, PushActionType.None, null);
-        return NoContent();
+        var notification = await NotifyClientAsync(request.OrderId, PushActionType.None, null);
+        return Ok(new { sendPushResult = notification.SendResult, deviceRegistrations = notification.Devices });
     }
 
     [HttpPost]
@@ -73,9 +73,7 @@ public class ProviderController : ApiControllerBase
         var contactId = GetContactId();
         if (!contactId.HasValue) return ErrorResponse(CommonConsts.E501, HttpStatusCode.Unauthorized);
         var result = _providerRepository.MarkOrderAsPaid(contactId.Value, request.OrderId);
-        if (!result.IsSuccess) return BadRequest(result.ErrorMessage);
-        await NotifyClientAsync(request.OrderId, PushActionType.ClientServiceAccepted, request.OrderId.ToString());
-        return NoContent();
+        return result.IsSuccess ? NoContent() : BadRequest(result.ErrorMessage);
     }
 
     [HttpPost]
@@ -132,13 +130,14 @@ public class ProviderController : ApiControllerBase
         return Ok(_providerRepository.GetOrderAcceptCost(contactId.Value));
     }
 
-    private async Task NotifyClientAsync(Guid orderId, PushActionType action, string identifier)
+    private async Task<(string SendResult, List<DeviceRegistration> Devices)> NotifyClientAsync(Guid orderId, PushActionType action, string identifier)
     {
         var clientContactId = _providerRepository.GetOrderClientContactId(orderId);
-        if (!clientContactId.HasValue) return;
+        if (!clientContactId.HasValue) return ("No client", new List<DeviceRegistration>());
         var devices = _notificationsRepository.GetUserDeviceRegistrations(clientContactId.Value);
         var message = _localization.GetString("PushProviderAcceptedYourServiceMessageText", Culture);
-        await _pushNotifications.SendPushAsync(devices, message, action, identifier, HttpContext.RequestAborted);
+        var result = await _pushNotifications.SendPushAsync(devices, message, action, identifier, HttpContext.RequestAborted);
+        return (result, devices);
     }
 
 
