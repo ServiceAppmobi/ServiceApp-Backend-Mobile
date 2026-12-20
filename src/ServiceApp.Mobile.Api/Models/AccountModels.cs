@@ -67,3 +67,11 @@ public class CreditCard
     public string Cvv { get; set; }
     public int? CardTypeId { get; set; }
 }
+
+public class ServiceAreaRequest
+{
+    public double? Distance { get; set; }
+    public double? RadiusKm { get; set; }
+    public long? CompanyBusinessAreaId { get; set; }
+    public string CompanyBusinessArea { get; set; }
+}
