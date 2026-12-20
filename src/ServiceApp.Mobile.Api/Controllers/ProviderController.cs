@@ -62,7 +62,7 @@ public class ProviderController : ApiControllerBase
         if (!contactId.HasValue) return ErrorResponse(CommonConsts.E501, HttpStatusCode.Unauthorized);
         var result = _providerRepository.AcceptOrder(contactId.Value, request.OrderId);
         if (!result.IsSuccess) return BadRequest(result.ErrorMessage);
-        var notification = await NotifyClientAsync(request.OrderId, PushActionType.None, null);
+        var notification = await NotifyClientAsync(request.OrderId, PushActionType.ClientServiceAccepted, request.OrderId.ToString());
         return Ok(new { sendPushResult = notification.SendResult, deviceRegistrations = notification.Devices });
     }
 
