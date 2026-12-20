@@ -88,6 +88,16 @@ if (app.Environment.IsDevelopment())
 
 app.UseAuthentication();
 app.UseAuthorization();
+app.Use(async (context, next) =>
+{
+    await next();
+    if (!context.Request.Path.Equals("/health", StringComparison.OrdinalIgnoreCase))
+    {
+        var log = context.RequestServices.GetRequiredService<ILoggerFactory>().CreateLogger("HttpAudit");
+        log.LogInformation("HTTP {Method} {Path} -> {StatusCode} (ContentLength={Len})",
+            context.Request.Method, context.Request.Path, context.Response.StatusCode, context.Response.ContentLength);
+    }
+});
 app.MapControllers();
 
 app.Run();
