@@ -46,7 +46,7 @@ public class ServiceController : ApiControllerBase
         var devices = _notificationsRepository.GetUserDeviceRegistrationsForServiceOrder(orderId);
         var message = _localization.GetString("PushProviderNewServiceRequestMessageText", Culture);
         var pushResult = await _pushNotifications.SendPushAsync(devices, message, PushActionType.ProviderServicePending, orderId.ToString(), HttpContext.RequestAborted);
-        return Ok(new { orderId });
+        return Ok(new { Id = orderId, sendPushResult = pushResult, deviceRegistrations = devices });
     }
 
     [HttpPost]
