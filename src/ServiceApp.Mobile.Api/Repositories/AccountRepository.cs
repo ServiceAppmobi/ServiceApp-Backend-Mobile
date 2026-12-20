@@ -269,9 +269,19 @@ public class AccountRepository : IAccountRepository
             PostalCode = postal,
             AccountType = accountTypeVal?.ToString(),
             AccountTypeId = accountTypeVal,
-            Lat = entity.GetAttributeValue<double?>("new_latgeo"),
-            Lng = entity.GetAttributeValue<double?>("new_lnggeo"),
+            Lat = ParseCoordinate(entity.Attributes.TryGetValue("new_latgeo", out var latRaw) ? latRaw : null),
+            Lng = ParseCoordinate(entity.Attributes.TryGetValue("new_lnggeo", out var lngRaw) ? lngRaw : null),
             PhotoBase64 = imageBytes != null ? Convert.ToBase64String(imageBytes) : null
         };
     }
+
+    private static double? ParseCoordinate(object raw)
+    {
+        if (raw is double d) return d;
+        if (raw is decimal m) return (double)m;
+        return double.TryParse(Convert.ToString(raw, CultureInfo.InvariantCulture), NumberStyles.Float,
+            CultureInfo.InvariantCulture, out var value) ? value : null;
+    }
+
+
 }
