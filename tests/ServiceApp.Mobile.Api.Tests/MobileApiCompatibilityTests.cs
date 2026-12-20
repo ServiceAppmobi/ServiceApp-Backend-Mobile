@@ -25,7 +25,7 @@ public class MobileApiCompatibilityTests : IClassFixture<MobileApiCompatibilityT
     public async Task PaymentStripeWebhook_DoesNotAcknowledgeWhenWebhookSecretIsMissing()
     {
         var client = _factory.CreateClient();
-        using var content = new StringContent("{\\"type\\":\\"payment_intent.succeeded\\",\\"data\\":{\\"object\\":{\\"metadata\\":{}}}}");
+        using var content = new StringContent("""{"type":"payment_intent.succeeded","data":{"object":{"metadata":{}}}}""");
 
         var response = await client.PostAsync("/api/Payment/webhook", content);
 
@@ -38,7 +38,7 @@ public class MobileApiCompatibilityTests : IClassFixture<MobileApiCompatibilityT
     public async Task ReceptionistStripeWebhook_DoesNotAcknowledgeWhenWebhookSecretIsMissing()
     {
         var client = _factory.CreateClient();
-        using var content = new StringContent("{\\"type\\":\\"invoice.paid\\",\\"data\\":{\\"object\\":{}}}");
+        using var content = new StringContent("""{"type":"invoice.paid","data":{"object":{}}}""");
 
         var response = await client.PostAsync("/api/billing/stripe-webhook", content);
 
