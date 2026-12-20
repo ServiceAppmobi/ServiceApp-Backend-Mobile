@@ -37,13 +37,13 @@ public class ReceptionistController : ApiControllerBase
         return "rcp_" + Convert.ToHexString(bytes).ToLowerInvariant();
     }
 
-    private static ReceptionistTenantInfoDto ToTenantInfo(ReceptionistTenantRecord t)
+    private static ReceptionistTenantInfoDto ToTenantInfo(ReceptionistTenantRecord t, bool includeApiKey = false)
     {
         var number = string.IsNullOrWhiteSpace(t.TwilioNumber) ? ReceptionistStore.DefaultTwilioNumber() : t.TwilioNumber;
         return new ReceptionistTenantInfoDto
         {
             Id = t.TenantId,
-            ApiKey = t.ApiKey,
+            ApiKey = includeApiKey ? t.ApiKey : null,
             Config = t.Config ?? ReceptionistConfigDto.CreateDefault(),
             Phones = new List<ReceptionistPhoneDto>
             {
@@ -102,7 +102,7 @@ public class ReceptionistController : ApiControllerBase
         // If a tenant already belongs to this authenticated identity, return
         // it. Never let a caller choose another account by supplying UserId.
         if (existing != null)
-            return Ok(ToTenantInfo(existing));
+            return Ok(ToTenantInfo(existing, true));
 
         var bodyTenant = bodyOwnerId == null
             ? null
@@ -120,7 +120,7 @@ public class ReceptionistController : ApiControllerBase
                     bodyTenant.OwnerUserId = trustedOwnerIds[0];
                     ReceptionistStore.Instance.SaveTenant(bodyTenant);
                 }
-                return Ok(ToTenantInfo(bodyTenant));
+                return Ok(ToTenantInfo(bodyTenant, true));
             }
 
             // Do not disclose whether the body-supplied owner has a tenant,
@@ -163,7 +163,7 @@ public class ReceptionistController : ApiControllerBase
             req.OwnerName,
             req.Phone,
             req.Language);
-        return Ok(ToTenantInfo(tenant));
+        return Ok(ToTenantInfo(tenant, true));
     }
 
     private static bool FixedTimeEquals(string provided, string expected)
