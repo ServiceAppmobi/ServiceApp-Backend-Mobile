@@ -46,7 +46,6 @@ public interface IProviderOrderRepository
     Guid? GetOrderClientContactId(Guid orderId);
     List<ArrivalOrderModel> GetArrivalOrders(Guid contactId);
     bool IsActiveAcceptedOrder(Guid contactId, Guid orderId);
-    List<object> GetNearbyProviderMapPins(double latitude, double longitude, int radiusMeters);
     OrderAcceptCostModel GetOrderAcceptCost(Guid contactId);
 }
 
