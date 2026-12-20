@@ -13,7 +13,7 @@ permissions:
 
 jobs:
   run-deepseek:
-    if: contains(github.event.issue.labels.*.name, 'ai-task') || contains(github.event.comment.body, '/deepseek')
+    if: contains(github.event.issue.labels.*.name, 'ai-task') || contains(github.event.comment.body, '@dsh')
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
@@ -24,4 +24,4 @@ jobs:
         with:
           deepseek-api-key: ${{ secrets.DEEPSEEK_API_KEY }}
           github-token: ${{ secrets.GITHUB_TOKEN }}
-          model: deepseek-v4-pro
+          allow-write: 'true'
