@@ -463,7 +463,7 @@ public class ProviderOrderRepository : IProviderOrderRepository
 
         var dispatchQuery = new QueryExpression("new_z")
         {
-            ColumnSet = new ColumnSet("new_zid"),
+            ColumnSet = new ColumnSet("new_zid", "new_potwierdzenieprzyjecia"),
             TopCount = 1,
             Criteria = new FilterExpression
             {
@@ -475,8 +475,10 @@ public class ProviderOrderRepository : IProviderOrderRepository
                 }
             }
         };
-        if (!service.RetrieveMultiple(dispatchQuery).Entities.Any()) return null;
+        var dispatch = service.RetrieveMultiple(dispatchQuery).Entities.FirstOrDefault();
+        if (dispatch == null) return null;
 
+        var dispatchConfirmed = dispatch.GetAttributeValue<bool?>("new_potwierdzenieprzyjecia");
         var orderQuery = new QueryExpression("new_zlecenieuslugi")
         {
             ColumnSet = new ColumnSet(true),
@@ -491,6 +493,9 @@ public class ProviderOrderRepository : IProviderOrderRepository
                 }
             }
         };
+        if (dispatchConfirmed == true)
+            orderQuery.Criteria.AddCondition("new_rozpoczeta_platnosc", ConditionOperator.Equal, true);
+
         var entity = service.RetrieveMultiple(orderQuery).Entities.FirstOrDefault();
         return entity == null ? null : ClientOrderRepository.MapOrder(entity);
     }
