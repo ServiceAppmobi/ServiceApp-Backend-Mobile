@@ -17,17 +17,20 @@ public class PaymentController : ApiControllerBase
     private readonly IAccountRepository _accountRepository;
     private readonly IUserDetailsRepository _userDetailsRepository;
     private readonly IConfiguration _configuration;
+    private readonly IServiceRepository _serviceRepository;
 
     public PaymentController(
         IPaymentRepository paymentRepository,
         IAccountRepository accountRepository,
         IUserDetailsRepository userDetailsRepository,
-        IConfiguration configuration)
+        IConfiguration configuration,
+        IServiceRepository serviceRepository)
     {
         _paymentRepository = paymentRepository;
         _accountRepository = accountRepository;
         _userDetailsRepository = userDetailsRepository;
         _configuration = configuration;
+        _serviceRepository = serviceRepository;
     }
 
     private string GetStripeCustomerId()
@@ -67,16 +70,15 @@ public class PaymentController : ApiControllerBase
     [Route("/api/Payment/create-promotion-payment-intent")]
     public async Task<IActionResult> CreatePromotionPaymentIntent([FromBody] SendServicePromotionRequest request, CancellationToken ct)
     {
-        if (request == null || request.Amount <= 0)
+        if (request == null || request.Amount <= 0 || !request.ServiceTypeId.HasValue || request.ServiceTypeId.Value == Guid.Empty)
             return ErrorResponse(CommonConsts.E502, HttpStatusCode.BadRequest);
 
+        var details = _userDetailsRepository.GetByUserId(UserId);
+        if (details == null || !Guid.TryParse(details.UserIdCrm, out var providerContactId))
+            return ErrorResponse(CommonConsts.E501, HttpStatusCode.Unauthorized);
+
         var customerId = GetStripeCustomerId();
-        var result = await _paymentRepository.CreatePaymentIntentAsync(customerId, new BeginPaymentRequest
-        {
-            Amount = request.Amount,
-            Currency = request.Currency,
-            Description = "ServiceApp Promotion"
-        }, ct);
+        var result = await _paymentRepository.CreatePromotionPaymentIntentAsync(customerId, providerContactId, request, ct);
         return Ok(result);
     }
 
@@ -129,11 +131,21 @@ public class PaymentController : ApiControllerBase
         // never delivered.
         if (string.Equals(stripeEvent.Type, "payment_intent.succeeded", StringComparison.Ordinal))
         {
-            var purpose = JObject.Parse(payload)["data"]?["object"]?["metadata"]?["purpose"]?.ToString();
+            var metadataObject = JObject.Parse(payload)["data"]?["object"]?["metadata"] as JObject;
+            var purpose = metadataObject?["purpose"]?.ToString();
             if (string.Equals(purpose, "service_promotion", StringComparison.Ordinal))
             {
-                return StatusCode((int)HttpStatusCode.ServiceUnavailable,
-                    new { error = "service_promotion_fulfilment_not_available" });
+                try
+                {
+                    var metadata = metadataObject.Properties().ToDictionary(p => p.Name, p => p.Value.ToString());
+                    await _serviceRepository.SendServicePromotionNotificationsAsync(metadata, Culture, HttpContext.RequestAborted);
+                }
+                catch (Exception)
+                {
+                    // Stripe must retry if CRM targeting or FCM delivery could not be completed.
+                    return StatusCode((int)HttpStatusCode.ServiceUnavailable,
+                        new { error = "service_promotion_fulfilment_failed" });
+                }
             }
         }
 
@@ -182,11 +194,15 @@ public class PaymentController : ApiControllerBase
     [Route("/api/Payment/promotion-audience")]
     public IActionResult GetPromotionAudience([FromQuery] double radius = 10, [FromQuery] double? latitude = null, [FromQuery] double? longitude = null)
     {
+        var details = _userDetailsRepository.GetByUserId(UserId);
+        if (details == null || !Guid.TryParse(details.UserIdCrm, out var providerContactId))
+            return ErrorResponse(CommonConsts.E501, HttpStatusCode.Unauthorized);
+        var recipients = _serviceRepository.GetPromotionRecipients(providerContactId, radius);
         return Ok(new
         {
-            recipients = 0,
+            recipients = recipients.Count,
             radiusKm = radius,
-            density = "low",
+            density = recipients.Count >= 5 ? "high" : recipients.Count > 0 ? "medium" : "low",
             available = true
         });
     }
