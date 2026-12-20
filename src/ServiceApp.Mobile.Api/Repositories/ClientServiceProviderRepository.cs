@@ -38,6 +38,7 @@ public interface IProviderOrderRepository
     BaseOperationResult AcceptOrder(Guid contactId, Guid orderId);
     BaseOperationResult RejectOrder(Guid contactId, Guid orderId);
     BaseOperationResult MarkOrderAsPaid(Guid contactId, Guid orderId);
+    Guid? GetOrderClientContactId(Guid orderId);
     OrderAcceptCostModel GetOrderAcceptCost(Guid contactId);
 }
 
@@ -610,6 +611,14 @@ public class ProviderOrderRepository : IProviderOrderRepository
             Code = "provider_payment_verification_required",
             Message = "A verified Stripe or PIX payment is required before marking this order as paid."
         });
+    }
+
+
+    public Guid? GetOrderClientContactId(Guid orderId)
+    {
+        var service = _crmFactory.CreateOrganizationService();
+        var order = service.Retrieve("new_zlecenieuslugi", orderId, new ColumnSet("new_uslugazleconaprzez"));
+        return order.GetAttributeValue<EntityReference>("new_uslugazleconaprzez")?.Id;
     }
 
     public OrderAcceptCostModel GetOrderAcceptCost(Guid contactId)
