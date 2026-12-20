@@ -21,6 +21,7 @@ builder.Services.AddSingleton<IOAuthTokenService, OAuthTokenService>();
 builder.Services.AddScoped<IHomeAccountLookupRepository, HomeAccountLookupRepository>();
 builder.Services.AddScoped<IUserDetailsRepository, UserDetailsRepository>();
 builder.Services.AddScoped<INotificationsRepository, NotificationsRepository>();
+builder.Services.AddSingleton<IPushNotificationAdapter, PushNotificationAdapter>();
 builder.Services.AddScoped<IDictionariesRepository, DictionariesRepository>();
 builder.Services.AddScoped<IRegisterRepository, RegisterRepository>();
 builder.Services.AddScoped<IAccountRepository, AccountRepository>();
