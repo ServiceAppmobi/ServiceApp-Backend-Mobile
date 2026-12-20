@@ -132,8 +132,8 @@ These findings were confirmed by reading the legacy and target Receptionist/Paym
 ### Additional webhook safety guard
 
 
-- The target Payment webhook no longer falsely acknowledges every request. It now requires a configured Stripe webhook signing secret, verifies the exact raw request body against `Stripe-Signature`, rejects missing/invalid signatures, and returns `503` for a verified `service_promotion` success event because recipient recomputation and push delivery are not yet ported. This deliberately prevents Stripe from treating an unfulfilled paid promotion as delivered. The legacy endpoint's actual promotion side effect is to recompute recipients and send `ServicePromotion` push notifications; the target currently has placeholder recipient lookup and no equivalent push adapter.
-- Added a regression test asserting that the Payment webhook returns `503` when its signing secret is not configured. This is a fail-closed safety guard, not completion of webhook parity.
+- The target Payment webhook requires a configured Stripe signing secret, verifies the exact raw request body against `Stripe-Signature`, and rejects missing/invalid signatures. The legacy `service_promotion` fulfillment path is now ported: on a verified `payment_intent.succeeded`, it recomputes nearby CRM contacts and sends the `ServicePromotion` FCM action with the legacy deep-link payload. The webhook returns `503` if recipient resolution or dispatch throws, rather than acknowledging an unfulfilled paid campaign.
+- A regression test still asserts `503` when the Payment webhook signing secret is not configured.
 
 ### Receptionist webhook safety guard
 
@@ -147,7 +147,8 @@ These findings were confirmed by reading the legacy and target Receptionist/Paym
 ### Still open
 
 - Tenant provisioning does not yet port the complete legacy Stripe/account-based recovery and safe paid-tenant relinking algorithm; the new logic intentionally avoids disclosing or stealing an unproven tenant.
-- Receptionist and Payment Stripe webhooks remain incomplete in target. Twilio status callback now has signature verification and call-state persistence, but the full Twilio lifecycle (including provider callback configuration, retries, and end-to-end usage reconciliation) still needs verification. No webhook URL should be switched to this backend.
+- Receptionist Stripe subscription/invoice lifecycle remains incomplete. Payment `service_promotion` webhook fulfillment is now ported, but the current iOS Brazil promotion PIX callback (`POST /api/PixPayment/PromotionPix`) is not implemented in the target. No webhook URL should be switched to this backend until the PIX and Receptionist paths are closed and tested.
+- Twilio status callback now has signature verification and call-state persistence, but the full Twilio lifecycle (including provider callback configuration, retries, and end-to-end usage reconciliation) still needs verification.
 - Continue with full legacy parity and dedicated authorization/webhook integration tests before any production exposure.
 
 
@@ -160,3 +161,21 @@ These findings were confirmed by reading the legacy and target Receptionist/Paym
 - These target methods must not be used as evidence of parity and should not be exposed as safe until the CRM ownership and state checks are ported. Do not paper over this by adding controller-only checks; enforce the relationship in the repository immediately before CRM mutations.
 - The target also currently reports an acceptance cost of `0m` and has no card/PIX acceptance checkout, verification, or cancellation contract. The legacy implementation resolves country-specific Stripe product/price, creates a PaymentIntent with order/provider metadata, verifies payment before final acceptance, and supports PIX. These operations remain open.
 
+
+
+
+### Notification and geofence migration update (2026-12-21)
+
+- Added a Firebase Admin push adapter to the .NET 10 API. It preserves the legacy FCM data keys (alert and the existing PushActionType key) and notification title/body. It also adds iOS routing fields (type and orderId) without removing Android-compatible keys: ProviderServicePending -> NewEnquiry, ClientServiceAccepted -> OrderAccepted, ProviderServiceClosed -> OrderCompleted, ProviderServiceRating -> OrderRated, and ServicePromotion -> ServicePromotion.
+- Ported CRM device lookup for new service dispatches and active device registrations. Corrected the CRM inactive device status to legacy value 100000000 (not 2).
+- Connected push triggers for new service requests, successful provider acceptance, client order closure, client rating, and paid service promotion. Restored the legacy new-service response fields (Id, sendPushResult, deviceRegistrations) and provider acceptance response fields (sendPushResult, deviceRegistrations). Payment completion remains distinct from acceptance; it does not send a duplicate acceptance push.
+- Added provider service-area GET/PUT routes backed by the existing CRM account option set new_obszardzialalnosci, and corrected parsing of contact GPS coordinates stored as CRM strings.
+- Added GET /api/Provider/Arrival/Orders for active, confirmed provider orders and GET /api/Service/GetOpenRequestsMap for nearby provider pins. The POST /api/Provider/Arrival/{orderId}/Location route validates ownership and coordinates but deliberately returns 503 arrival_location_storage_not_configured: no safe provider-live-location CRM entity/field exists in the migrated schema. It does not overwrite the customer's fixed service-address coordinates.
+- Added the current iOS promotion-policy, audience, quote, Stripe checkout, campaign verification and cancellation routes. Pricing is resolved from the active Stripe Service Promotion product/price whose unit label matches the provider's CRM country. Checkout uses the client idempotency key and preserves the promotion metadata consumed by the FCM webhook.
+- Still not ported: Brazil promotion PIX endpoint (/api/PixPayment/PromotionPix), durable provider live-location storage and server-side 2 km/200 m arrival notification dispatch, and backend triggers for OrderExpired, SavedSearchAvailable, PromotionReminder, and geofence_demand. The iOS app creates some local notifications itself (calendar reminders, arrival wakeup, partner proximity); those are not server push triggers. These missing flows are not represented as complete.
+
+### Verification after notification/geofence work
+
+- Release build and the existing automated test suite passed for the notification/geofence code commit f36dcfef7609f56098371ecfd103d7938074abf8 (run 50696093790).
+- Release build and tests also passed for promotion policy/audience/quote/checkout/campaign routes commit 2aba148264478fca384ee04c146f4dce222b27e4 (run 50696278395).
+- The subsequent GPS-string parsing correction and latest repository changes are being checked by CI; verify the newest branch run before calling this workstream green.
