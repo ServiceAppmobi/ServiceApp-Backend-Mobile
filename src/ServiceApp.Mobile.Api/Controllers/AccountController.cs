@@ -183,4 +183,34 @@ public class AccountController : ApiControllerBase
     {
         return Ok(new { userId = UserId, userName = UserName });
     }
+
+    [HttpGet]
+    [ApiAuthorize(AccountType.ServiceProvider)]
+    [Route("/api/Account/service-area")]
+    public IActionResult GetServiceArea()
+    {
+        var userDetail = _userDetailsRepository.GetByUserId(UserId);
+        if (userDetail == null || !Guid.TryParse(userDetail.UserIdCrm, out var contactId))
+            return ErrorResponse(CommonConsts.E501, HttpStatusCode.Unauthorized);
+        return Ok(_accountRepository.GetServiceArea(contactId));
+    }
+
+    [HttpPut]
+    [ApiAuthorize(AccountType.ServiceProvider)]
+    [Route("/api/Account/service-area")]
+    public IActionResult UpdateServiceArea([FromBody] ServiceAreaRequest request)
+    {
+        if (request == null)
+            return ErrorResponse(CommonConsts.E502, HttpStatusCode.BadRequest);
+        var distance = request.RadiusKm ?? request.Distance;
+        if (!distance.HasValue)
+            return ErrorResponse(CommonConsts.E502, HttpStatusCode.BadRequest);
+        var userDetail = _userDetailsRepository.GetByUserId(UserId);
+        if (userDetail == null || !Guid.TryParse(userDetail.UserIdCrm, out var contactId))
+            return ErrorResponse(CommonConsts.E501, HttpStatusCode.Unauthorized);
+        var result = _accountRepository.UpdateServiceArea(contactId, distance.Value);
+        return result.IsSuccess ? NoContent() : BadRequest(result.ErrorMessage);
+    }
+
+
 }
