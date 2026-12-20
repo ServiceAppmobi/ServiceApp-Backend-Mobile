@@ -424,7 +424,7 @@ public class ServiceRepository : IServiceRepository
         var pins = new List<object>();
         foreach (var account in service.RetrieveMultiple(query).Entities)
         {
-            var lat = ParseCrmCoordinate(account.GetAttributeValue<AliasedValue>("provider.new_latgeo")?.Value);
+            var lat = ParseMapCoordinate(account.GetAttributeValue<AliasedValue>("provider.new_latgeo")?.Value);
             var lng = ParseCrmCoordinate(account.GetAttributeValue<AliasedValue>("provider.new_lnggeo")?.Value);
             if (Math.Abs(lat) > 90 || Math.Abs(lng) > 180 || (Math.Abs(lat) < 0.0001 && Math.Abs(lng) < 0.0001)) continue;
             if (DistanceMeters(latitude, longitude, lat, lng) > Math.Clamp(radiusMeters, 100, 50000)) continue;
@@ -439,6 +439,15 @@ public class ServiceRepository : IServiceRepository
             });
         }
         return pins;
+    }
+
+
+    private static double ParseMapCoordinate(object raw)
+    {
+        if (raw is double d) return d;
+        if (raw is decimal m) return (double)m;
+        return double.TryParse(Convert.ToString(raw, CultureInfo.InvariantCulture), NumberStyles.Float,
+            CultureInfo.InvariantCulture, out var value) ? value : 0d;
     }
 
     private static double DistanceMeters(double lat1, double lng1, double lat2, double lng2)
