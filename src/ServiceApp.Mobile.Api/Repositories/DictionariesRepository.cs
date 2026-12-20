@@ -71,32 +71,33 @@ public class DictionariesRepository : IDictionariesRepository
         var langCode = GetLanguageOptionValue(culture);
         var rootId = new Guid("E43D2DF3-DA6D-E511-80EA-3863BB35AF60");
 
-        var groups = service.RetrieveMultiple(new QueryExpression("subject")
+        var allSubjects = service.RetrieveMultiple(new QueryExpression("subject")
         {
-            ColumnSet = new ColumnSet("subjectid"),
-            Criteria = new FilterExpression
-            {
-                Conditions = { new ConditionExpression("parentsubject", ConditionOperator.Equal, rootId) }
-            }
-        }).Entities.Select(e => e.Id).ToList();
-
-        if (groups.Count == 0) return new List<ServiceIdModel>();
-
-        var translations = GetSubjectTranslations(service, langCode);
-        var subjects = service.RetrieveMultiple(new QueryExpression("subject")
-        {
-            ColumnSet = new ColumnSet("subjectid", "title"),
-            Criteria = new FilterExpression
-            {
-                Conditions = { new ConditionExpression("parentsubject", ConditionOperator.In, groups.Cast<object>().ToArray()) }
-            }
+            ColumnSet = new ColumnSet("subjectid", "title", "parentsubject")
         }).Entities;
 
-        return subjects.Select(e => new ServiceIdModel
-        {
-            id = e.Id,
-            name = translations.TryGetValue(e.Id, out var t) ? t : e.GetAttributeValue<string>("title")
-        }).OrderBy(x => x.name).ToList();
+        var groupIds = allSubjects
+            .Where(e => e.GetAttributeValue<EntityReference>("parentsubject")?.Id == rootId)
+            .Select(e => e.Id)
+            .ToHashSet();
+
+        if (groupIds.Count == 0) return new List<ServiceIdModel>();
+
+        var translations = GetSubjectTranslations(service, langCode);
+
+        return allSubjects
+            .Where(e =>
+            {
+                var parent = e.GetAttributeValue<EntityReference>("parentsubject")?.Id;
+                return parent.HasValue && groupIds.Contains(parent.Value);
+            })
+            .Select(e => new ServiceIdModel
+            {
+                id = e.Id,
+                name = translations.TryGetValue(e.Id, out var t) ? t : e.GetAttributeValue<string>("title")
+            })
+            .OrderBy(x => x.name)
+            .ToList();
     }
 
     public List<FailureSubject> GetFailureSubjects(CultureInfo culture)

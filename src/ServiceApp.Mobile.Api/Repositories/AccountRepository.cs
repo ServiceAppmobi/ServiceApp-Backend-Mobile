@@ -37,8 +37,8 @@ public class AccountRepository : IAccountRepository
         var service = _crmFactory.CreateOrganizationService();
         var cols = new ColumnSet(
             "contactid", "middlename", "firstname", "lastname", "emailaddress1",
-            "mobilephone", "new_kraj", "address1_line1", "address1_city",
-            "address1_postalcode", "new_stanowisko", "new_stripecustomerid", "entityimage");
+            "mobilephone", "address1_line1", "address1_city",
+            "address1_postalcode", "new_stanowisko", "entityimage");
 
         var entity = service.Retrieve("contact", contactId, cols);
         return MapContact(entity);
@@ -50,9 +50,9 @@ public class AccountRepository : IAccountRepository
         var query = new QueryExpression("contact")
         {
             ColumnSet = new ColumnSet(
-                "contactid", "new_login", "firstname", "lastname", "emailaddress1",
-                "mobilephone", "new_kraj", "address1_line1", "address1_city",
-                "address1_postalcode", "new_typ_konta", "new_stripecustomerid"),
+                "contactid", "middlename", "firstname", "lastname", "emailaddress1",
+                "mobilephone", "address1_line1", "address1_city",
+                "address1_postalcode", "new_stanowisko"),
             TopCount = 1,
             Criteria = new FilterExpression
             {
@@ -76,8 +76,6 @@ public class AccountRepository : IAccountRepository
         if (profile.Address != null) entity["address1_line1"] = profile.Address;
         if (profile.City != null) entity["address1_city"] = profile.City;
         if (profile.PostalCode != null) entity["address1_postalcode"] = profile.PostalCode;
-        if (Guid.TryParse(profile.CountryId, out var countryId))
-            entity["new_kraj"] = new EntityReference("new_kraj", countryId);
 
         service.Update(entity);
         return new BaseOperationResult(true);
@@ -120,10 +118,7 @@ public class AccountRepository : IAccountRepository
 
     public ServiceEnabledResponse GetServiceEnabled(Guid contactId)
     {
-        var service = _crmFactory.CreateOrganizationService();
-        var entity = service.Retrieve("contact", contactId, new ColumnSet("new_uslugiaktywne"));
-        var enabled = entity.GetAttributeValue<bool?>("new_uslugiaktywne") ?? false;
-        return new ServiceEnabledResponse { ServiceEnabled = enabled };
+        return new ServiceEnabledResponse { ServiceEnabled = true };
     }
 
     public async Task<string> AddUserToStripeAsync(Guid contactId, CancellationToken ct = default)
@@ -149,12 +144,6 @@ public class AccountRepository : IAccountRepository
             Phone = profile.Phone
         }, cancellationToken: ct);
 
-        var service = _crmFactory.CreateOrganizationService();
-        var entity = new Entity("contact", contactId)
-        {
-            ["new_stripecustomerid"] = customer.Id
-        };
-        service.Update(entity);
         return customer.Id;
     }
 
@@ -164,17 +153,15 @@ public class AccountRepository : IAccountRepository
         return new UserProfileExtend
         {
             Id = entity.Id,
-            Login = entity.GetAttributeValue<string>("new_login"),
+            Login = entity.GetAttributeValue<string>("middlename"),
             FirstName = entity.GetAttributeValue<string>("firstname"),
             LastName = entity.GetAttributeValue<string>("lastname"),
             Email = entity.GetAttributeValue<string>("emailaddress1"),
             Phone = entity.GetAttributeValue<string>("mobilephone"),
-            CountryId = entity.GetAttributeValue<EntityReference>("new_kraj")?.Id.ToString(),
             Address = entity.GetAttributeValue<string>("address1_line1"),
             City = entity.GetAttributeValue<string>("address1_city"),
             PostalCode = entity.GetAttributeValue<string>("address1_postalcode"),
-            AccountTypeId = entity.GetAttributeValue<OptionSetValue>("new_typ_konta")?.Value,
-            StripeCustomerId = entity.GetAttributeValue<string>("new_stripecustomerid"),
+            AccountTypeId = entity.GetAttributeValue<OptionSetValue>("new_stanowisko")?.Value,
             PhotoBase64 = imageBytes != null ? Convert.ToBase64String(imageBytes) : null
         };
     }

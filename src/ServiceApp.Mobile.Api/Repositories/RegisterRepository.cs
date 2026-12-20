@@ -58,7 +58,7 @@ public class RegisterRepository : IRegisterRepository
             TopCount = 1,
             Criteria = new FilterExpression
             {
-                Conditions = { new ConditionExpression("new_login", ConditionOperator.Equal, login) }
+                Conditions = { new ConditionExpression("middlename", ConditionOperator.Equal, login) }
             }
         };
         return service.RetrieveMultiple(query).Entities.Any();
@@ -99,7 +99,7 @@ public class RegisterRepository : IRegisterRepository
 
         var contact = new Entity("contact")
         {
-            ["new_login"] = request.login,
+            ["middlename"] = request.login,
             ["firstname"] = request.firstName ?? string.Empty,
             ["lastname"] = request.lastName ?? string.Empty,
             ["emailaddress1"] = request.email ?? string.Empty,
@@ -107,14 +107,8 @@ public class RegisterRepository : IRegisterRepository
             ["address1_line1"] = request.address ?? string.Empty,
             ["address1_city"] = request.city ?? string.Empty,
             ["address1_postalcode"] = request.postalCode ?? string.Empty,
-            ["new_typ_konta"] = new OptionSetValue((int)AccountType.AppUser),
             ["new_stanowisko"] = new OptionSetValue((int)AccountType.AppUser)
         };
-
-        if (Guid.TryParse(request.countryId, out var countryGuid))
-        {
-            contact["new_kraj"] = new EntityReference("new_kraj", countryGuid);
-        }
 
         var contactId = service.Create(contact);
         if (identityUser != null)
@@ -180,20 +174,14 @@ public class RegisterRepository : IRegisterRepository
 
         var contact = new Entity("contact")
         {
-            ["new_login"] = request.login,
+            ["middlename"] = request.login,
             ["firstname"] = request.firstName ?? string.Empty,
             ["lastname"] = request.lastName ?? string.Empty,
             ["emailaddress1"] = request.email ?? string.Empty,
             ["mobilephone"] = request.phone ?? string.Empty,
             ["parentcustomerid"] = new EntityReference("account", accountId),
-            ["new_typ_konta"] = new OptionSetValue((int)AccountType.ServiceProvider),
             ["new_stanowisko"] = new OptionSetValue((int)AccountType.ServiceProvider)
         };
-
-        if (Guid.TryParse(request.countryId, out var countryGuid))
-        {
-            contact["new_kraj"] = new EntityReference("new_kraj", countryGuid);
-        }
 
         var contactId = service.Create(contact);
 
@@ -210,8 +198,8 @@ public class RegisterRepository : IRegisterRepository
         var service = _crmFactory.CreateOrganizationService();
         var entity = new Entity("new_kodweryfikacyjny")
         {
-            ["new_telefon"] = phone,
-            ["new_kod"] = code
+            ["new_name"] = phone,
+            ["new_kodweryfikacyjny"] = code
         };
         service.Create(entity);
         return new BaseOperationResult(true);
@@ -224,14 +212,14 @@ public class RegisterRepository : IRegisterRepository
         var service = _crmFactory.CreateOrganizationService();
         var query = new QueryExpression("new_kodweryfikacyjny")
         {
-            ColumnSet = new ColumnSet("new_kod"),
+            ColumnSet = new ColumnSet("new_kodweryfikacyjny"),
             TopCount = 1,
             Criteria = new FilterExpression
             {
                 Conditions =
                 {
-                    new ConditionExpression("new_telefon", ConditionOperator.Equal, phone),
-                    new ConditionExpression("new_kod", ConditionOperator.Equal, code)
+                    new ConditionExpression("new_name", ConditionOperator.Equal, phone),
+                    new ConditionExpression("new_kodweryfikacyjny", ConditionOperator.Equal, code)
                 }
             }
         };
