@@ -1,7 +1,6 @@
 using System.Net;
 using System.Text;
 using Newtonsoft.Json.Linq;
-using Stripe;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using RoyalApps.Areas.api.Consts;
@@ -112,9 +111,9 @@ public class PaymentController : ApiControllerBase
         try
         {
             // Signature verification must use the exact raw request body.
-            stripeEvent = EventUtility.ConstructEvent(payload, signature, webhookSecret);
+            stripeEvent = Stripe.EventUtility.ConstructEvent(payload, signature, webhookSecret);
         }
-        catch (StripeException)
+        catch (Stripe.StripeException)
         {
             return BadRequest(new { error = "stripe_signature_invalid" });
         }
@@ -128,7 +127,7 @@ public class PaymentController : ApiControllerBase
         // the legacy recipient lookup + push adapter, so fail closed and let
         // Stripe retry instead of acknowledging a paid promotion that was
         // never delivered.
-        if (string.Equals(stripeEvent.Type, Events.PaymentIntentSucceeded, StringComparison.Ordinal))
+        if (string.Equals(stripeEvent.Type, Stripe.Events.PaymentIntentSucceeded, StringComparison.Ordinal))
         {
             var purpose = JObject.Parse(payload)["data"]?["object"]?["metadata"]?["purpose"]?.ToString();
             if (string.Equals(purpose, "service_promotion", StringComparison.Ordinal))
