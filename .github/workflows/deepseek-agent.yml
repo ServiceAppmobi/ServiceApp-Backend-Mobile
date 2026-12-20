@@ -11,9 +11,6 @@ permissions:
   issues: write
   pull-requests: write
 
-env:
-  NODE_OPTIONS: "--max-old-space-size=4096"
-
 jobs:
   run-deepseek:
     if: contains(github.event.issue.labels.*.name, 'ai-task') || contains(github.event.comment.body, '@dsh')
@@ -21,10 +18,22 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Set up .NET 10
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
 
       - name: Run DeepSeek Harness Agent
-        uses: Lixiaoyiao/deepseek-harness-action@v0.2.0
+        uses: Lixiaoyiao/deepseek-harness-action@497af93119203ca22af4f96f8fe89b3345ad665c
         with:
           deepseek-api-key: ${{ secrets.DEEPSEEK_API_KEY }}
           github-token: ${{ secrets.GITHUB_TOKEN }}
           allow-write: 'true'
+          dsh-version: 0.2.1-rc.2
+          isolation: docker
+          run-tests: 'true'
+          test-commands: '[["dotnet","test"]]'
+          validation-integrity: strict
