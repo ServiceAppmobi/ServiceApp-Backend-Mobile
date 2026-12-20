@@ -1,0 +1,27 @@
+name: DeepSeek Autonomous Agent
+
+on:
+  issues:
+    types: [opened, labeled]
+  issue_comment:
+    types: [created]
+
+permissions:
+  contents: write
+  issues: write
+  pull-requests: write
+
+jobs:
+  run-deepseek:
+    if: contains(github.event.issue.labels.*.name, 'ai-task') || contains(github.event.comment.body, '/deepseek')
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Run DeepSeek Harness Agent
+        uses: Lixiaoyiao/deepseek-harness-action@v0.2.0
+        with:
+          deepseek-api-key: ${{ secrets.DEEPSEEK_API_KEY }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          model: deepseek-v4-pro
