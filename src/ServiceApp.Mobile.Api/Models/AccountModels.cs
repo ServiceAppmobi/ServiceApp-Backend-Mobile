@@ -75,3 +75,9 @@ public class ServiceAreaRequest
     public long? CompanyBusinessAreaId { get; set; }
     public string CompanyBusinessArea { get; set; }
 }
+
+public class ServiceAreaModel
+{
+    public double? Distance { get; set; }
+    public double? RadiusKm { get; set; }
+}
