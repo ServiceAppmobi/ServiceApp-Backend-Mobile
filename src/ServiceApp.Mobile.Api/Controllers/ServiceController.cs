@@ -3,7 +3,7 @@ using Microsoft.AspNetCore.Mvc;
 using RoyalApps.Areas.api.Consts;
 using RoyalApps.Areas.api.Filters;
 using RoyalApps.Areas.API.Models;
-using RoyalApps.Repositories;
+using RoyalApps.Repositories;\nusing RoyalApps.Infrastructure.Notifications;
 
 namespace RoyalApps.Areas.API;
 
@@ -11,7 +11,7 @@ namespace RoyalApps.Areas.API;
 public class ServiceController : ApiControllerBase
 {
     private readonly IServiceRepository _serviceRepository;
-    private readonly IUserDetailsRepository _userDetailsRepository;
+    private readonly IUserDetailsRepository _userDetailsRepository;\n    private readonly INotificationsRepository _notificationsRepository;\n    private readonly IPushNotificationAdapter _pushNotifications;\n    private readonly ILocalizationService _localization;
 
     public ServiceController(IServiceRepository serviceRepository, IUserDetailsRepository userDetailsRepository)
     {
@@ -23,7 +23,7 @@ public class ServiceController : ApiControllerBase
     public IActionResult Test() => Ok(new { status = "OK" });
 
     [HttpPost]
-    public IActionResult RegisterServiceRequest([FromBody] RegisterServiceModel request)
+    public async Task<IActionResult> RegisterServiceRequest([FromBody] RegisterServiceModel request)
     {
         if (request == null || request.ServiceTypeId == Guid.Empty)
             return ErrorResponse(CommonConsts.E502, HttpStatusCode.BadRequest);
