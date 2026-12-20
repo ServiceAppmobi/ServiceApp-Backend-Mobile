@@ -2,6 +2,7 @@ using System.Globalization;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Xrm.Sdk;
 using Microsoft.Xrm.Sdk.Query;
+using Microsoft.Xrm.Sdk.Metadata;
 using RoyalApps.Areas.api.Models.AccountModel;
 using RoyalApps.Areas.api.Models.NotificationsModel;
 using RoyalApps.Infrastructure.Crm;
@@ -14,6 +15,8 @@ public interface IAccountRepository
     UserProfileExtend GetUserData(Guid contactId, CultureInfo culture);
     UserProfileExtend GetUserDataByPhone(string phoneNumber);
     BaseOperationResult UpdateUserData(Guid contactId, UserProfileExtend profile, CultureInfo culture);
+    object GetServiceArea(Guid contactId);
+    BaseOperationResult UpdateServiceArea(Guid contactId, double distanceKm);
     BaseOperationResult DeleteContact(Guid contactId);
     BaseOperationResult UploadUserPhoto(Guid contactId, string imageBase64);
     BaseOperationResult DeleteUserPhoto(Guid contactId);
@@ -71,6 +74,84 @@ public class AccountRepository : IAccountRepository
 
         var entity = service.RetrieveMultiple(query).Entities.FirstOrDefault();
         return entity != null ? MapContact(entity) : null;
+    }
+
+
+    public object GetServiceArea(Guid contactId)
+    {
+        var service = _crmFactory.CreateOrganizationService();
+        var accountQuery = new QueryExpression("account")
+        {
+            ColumnSet = new ColumnSet("new_obszardzialalnosci"),
+            TopCount = 1,
+            Criteria = new FilterExpression
+            {
+                Conditions = { new ConditionExpression("primarycontactid", ConditionOperator.Equal, contactId) }
+            }
+        };
+        var account = service.RetrieveMultiple(accountQuery).Entities.FirstOrDefault();
+        if (account == null) return new { distance = (double?)null, radiusKm = (double?)null };
+        var optionValue = account.GetAttributeValue<OptionSetValue>("new_obszardzialalnosci")?.Value;
+        if (!optionValue.HasValue) return new { distance = (double?)null, radiusKm = (double?)null };
+        var option = RetrieveBusinessAreaOptions(service)
+            .FirstOrDefault(x => x.Value == optionValue.Value);
+        var radius = option == null ? (double?)null : ParseRadiusKilometers(option.Label?.LocalizedLabels?.FirstOrDefault()?.Label);
+        return new { distance = radius, radiusKm = radius };
+    }
+
+    public BaseOperationResult UpdateServiceArea(Guid contactId, double distanceKm)
+    {
+        if (!double.IsFinite(distanceKm) || distanceKm < 1 || distanceKm > 100)
+            return new BaseOperationResult(false, new RoyalApps.Areas.API.Models.ErrorMessage { Code = "service_area_invalid", Message = "Distance must be between 1 and 100 km." });
+
+        var service = _crmFactory.CreateOrganizationService();
+        var accountQuery = new QueryExpression("account")
+        {
+            ColumnSet = new ColumnSet("accountid"),
+            TopCount = 1,
+            Criteria = new FilterExpression
+            {
+                Conditions = { new ConditionExpression("primarycontactid", ConditionOperator.Equal, contactId) }
+            }
+        };
+        var account = service.RetrieveMultiple(accountQuery).Entities.FirstOrDefault();
+        if (account == null)
+            return new BaseOperationResult(false, new RoyalApps.Areas.API.Models.ErrorMessage { Code = "provider_account_not_found", Message = "Provider account was not found." });
+
+        var options = RetrieveBusinessAreaOptions(service)
+            .Select(x => new { Option = x, Radius = ParseRadiusKilometers(x.Label?.LocalizedLabels?.FirstOrDefault()?.Label) })
+            .Where(x => x.Radius.HasValue)
+            .OrderBy(x => Math.Abs(x.Radius.Value - distanceKm))
+            .FirstOrDefault();
+        if (options == null)
+            return new BaseOperationResult(false, new RoyalApps.Areas.API.Models.ErrorMessage { Code = "service_area_options_unavailable", Message = "Service area options are not configured in CRM." });
+
+        service.Update(new Entity("account", account.Id)
+        {
+            ["new_obszardzialalnosci"] = new OptionSetValue(options.Option.Value.Value)
+        });
+        return new BaseOperationResult(true);
+    }
+
+    private static OptionMetadata[] RetrieveBusinessAreaOptions(IOrganizationService service)
+    {
+        var request = new Microsoft.Xrm.Sdk.Messages.RetrieveAttributeRequest
+        {
+            EntityLogicalName = "account",
+            LogicalName = "new_obszardzialalnosci",
+            RetrieveAsIfPublished = true
+        };
+        var response = (Microsoft.Xrm.Sdk.Messages.RetrieveAttributeResponse)service.Execute(request);
+        return ((Microsoft.Xrm.Sdk.Metadata.EnumAttributeMetadata)response.AttributeMetadata).OptionSet.Options.ToArray();
+    }
+
+    private static double? ParseRadiusKilometers(string label)
+    {
+        if (string.IsNullOrWhiteSpace(label)) return null;
+        var match = System.Text.RegularExpressions.Regex.Match(label, @"[0-9]+(?:[.,][0-9]+)?");
+        return match.Success && double.TryParse(match.Value.Replace(',', '.'), NumberStyles.Float, CultureInfo.InvariantCulture, out var value)
+            ? value
+            : null;
     }
 
     public BaseOperationResult UpdateUserData(Guid contactId, UserProfileExtend profile, CultureInfo culture)
