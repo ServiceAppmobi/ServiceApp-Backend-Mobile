@@ -79,7 +79,7 @@ public class ProviderController : ApiControllerBase
     {
         var contactId = GetContactId();
         if (!contactId.HasValue) return ErrorResponse(CommonConsts.E501, HttpStatusCode.Unauthorized);
-        return Ok(_providerRepository.GetProviderOrders(contactId.Value, 1));
+        return Ok(_providerRepository.GetPendingOrders(contactId.Value));
     }
 
     [HttpGet]
@@ -87,7 +87,7 @@ public class ProviderController : ApiControllerBase
     {
         var contactId = GetContactId();
         if (!contactId.HasValue) return ErrorResponse(CommonConsts.E501, HttpStatusCode.Unauthorized);
-        return Ok(_providerRepository.GetProviderOrders(contactId.Value, 1));
+        return Ok(_providerRepository.GetAcceptedOrders(contactId.Value));
     }
 
     [HttpPost]
