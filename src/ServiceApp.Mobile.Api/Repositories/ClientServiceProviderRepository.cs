@@ -479,6 +479,8 @@ public class ProviderOrderRepository : IProviderOrderRepository
         if (dispatch == null) return null;
 
         var dispatchConfirmed = dispatch.GetAttributeValue<bool?>("new_potwierdzenieprzyjecia");
+        if (!dispatchConfirmed.HasValue) return null;
+
         var orderQuery = new QueryExpression("new_zlecenieuslugi")
         {
             ColumnSet = new ColumnSet(true),
