@@ -425,7 +425,7 @@ public class ServiceRepository : IServiceRepository
         foreach (var account in service.RetrieveMultiple(query).Entities)
         {
             var lat = ParseMapCoordinate(account.GetAttributeValue<AliasedValue>("provider.new_latgeo")?.Value);
-            var lng = ParseCrmCoordinate(account.GetAttributeValue<AliasedValue>("provider.new_lnggeo")?.Value);
+            var lng = ParseMapCoordinate(account.GetAttributeValue<AliasedValue>("provider.new_lnggeo")?.Value);
             if (Math.Abs(lat) > 90 || Math.Abs(lng) > 180 || (Math.Abs(lat) < 0.0001 && Math.Abs(lng) < 0.0001)) continue;
             if (DistanceMeters(latitude, longitude, lat, lng) > Math.Clamp(radiusMeters, 100, 50000)) continue;
             pins.Add(new
