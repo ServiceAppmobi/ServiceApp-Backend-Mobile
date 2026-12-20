@@ -125,10 +125,8 @@ public class PaymentController : ApiControllerBase
         }
 
         // Legacy behaviour sends ServicePromotion pushes only after a verified
-        // payment_intent.succeeded event. The target backend does not yet have
-        // the legacy recipient lookup + push adapter, so fail closed and let
-        // Stripe retry instead of acknowledging a paid promotion that was
-        // never delivered.
+        // payment_intent.succeeded event. The notification service recomputes
+        // recipients from CRM and sends the original deep-link payload.
         if (string.Equals(stripeEvent.Type, "payment_intent.succeeded", StringComparison.Ordinal))
         {
             var metadataObject = JObject.Parse(payload)["data"]?["object"]?["metadata"] as JObject;
