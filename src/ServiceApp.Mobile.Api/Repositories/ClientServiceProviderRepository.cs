@@ -4,6 +4,9 @@ using Microsoft.Xrm.Sdk.Query;
 using RoyalApps.Areas.api.Models.NotificationsModel;
 using RoyalApps.Areas.API.Models;
 using RoyalApps.Infrastructure.Crm;
+using RoyalApps.Infrastructure.Notifications;
+using RoyalApps.Infrastructure.Localization;
+using Newtonsoft.Json;
 
 namespace RoyalApps.Repositories;
 
@@ -26,6 +29,8 @@ public interface IServiceRepository
     List<ServiceProviderSummaryModel> GetServiceProviders(GetCompaniesModel request);
     List<ServiceGroupModel> GetServicesGroups(CultureInfo culture);
     List<ServiceIdModel> GetServices(Guid? groupId, CultureInfo culture);
+    List<PromotionRecipientModel> GetPromotionRecipients(Guid providerId, double radiusKilometers, int? maxRecipients = null);
+    Task SendServicePromotionNotificationsAsync(IDictionary<string, string> metadata, CultureInfo culture, CancellationToken cancellationToken = default);
 }
 
 public interface IProviderOrderRepository
@@ -184,8 +189,18 @@ public class ClientOrderRepository : IClientOrderRepository
 public class ServiceRepository : IServiceRepository
 {
     private readonly ICrmClientFactory _crmFactory;
+    private readonly INotificationsRepository _notificationsRepository;
+    private readonly IPushNotificationAdapter _pushNotifications;
+    private readonly ILocalizationService _localization;
 
-    public ServiceRepository(ICrmClientFactory crmFactory) => _crmFactory = crmFactory;
+    public ServiceRepository(ICrmClientFactory crmFactory, INotificationsRepository notificationsRepository,
+        IPushNotificationAdapter pushNotifications, ILocalizationService localization)
+    {
+        _crmFactory = crmFactory;
+        _notificationsRepository = notificationsRepository;
+        _pushNotifications = pushNotifications;
+        _localization = localization;
+    }
 
     public Guid RegisterServiceRequest(Guid contactId, RegisterServiceModel request)
     {
@@ -201,6 +216,136 @@ public class ServiceRepository : IServiceRepository
         if (request.RealizationDate.HasValue) order["new_datarealizacji"] = request.RealizationDate.Value;
         return service.Create(order);
     }
+
+
+    public List<PromotionRecipientModel> GetPromotionRecipients(Guid providerId, double radiusKilometers, int? maxRecipients = null)
+    {
+        var radius = Math.Max(0, radiusKilometers);
+        var service = _crmFactory.CreateOrganizationService();
+        var provider = service.Retrieve("contact", providerId, new ColumnSet("new_latgeo", "new_lnggeo"));
+        if (!TryCoordinate(provider, "new_latgeo", out var providerLat) ||
+            !TryCoordinate(provider, "new_lnggeo", out var providerLng))
+            return new List<PromotionRecipientModel>();
+
+        var query = new QueryExpression("contact")
+        {
+            ColumnSet = new ColumnSet("contactid", "firstname", "lastname", "new_miejscowosc", "new_latgeo", "new_lnggeo"),
+            Criteria = new FilterExpression
+            {
+                Conditions =
+                {
+                    new ConditionExpression("contactid", ConditionOperator.NotEqual, providerId),
+                    new ConditionExpression("new_latgeo", ConditionOperator.NotNull),
+                    new ConditionExpression("new_lnggeo", ConditionOperator.NotNull)
+                }
+            }
+        };
+
+        var results = new List<PromotionRecipientModel>();
+        foreach (var contact in service.RetrieveMultiple(query).Entities)
+        {
+            if (!TryCoordinate(contact, "new_latgeo", out var lat) ||
+                !TryCoordinate(contact, "new_lnggeo", out var lng))
+                continue;
+            var distance = DistanceKilometers(providerLat, providerLng, lat, lng);
+            if (distance > radius) continue;
+            var name = string.Join(" ", new[]
+            {
+                contact.GetAttributeValue<string>("firstname"),
+                contact.GetAttributeValue<string>("lastname")
+            }.Where(x => !string.IsNullOrWhiteSpace(x)));
+            results.Add(new PromotionRecipientModel
+            {
+                id = contact.Id,
+                displayName = name,
+                city = contact.GetAttributeValue<EntityReference>("new_miejscowosc")?.Name ?? string.Empty,
+                distanceKilometers = Math.Round(distance, 1)
+            });
+        }
+
+        var ordered = results.OrderBy(x => x.distanceKilometers);
+        return maxRecipients.HasValue && maxRecipients.Value > 0
+            ? ordered.Take(maxRecipients.Value).ToList()
+            : ordered.ToList();
+    }
+
+    public async Task SendServicePromotionNotificationsAsync(IDictionary<string, string> metadata, CultureInfo culture,
+        CancellationToken cancellationToken = default)
+    {
+        if (metadata == null ||
+            !Guid.TryParse(metadata.GetValueOrDefault("provider_id"), out var providerId) ||
+            !Guid.TryParse(metadata.GetValueOrDefault("service_id"), out var serviceId) ||
+            !double.TryParse(metadata.GetValueOrDefault("radius_km"), NumberStyles.Float, CultureInfo.InvariantCulture, out var radiusKm) ||
+            !DateTime.TryParse(metadata.GetValueOrDefault("valid_until"), CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var validUntil))
+            throw new InvalidOperationException("Service promotion webhook metadata is incomplete.");
+
+        var description = metadata.GetValueOrDefault("description") ?? string.Empty;
+        int? maxRecipients = int.TryParse(metadata.GetValueOrDefault("max_recipients"), NumberStyles.Integer,
+            CultureInfo.InvariantCulture, out var max) ? max : null;
+
+        var service = _crmFactory.CreateOrganizationService();
+        var provider = service.Retrieve("contact", providerId, new ColumnSet("firstname", "lastname"));
+        var providerName = string.Join(" ", new[]
+        {
+            provider.GetAttributeValue<string>("firstname"),
+            provider.GetAttributeValue<string>("lastname")
+        }.Where(x => !string.IsNullOrWhiteSpace(x)));
+        var subject = service.Retrieve("subject", serviceId, new ColumnSet("title"));
+        var languageCode = DictionariesRepository.GetLanguageOptionValue(culture);
+        var translations = GetSubjectTranslations(service, languageCode);
+        var serviceName = translations.TryGetValue(serviceId, out var translated)
+            ? translated
+            : subject.GetAttributeValue<string>("title");
+
+        var recipients = GetPromotionRecipients(providerId, radiusKm, maxRecipients);
+        if (recipients.Count == 0) return;
+
+        var messageTemplate = _localization.GetString("PushServicePromotionMessageText", culture);
+        var message = string.Format(CultureInfo.CurrentCulture, messageTemplate, providerName, serviceName, description);
+        var promotionId = Guid.NewGuid();
+        var payload = JsonConvert.SerializeObject(new PromotionPushPayload
+        {
+            promotionId = promotionId,
+            serviceId = serviceId,
+            serviceName = serviceName,
+            providerContactId = providerId,
+            providerName = providerName,
+            description = description,
+            validUntil = validUntil
+        });
+
+        foreach (var recipient in recipients)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var devices = _notificationsRepository.GetUserDeviceRegistrations(recipient.id);
+            if (devices == null || devices.Count == 0) continue;
+            await _pushNotifications.SendPushAsync(devices, message, PushActionType.ServicePromotion, payload, cancellationToken);
+        }
+    }
+
+    private static bool TryCoordinate(Entity entity, string attribute, out double value)
+    {
+        value = 0;
+        var raw = entity.Attributes.TryGetValue(attribute, out var stored) ? stored : null;
+        if (raw is double d) { value = d; return true; }
+        if (raw is decimal m) { value = (double)m; return true; }
+        if (raw is string text && double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out var parsed))
+        { value = parsed; return true; }
+        return false;
+    }
+
+    private static double DistanceKilometers(double lat1, double lon1, double lat2, double lon2)
+    {
+        const double earthRadiusKm = 6371.0088;
+        var dLat = DegreesToRadians(lat2 - lat1);
+        var dLon = DegreesToRadians(lon2 - lon1);
+        var a = Math.Pow(Math.Sin(dLat / 2), 2) +
+                Math.Cos(DegreesToRadians(lat1)) * Math.Cos(DegreesToRadians(lat2)) *
+                Math.Pow(Math.Sin(dLon / 2), 2);
+        return earthRadiusKm * 2 * Math.Atan2(Math.Sqrt(a), Math.Sqrt(1 - a));
+    }
+
+    private static double DegreesToRadians(double degrees) => degrees * Math.PI / 180d;
 
     public OrderSummaryModel GetServiceRequest(Guid orderId)
     {
