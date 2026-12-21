@@ -181,6 +181,26 @@ public class MobileApiCompatibilityTests : IClassFixture<MobileApiCompatibilityT
     }
 
     [Fact]
+    public void ReceptionistPaymentIntentWebhook_IsIdempotentAfterOriginalPaidPeriodExpires()
+    {
+        var tenant = new ReceptionistTenantRecord
+        {
+            StripeSubscriptionId = "pi_already_applied",
+            PlanId = "free",
+            SubscriptionStatus = "canceled",
+            PaidUntilUtc = DateTime.UtcNow.AddDays(-1)
+        };
+
+        Assert.False(tenant.TryMarkPaymentIntentApplied("pi_already_applied"));
+        Assert.Equal("free", tenant.PlanId);
+        Assert.Equal("canceled", tenant.SubscriptionStatus);
+        Assert.True(tenant.TryMarkPaymentIntentApplied("pi_new_payment"));
+        Assert.Equal("pi_new_payment", tenant.StripeSubscriptionId);
+        Assert.Equal("active", tenant.SubscriptionStatus);
+        Assert.False(tenant.CancelAtPeriodEnd);
+    }
+
+    [Fact]
     public void ReceptionistEntitlement_AllowsReactivatedPaidSubscription()
     {
         var tenant = new ReceptionistTenantRecord
