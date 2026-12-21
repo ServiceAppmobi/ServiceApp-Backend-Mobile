@@ -1068,11 +1068,7 @@ public class ReceptionistController : ApiControllerBase
         if (tenant == null)
             tenant = ReceptionistStore.Instance.ProvisionOrGetByOwner("default-twilio", "ServiceApp", "", toNumber, "pt-BR");
 
-        var subscriptionEnded = string.Equals(tenant.PlanId, "free", StringComparison.OrdinalIgnoreCase)
-            || string.Equals(tenant.SubscriptionStatus, "canceled", StringComparison.OrdinalIgnoreCase)
-            || string.Equals(tenant.SubscriptionStatus, "unpaid", StringComparison.OrdinalIgnoreCase)
-            || string.Equals(tenant.SubscriptionStatus, "incomplete_expired", StringComparison.OrdinalIgnoreCase)
-            || (tenant.PaidUntilUtc.HasValue && tenant.PaidUntilUtc.Value <= DateTime.UtcNow);
+        var subscriptionEnded = !HasPaidSubscription(tenant);
         var aiAllowed = HasPaidSubscription(tenant) && tenant.Config != null
             && !string.Equals(tenant.Config.Mode, "manual", StringComparison.OrdinalIgnoreCase);
         if (!aiAllowed)
