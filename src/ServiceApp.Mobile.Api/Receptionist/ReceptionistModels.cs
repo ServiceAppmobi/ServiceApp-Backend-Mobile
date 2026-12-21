@@ -494,7 +494,7 @@ namespace RoyalApps.Areas.api.Receptionist
             if (status == "canceled" || status == "unpaid" || status == "incomplete"
                 || status == "incomplete_expired" || status == "paused")
                 return false;
-            if (status == "past_due")
+            if (status == "past_due" || status == "active" || status == "trialing")
                 return PaidUntilUtc.HasValue && PaidUntilUtc.Value > utcNow;
             return !PaidUntilUtc.HasValue || PaidUntilUtc.Value > utcNow;
         }
