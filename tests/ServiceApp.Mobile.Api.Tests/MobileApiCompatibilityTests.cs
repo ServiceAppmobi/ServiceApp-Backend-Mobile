@@ -61,7 +61,7 @@ public class MobileApiCompatibilityTests : IClassFixture<MobileApiCompatibilityT
     {
         const string secret = "whsec_serviceapp_test_secret";
         var timestamp = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
-        var payload = """{"id":"evt_valid","object":"event","api_version":"2020-08-27","created":1760000000,"data":{"object":{"id":"cus_test","object":"customer"}},"livemode":false,"pending_webhooks":1,"type":"customer.created"}""";
+        var payload = """{"id":"evt_valid","object":"event","api_version":"2020-08-27","created":1760000000,"data":{"object":{"object":"foo","id":"obj_test"}},"livemode":false,"pending_webhooks":1,"request":{"id":"req_test","idempotency_key":null},"type":"foo.created"}""";
         var signedPayload = timestamp + "." + payload;
         var digest = HMACSHA256.HashData(Encoding.UTF8.GetBytes(secret), Encoding.UTF8.GetBytes(signedPayload));
         var signature = Convert.ToHexString(digest).ToLowerInvariant();
