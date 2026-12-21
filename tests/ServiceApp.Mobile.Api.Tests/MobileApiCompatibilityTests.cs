@@ -89,7 +89,7 @@ public class MobileApiCompatibilityTests : IClassFixture<MobileApiCompatibilityT
     }
 
     [Fact]
-    public void ReceptionistCancellation_DeprovisionsAfterPaidPeriodAndDisablesPaidFeatures()
+    public void ReceptionistCancellation_DeprovisionsAfterPaidPeriodAndPreservesPreferences()
     {
         var tenant = new ReceptionistTenantRecord
         {
