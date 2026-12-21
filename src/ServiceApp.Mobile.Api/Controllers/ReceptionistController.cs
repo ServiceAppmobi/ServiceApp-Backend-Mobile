@@ -522,9 +522,9 @@ public class ReceptionistController : ApiControllerBase
 
             tenant.CancelAtPeriodEnd = updated.CancelAtPeriodEnd;
             tenant.SubscriptionStatus = updated.Status;
-            if (updated.CurrentPeriodEnd.HasValue)
+            if (updated.CurrentPeriodEnd > DateTime.MinValue)
             {
-                var paidUntil = updated.CurrentPeriodEnd.Value.ToUniversalTime();
+                var paidUntil = updated.CurrentPeriodEnd.ToUniversalTime();
                 tenant.PaidUntilUtc = paidUntil;
                 tenant.CurrentPeriodEndUtc = paidUntil;
             }
