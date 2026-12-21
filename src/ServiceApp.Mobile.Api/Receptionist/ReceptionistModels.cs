@@ -467,6 +467,7 @@ namespace RoyalApps.Areas.api.Receptionist
         public int MinutesLimit { get; set; }
         public string StripeCustomerId { get; set; }
         public string StripeSubscriptionId { get; set; }
+        public List<string> ProcessedStripePaymentIntentIds { get; set; } = new List<string>();
         public string StripePriceId { get; set; }
         public string Country { get; set; }
         public string Region { get; set; }
@@ -515,13 +516,18 @@ namespace RoyalApps.Areas.api.Receptionist
 
         public bool TryMarkPaymentIntentApplied(string paymentIntentId)
         {
-            if (string.IsNullOrWhiteSpace(paymentIntentId)
-                || string.Equals(StripeSubscriptionId, paymentIntentId, StringComparison.Ordinal))
+            if (string.IsNullOrWhiteSpace(paymentIntentId)) return false;
+            if (ProcessedStripePaymentIntentIds == null)
+                ProcessedStripePaymentIntentIds = new List<string>();
+            if (ProcessedStripePaymentIntentIds.Contains(paymentIntentId, StringComparer.Ordinal)
+                || (string.Equals(StripeSubscriptionId, paymentIntentId, StringComparison.Ordinal)
+                    && paymentIntentId.StartsWith("pi_", StringComparison.Ordinal)))
                 return false;
 
-            // This legacy field is the persisted payment marker for one-off
-            // Receptionist PaymentIntents. Retain it after expiry so Stripe
-            // retries can never grant another free billing period.
+            // Persist every successful one-off PaymentIntent ID separately
+            // from the current subscription ID so old events remain replay-safe
+            // after a later subscription replaces the previous payment marker.
+            ProcessedStripePaymentIntentIds.Add(paymentIntentId);
             StripeSubscriptionId = paymentIntentId;
             SubscriptionStatus = "active";
             CancelAtPeriodEnd = false;
