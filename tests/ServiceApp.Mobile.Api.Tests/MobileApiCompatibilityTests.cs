@@ -27,7 +27,7 @@ public class MobileApiCompatibilityTests : IClassFixture<MobileApiCompatibilityT
         var request = new PresupuestoArchiveRequest(
             "Q-2026-001", "Mariana Lopez", "client@example.com",
             "Electricista", "Calle Sol 12", "ServiceApp Demo",
-            "Instalacion de tablero", 1250m, "EUR", null,
+            "Instalacion de tablero", 2400m, "EUR", null,
             DateText: "21/12/2026", Country: "España", CountryCode: "ES",
             CountryLaw: "Normativa local de consumo", CountryDescription: "Informacion al consumidor",
             TaxId: "B12345678", ProviderPhone: "+34123456789",
