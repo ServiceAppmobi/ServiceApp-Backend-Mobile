@@ -24,8 +24,18 @@ It does not authorize or perform a production deployment.
 - Keep task private; expose ingress only through the intended ALB/security-group path.
 - Store secrets in AWS Secrets Manager or SSM Parameter Store and inject them as task
   secrets. Never bake credentials into the image or commit them to appsettings files.
-- Supply existing SQL and CRM connection strings plus the existing Stripe, Twilio,
-  Gemini/Google and Firebase settings through the test task configuration.
+- Use a dedicated test database instance containing synthetic fixtures only. Do not reuse
+  production SQL connection strings, production credentials, production snapshots, or
+  customer data. No schema migration may target the production database.
+- Use a Dynamics CRM sandbox/test tenant or a stub with synthetic contacts. Do not connect
+  the test task to the production CRM tenant or write to real contacts.
+- Use Stripe test-mode keys and test webhook secrets only. Add a startup guard that rejects
+  live-mode Stripe credentials whenever `ASPNETCORE_ENVIRONMENT=Test`.
+- Use Twilio test credentials/test numbers or a mock transport. Disable real outbound SMS,
+  WhatsApp and voice calls by default; enable a limited test only against an explicitly
+  designated test destination. Use Gemini/Google/Firebase test credentials or mocks.
+- Never copy production secrets into the test task. Store only test-specific secrets in
+  a dedicated test Secrets Manager path or SSM parameter namespace.
 - Configure CloudWatch Logs and retain enough history to diagnose startup and integration
   failures.
 - Use the existing database only after confirming the test environment is isolated and
@@ -35,17 +45,33 @@ It does not authorize or perform a production deployment.
 ## Required test sequence
 
 1. Build the image in CI for linux/amd64. This workflow builds but never pushes an image.
-2. In an isolated AWS test account/VPC, push the reviewed image to a test ECR repository
-   and run a one-task ECS Fargate service behind a test ALB.
-3. Confirm the task is non-root, remains stable, and the ALB receives HTTP 200 from
+2. First verify the AWS account ID, region, VPC/subnets/routes, security groups and
+   outbound paths. Use a dedicated isolated test VPC with no peering, VPN, Transit Gateway,
+   shared routes or security-group access to production. If that isolation cannot be proven,
+   stop without creating resources. Then push the reviewed image to a test-only ECR tag and
+   run a one-task ECS Fargate service; do not create a public endpoint unless separately
+   required and explicitly restricted to an allowlisted test IP.
+3. Confirm the task is non-root, remains stable, and the test-only health endpoint returns HTTP 200 from
    `/health`.
-4. Verify SQL connectivity and existing-schema compatibility without destructive changes.
-5. Exercise the mobile API contract using test credentials and sanitized fixtures.
-6. Verify Dynamics CRM, Stripe test mode/webhooks, Twilio test number/SMS/voice, and
-   Gemini test credentials independently. Record request IDs and outcomes; do not use
-   real customer charges or production messaging.
+4. Verify connectivity only to the dedicated test database; run schema compatibility tests
+   against synthetic fixtures and a disposable database copy with no production data.
+5. Exercise the mobile API contract using test credentials and synthetic fixtures.
+6. Verify the CRM sandbox/stub, Stripe test mode/webhooks, Twilio test transport and Gemini
+   test credentials independently. Record request IDs and outcomes. No live charges,
+   production contact writes, or real customer messaging are permitted.
 7. Run end-to-end mobile API tests from both existing mobile clients/test builds.
 8. Only after all results are green, schedule physical iPhone and Android testing.
+
+## Hard isolation gates
+
+- If the AWS account identity, region, network isolation, or destination endpoint cannot be
+  verified, do not create or start any AWS resource.
+- If a test-only database, CRM tenant, payment key, webhook secret, or messaging destination
+  is unavailable, mock that integration and record it as not yet externally validated.
+- Tag every temporary AWS resource with `Environment=test`, `Project=ServiceApp`, and an
+  expiry date. Keep the service stopped or at desired count zero when tests are not running.
+- Use a separate test log group and narrowly scoped task/execution roles. No production IAM
+  roles, task definitions, secrets, database security groups, ALB or DNS records may be changed.
 
 ## Explicit non-goals
 
