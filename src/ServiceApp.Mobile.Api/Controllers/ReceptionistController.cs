@@ -543,24 +543,202 @@ public class ReceptionistController : ApiControllerBase
             return BadRequest(new { error = "stripe_payload_invalid" });
         }
 
-        // These are the exact legacy event families that mutate Receptionist
-        // subscription/payment state. Until their idempotent store updates are
-        // ported, do not acknowledge them as successfully fulfilled.
-        var requiresLegacyProcessing = stripeEvent.Type is
-            "invoice.paid" or
-            "invoice.payment_failed" or
-            "customer.subscription.updated" or
-            "customer.subscription.deleted" or
-            "payment_intent.succeeded" or
-            "payment_intent.payment_failed";
-
-        if (requiresLegacyProcessing)
+        try
         {
+            var stripeObject = JObject.Parse(payload)["data"]?["object"] as JObject;
+            if (stripeObject == null) return Ok();
+            switch (stripeEvent.Type)
+            {
+                case "invoice.paid":
+                case "invoice.payment_failed":
+                    HandleInvoiceEvent(stripeEvent.Type, stripeObject);
+                    break;
+                case "customer.subscription.updated":
+                case "customer.subscription.deleted":
+                    HandleSubscriptionEvent(stripeEvent.Type, stripeObject);
+                    break;
+                case "payment_intent.succeeded":
+                case "payment_intent.payment_failed":
+                    HandlePaymentIntentEvent(stripeEvent.Type, stripeObject);
+                    break;
+            }
+            return Ok();
+        }
+        catch (Exception)
+        {
+            // Stripe retries non-2xx webhook responses. Do not acknowledge a
+            // billing event if tenant state could not be persisted.
             return StatusCode(StatusCodes.Status503ServiceUnavailable,
-                new { error = "receptionist_billing_event_processing_not_available" });
+                new { error = "receptionist_billing_event_processing_failed" });
+        }
+    }
+
+    private static ReceptionistTenantRecord TenantFromStripeObject(JObject obj)
+    {
+        var tenantId = (string)obj["metadata"]?["tenant_id"];
+        if (!string.IsNullOrWhiteSpace(tenantId))
+        {
+            var byMetadata = ReceptionistStore.Instance.GetTenant(tenantId);
+            if (byMetadata != null) return byMetadata;
         }
 
-        return Ok();
+        var subscriptionId = (string)obj["subscription"];
+        if (string.IsNullOrWhiteSpace(subscriptionId) &&
+            string.Equals((string)obj["object"], "subscription", StringComparison.OrdinalIgnoreCase))
+            subscriptionId = (string)obj["id"];
+        var bySubscription = ReceptionistStore.Instance.FindTenantByStripeSubscriptionId(subscriptionId);
+        if (bySubscription != null) return bySubscription;
+        return ReceptionistStore.Instance.FindTenantByStripeCustomerId((string)obj["customer"]);
+    }
+
+    private static ReceptionistPlanDto PlanFromInvoice(JObject invoice)
+    {
+        var lines = invoice["lines"]?["data"] as JArray;
+        if (lines == null) return null;
+        foreach (var line in lines)
+        {
+            var priceId = (string)line["price"]?["id"] ??
+                (string)line["pricing"]?["price_details"]?["price"];
+            var plan = ReceptionistStore.FindPlanByPriceId(priceId);
+            if (plan != null) return plan;
+        }
+        return null;
+    }
+
+    private static void ActivatePlan(ReceptionistTenantRecord tenant, ReceptionistPlanDto plan,
+        DateTime? periodEndUtc, bool resetMinutes, string country = null)
+    {
+        tenant.PlanId = plan.Id;
+        tenant.MinutesLimit = plan.Minutes;
+        if (resetMinutes) tenant.MinutesUsed = 0;
+        tenant.PaymentFailed = false;
+        var normalizedCountry = ReceptionistStore.NormalizeCountry(country) ??
+            ReceptionistStore.NormalizeCountry(plan.Country);
+        if (normalizedCountry != null) tenant.Country = normalizedCountry;
+        tenant.Region = plan.Region;
+        tenant.StripePriceId = plan.StripePriceId;
+        if (periodEndUtc.HasValue)
+        {
+            tenant.PaidUntilUtc = periodEndUtc.Value;
+            tenant.CurrentPeriodEndUtc = periodEndUtc.Value;
+        }
+        ReceptionistStore.Instance.SaveTenant(tenant);
+    }
+
+    private static DateTime? UnixToUtc(JToken token)
+    {
+        if (token == null || token.Type == JTokenType.Null) return null;
+        if (!long.TryParse(token.ToString(), out var seconds) || seconds <= 0) return null;
+        return DateTimeOffset.FromUnixTimeSeconds(seconds).UtcDateTime;
+    }
+
+    private static void HandleInvoiceEvent(string type, JObject invoice)
+    {
+        var tenant = TenantFromStripeObject(invoice);
+        var plan = PlanFromInvoice(invoice);
+        if (tenant == null || plan == null) return;
+        var currency = (string)invoice["currency"];
+        if (!string.Equals(currency, plan.Currency, StringComparison.OrdinalIgnoreCase)) return;
+
+        if (type == "invoice.paid")
+        {
+            var amountPaid = invoice["amount_paid"]?.Value<long>() ?? 0;
+            if (amountPaid < 0) return;
+            var lines = invoice["lines"]?["data"] as JArray;
+            DateTime? periodEnd = lines != null && lines.Count > 0
+                ? UnixToUtc(lines[0]?["period"]?["end"]) : null;
+            if (!periodEnd.HasValue) periodEnd = DateTime.UtcNow.AddMonths(1);
+            var isNewPeriod = !tenant.PaidUntilUtc.HasValue ||
+                periodEnd.Value > tenant.PaidUntilUtc.Value.AddMinutes(1);
+            tenant.StripeSubscriptionId = (string)invoice["subscription"] ?? tenant.StripeSubscriptionId;
+            tenant.SubscriptionStatus = "active";
+            var invoiceCountry = (string)invoice["metadata"]?["country"] ?? tenant.Country;
+            ActivatePlan(tenant, plan, periodEnd, isNewPeriod, invoiceCountry);
+            return;
+        }
+
+        tenant.SubscriptionStatus = "past_due";
+        if (!tenant.PaidUntilUtc.HasValue || tenant.PaidUntilUtc.Value <= DateTime.UtcNow)
+        {
+            tenant.PaymentFailed = true;
+            if (tenant.Config != null) tenant.Config.Mode = "manual";
+        }
+        ReceptionistStore.Instance.SaveTenant(tenant);
+    }
+
+    private static void HandleSubscriptionEvent(string type, JObject subscription)
+    {
+        var tenant = TenantFromStripeObject(subscription);
+        if (tenant == null) return;
+        var items = subscription["items"]?["data"] as JArray;
+        var priceId = items != null && items.Count > 0
+            ? (string)items[0]?["price"]?["id"] : null;
+        var plan = ReceptionistStore.FindPlanByPriceId(priceId);
+        var status = (string)subscription["status"] ?? "unknown";
+        var periodEnd = UnixToUtc(subscription["current_period_end"]);
+        tenant.StripeSubscriptionId = (string)subscription["id"] ?? tenant.StripeSubscriptionId;
+        tenant.SubscriptionStatus = status;
+        tenant.CancelAtPeriodEnd = subscription["cancel_at_period_end"]?.Value<bool>() ?? false;
+
+        if (type == "customer.subscription.deleted" || status == "canceled" ||
+            status == "incomplete_expired" || status == "unpaid")
+        {
+            tenant.PlanId = "free";
+            tenant.MinutesLimit = 15;
+            tenant.PaidUntilUtc = null;
+            tenant.CurrentPeriodEndUtc = null;
+            tenant.PaymentFailed = status == "unpaid";
+            if (tenant.Config != null) tenant.Config.Mode = "manual";
+            ReceptionistStore.Instance.SaveTenant(tenant);
+            return;
+        }
+
+        if (plan != null && (status == "active" || status == "trialing"))
+        {
+            var isNewPeriod = periodEnd.HasValue &&
+                (!tenant.PaidUntilUtc.HasValue || periodEnd.Value > tenant.PaidUntilUtc.Value.AddMinutes(1));
+            var country = (string)subscription["metadata"]?["country"] ?? tenant.Country;
+            ActivatePlan(tenant, plan, periodEnd, isNewPeriod, country);
+            return;
+        }
+
+        if (status == "past_due" && (!tenant.PaidUntilUtc.HasValue || tenant.PaidUntilUtc.Value <= DateTime.UtcNow))
+        {
+            tenant.PaymentFailed = true;
+            if (tenant.Config != null) tenant.Config.Mode = "manual";
+        }
+        ReceptionistStore.Instance.SaveTenant(tenant);
+    }
+
+    private static void HandlePaymentIntentEvent(string type, JObject paymentIntent)
+    {
+        var metadata = paymentIntent["metadata"] as JObject;
+        if (string.Equals((string)metadata?["purpose"], "presupuesto", StringComparison.OrdinalIgnoreCase)) return;
+        var tenantId = (string)metadata?["tenant_id"];
+        var planId = (string)metadata?["plan_id"];
+        if (string.IsNullOrWhiteSpace(tenantId) || string.IsNullOrWhiteSpace(planId)) return;
+        var tenant = ReceptionistStore.Instance.GetTenant(tenantId);
+        var country = (string)metadata["country"] ?? "BR";
+        var plan = ReceptionistStore.FindPlan(planId, country);
+        if (tenant == null || plan == null) return;
+        var amount = paymentIntent["amount"]?.Value<long>() ?? 0;
+        if (amount != plan.AmountMinor ||
+            !string.Equals((string)paymentIntent["currency"], plan.Currency, StringComparison.OrdinalIgnoreCase)) return;
+
+        if (type == "payment_intent.succeeded")
+        {
+            var paymentIntentId = (string)paymentIntent["id"];
+            var alreadyApplied = string.Equals(tenant.StripeSubscriptionId, paymentIntentId, StringComparison.Ordinal) &&
+                tenant.PaidUntilUtc.HasValue && tenant.PaidUntilUtc.Value > DateTime.UtcNow;
+            if (alreadyApplied) return;
+            tenant.StripeSubscriptionId = paymentIntentId;
+            ActivatePlan(tenant, plan, DateTime.UtcNow.AddMonths(1), true, country);
+            return;
+        }
+
+        tenant.PaymentFailed = true;
+        if (tenant.Config != null) tenant.Config.Mode = "manual";
+        ReceptionistStore.Instance.SaveTenant(tenant);
     }
 
     [HttpPost]
