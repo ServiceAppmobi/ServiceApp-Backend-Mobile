@@ -38,6 +38,28 @@ public class MobileApiCompatibilityTests : IClassFixture<MobileApiCompatibilityT
     }
 
     [Fact]
+    public async Task PaymentStripeWebhook_AcceptsValidSignedLegacyApiVersionEvent()
+    {
+        const string secret = "whsec_serviceapp_test_secret";
+        var timestamp = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+        var payload = """{"id":"evt_payment_valid","object":"event","api_version":"2018-09-24","created":1538742675,"data":{"object":{"object":"foo","integer":42,"string":"Hello"}},"livemode":false,"pending_webhooks":0,"request":{"id":"req_test","idempotency_key":"key-test"},"type":"foo.created"}""";
+        var signature = Convert.ToHexString(HMACSHA256.HashData(
+            Encoding.UTF8.GetBytes(secret), Encoding.UTF8.GetBytes(timestamp + "." + payload))).ToLowerInvariant();
+
+        using var factory = new WebApplicationFactory<Program>().WithWebHostBuilder(builder =>
+            builder.ConfigureAppConfiguration((_, config) => config.AddInMemoryCollection(
+                new Dictionary<string, string?> { ["AppSettings:StripeWebhookSecret"] = secret })));
+        var client = factory.CreateClient();
+        using var request = new HttpRequestMessage(HttpMethod.Post, "/api/Payment/webhook");
+        request.Content = new StringContent(payload, Encoding.UTF8, "application/json");
+        request.Headers.Add("Stripe-Signature", $"t={timestamp},v1={signature}");
+
+        var response = await client.SendAsync(request);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+    }
+
+    [Fact]
     public async Task ReceptionistStripeWebhook_RejectsInvalidSignatureWhenSecretIsConfigured()
     {
         const string secret = "whsec_serviceapp_test_secret";
