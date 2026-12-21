@@ -564,7 +564,8 @@ WHERE ISNULL(PlanId, 'free') <> 'free'
 
             var matches = candidates
                 .Where(t => t != null && !string.IsNullOrWhiteSpace(t.TenantId)
-                    && NormalizeDigits(t.TwilioNumber) == normalized)
+                    && (NormalizeDigits(t.TwilioNumber) == normalized
+                        || (t.Config != null && NormalizeDigits(t.Config.TransferNumber) == normalized)))
                 .GroupBy(t => t.TenantId, StringComparer.OrdinalIgnoreCase)
                 .Select(g => g.First())
                 .Take(2)
@@ -590,7 +591,7 @@ WHERE ISNULL(PlanId, 'free') <> 'free'
                 conn.Open();
                 var matches = new List<ReceptionistTenantRecord>();
                 using (var cmd = new SqlCommand(
-                    "SELECT * FROM dbo.ReceptionistTenants WHERE REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(TwilioNumber, '+', ''), ' ', ''), '-', ''), '(', ''), ')', ''), '.', '') = @digits",
+                    "SELECT * FROM dbo.ReceptionistTenants WHERE REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(TwilioNumber, '+', ''), ' ', ''), '-', ''), '(', ''), ')', ''), '.', '') = @digits OR REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(JSON_VALUE(ConfigJson, '$.transfer_number'), '+', ''), ' ', ''), '-', ''), '(', ''), ')', ''), '.', '') = @digits",
                     conn))
                 {
                     cmd.CommandTimeout = SqlCommandTimeoutSeconds;
