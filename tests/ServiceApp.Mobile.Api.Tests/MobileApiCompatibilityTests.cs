@@ -519,6 +519,25 @@ public class MobileApiCompatibilityTests : IClassFixture<MobileApiCompatibilityT
         Assert.True(tenant.HasActiveEntitlement(DateTime.UtcNow));
     }
 
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("unknown")]
+    public void ReceptionistEntitlement_UnknownOrMissingStripeStatusFailsClosed(string status)
+    {
+        var tenant = new ReceptionistTenantRecord
+        {
+            PlanId = "pro",
+            SubscriptionStatus = status,
+            PaidUntilUtc = null,
+            PaymentFailed = false,
+            MinutesUsed = 0,
+            MinutesLimit = 300
+        };
+
+        Assert.False(tenant.HasActiveEntitlement(DateTime.UtcNow));
+    }
+
     [Fact]
     public void ReceptionistEntitlement_PastDueRequiresUnexpiredPaidThroughDate()
     {
