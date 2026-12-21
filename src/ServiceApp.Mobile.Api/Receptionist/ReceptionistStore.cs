@@ -671,19 +671,25 @@ WHEN NOT MATCHED THEN
             EnsureSchema();
             if (string.IsNullOrWhiteSpace(call.Id)) call.Id = Guid.NewGuid().ToString("D");
 
-            var tenant = GetTenant(tenantId);
-            if (tenant != null && durationSeconds > 0)
-            {
-                var billedMinutes = Math.Max(1, (int)Math.Ceiling(durationSeconds / 60.0));
-                tenant.MinutesUsed += billedMinutes;
-                SaveTenant(tenant);
-            }
+            var billedMinutes = durationSeconds > 0
+                ? Math.Max(1, (int)Math.Ceiling(durationSeconds / 60.0))
+                : 0;
 
             if (!_sqlAvailable)
             {
                 var list = _memCalls.GetOrAdd(tenantId, _ => new List<ReceptionistCallDto>());
                 lock (list)
                 {
+                    var existing = list.FirstOrDefault(c => c.Id == call.Id);
+                    if (existing == null && billedMinutes > 0)
+                    {
+                        var tenant = GetTenant(tenantId);
+                        if (tenant != null)
+                        {
+                            tenant.MinutesUsed += billedMinutes;
+                            SaveTenant(tenant);
+                        }
+                    }
                     list.RemoveAll(c => c.Id == call.Id);
                     list.Insert(0, call);
                 }
@@ -694,10 +700,16 @@ WHEN NOT MATCHED THEN
             using (var conn = new SqlConnection(GetConnectionStringWithTimeout()))
             {
                 conn.Open();
-                var sql = @"
-MERGE dbo.ReceptionistCalls AS target
+                using (var tx = conn.BeginTransaction())
+                {
+                    const string sql = @"
+IF EXISTS (SELECT 1 FROM dbo.ReceptionistCalls WITH (UPDLOCK, HOLDLOCK) WHERE CallId = @CallId AND TenantId <> @TenantId)
+    THROW 51001, 'Call id is already associated with another tenant.', 1;
+
+DECLARE @MergeActions TABLE (ActionName NVARCHAR(10));
+MERGE dbo.ReceptionistCalls WITH (HOLDLOCK) AS target
 USING (SELECT @CallId AS CallId) AS src
-ON target.CallId = src.CallId
+ON target.CallId = src.CallId AND target.TenantId = @TenantId
 WHEN MATCHED THEN
     UPDATE SET
         CallerName = @CallerName,
@@ -712,22 +724,31 @@ WHEN MATCHED THEN
         TranscriptJson = @TranscriptJson
 WHEN NOT MATCHED THEN
     INSERT (CallId, TenantId, CallerName, CallerPhone, ServiceName, DateLabel, Status, DurationSeconds, Summary, CalendarNote, RecordingUrl, TranscriptJson)
-    VALUES (@CallId, @TenantId, @CallerName, @CallerPhone, @ServiceName, @DateLabel, @Status, @DurationSeconds, @Summary, @CalendarNote, @RecordingUrl, @TranscriptJson);";
-                using (var cmd = new SqlCommand(sql, conn))
-                {
-                    cmd.Parameters.AddWithValue("@CallId", call.Id);
-                    cmd.Parameters.AddWithValue("@TenantId", tenantId);
-                    cmd.Parameters.AddWithValue("@CallerName", call.Name ?? "Caller");
-                    cmd.Parameters.AddWithValue("@CallerPhone", (object)call.Phone ?? DBNull.Value);
-                    cmd.Parameters.AddWithValue("@ServiceName", (object)call.Service ?? DBNull.Value);
-                    cmd.Parameters.AddWithValue("@DateLabel", (object)call.DateLabel ?? DBNull.Value);
-                    cmd.Parameters.AddWithValue("@Status", call.Status ?? "answered");
-                    cmd.Parameters.AddWithValue("@DurationSeconds", durationSeconds);
-                    cmd.Parameters.AddWithValue("@Summary", (object)call.Summary ?? DBNull.Value);
-                    cmd.Parameters.AddWithValue("@CalendarNote", (object)call.CalendarNote ?? DBNull.Value);
-                    cmd.Parameters.AddWithValue("@RecordingUrl", (object)call.RecordingUrl ?? DBNull.Value);
-                    cmd.Parameters.AddWithValue("@TranscriptJson", (object)transcriptJson ?? DBNull.Value);
-                    cmd.ExecuteNonQuery();
+    VALUES (@CallId, @TenantId, @CallerName, @CallerPhone, @ServiceName, @DateLabel, @Status, @DurationSeconds, @Summary, @CalendarNote, @RecordingUrl, @TranscriptJson)
+OUTPUT $action INTO @MergeActions;
+
+IF EXISTS (SELECT 1 FROM @MergeActions WHERE ActionName = 'INSERT') AND @BilledMinutes > 0
+    UPDATE dbo.ReceptionistTenants
+    SET MinutesUsed = MinutesUsed + @BilledMinutes, UpdatedAtUtc = SYSUTCDATETIME()
+    WHERE TenantId = @TenantId;";
+                    using (var cmd = new SqlCommand(sql, conn, tx))
+                    {
+                        cmd.Parameters.AddWithValue("@CallId", call.Id);
+                        cmd.Parameters.AddWithValue("@TenantId", tenantId);
+                        cmd.Parameters.AddWithValue("@CallerName", call.Name ?? "Caller");
+                        cmd.Parameters.AddWithValue("@CallerPhone", (object)call.Phone ?? DBNull.Value);
+                        cmd.Parameters.AddWithValue("@ServiceName", (object)call.Service ?? DBNull.Value);
+                        cmd.Parameters.AddWithValue("@DateLabel", (object)call.DateLabel ?? DBNull.Value);
+                        cmd.Parameters.AddWithValue("@Status", call.Status ?? "answered");
+                        cmd.Parameters.AddWithValue("@DurationSeconds", durationSeconds);
+                        cmd.Parameters.AddWithValue("@Summary", (object)call.Summary ?? DBNull.Value);
+                        cmd.Parameters.AddWithValue("@CalendarNote", (object)call.CalendarNote ?? DBNull.Value);
+                        cmd.Parameters.AddWithValue("@RecordingUrl", (object)call.RecordingUrl ?? DBNull.Value);
+                        cmd.Parameters.AddWithValue("@TranscriptJson", (object)transcriptJson ?? DBNull.Value);
+                        cmd.Parameters.AddWithValue("@BilledMinutes", billedMinutes);
+                        cmd.ExecuteNonQuery();
+                    }
+                    tx.Commit();
                 }
             }
         }
