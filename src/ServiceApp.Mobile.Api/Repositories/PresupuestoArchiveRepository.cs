@@ -14,10 +14,17 @@ public sealed record PresupuestoArchiveItem(
     Guid Id, string FileName, string CustomerName, string ServiceName,
     decimal Amount, string Currency, DateTime CreatedUtc, string Status);
 
+public sealed record PresupuestoArchiveLineItem(string Name, decimal Price);
+
 public sealed record PresupuestoArchiveRequest(
     string DocumentNumber, string CustomerName, string CustomerEmail,
     string ServiceName, string Address, string ProviderName,
-    string Description, decimal Amount, string Currency, DateTime? DocumentDate);
+    string Description, decimal Amount, string Currency, DateTime? DocumentDate,
+    string Country = "", string CountryCode = "", string CountryLaw = "",
+    string CountryDescription = "", string TaxId = "", string ProviderPhone = "",
+    string ProviderEmail = "", string InstallationDate = "", string PaymentMethod = "",
+    string PackageName = "inicio", decimal Labor = 0, decimal Materials = 0,
+    decimal Discount = 0, IReadOnlyList<PresupuestoArchiveLineItem>? Services = null);
 
 public interface IPresupuestoArchiveRepository
 {
