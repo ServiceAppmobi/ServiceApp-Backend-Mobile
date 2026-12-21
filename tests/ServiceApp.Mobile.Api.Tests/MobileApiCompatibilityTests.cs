@@ -7,6 +7,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Newtonsoft.Json.Linq;
 using RoyalApps.Areas.API.Models;
+using RoyalApps.Areas.api.Receptionist;
 using RoyalApps.Infrastructure.Identity;
 using RoyalApps.Repositories;
 
@@ -71,6 +72,71 @@ public class MobileApiCompatibilityTests : IClassFixture<MobileApiCompatibilityT
         var request = Newtonsoft.Json.JsonConvert.DeserializeObject<RoyalApps.Areas.API.Models.OrderRequestBase>(payload);
         Assert.NotNull(request);
         Assert.Equal(Guid.Parse("11111111-1111-1111-1111-111111111111"), request.GetEffectiveOrderId());
+    }
+
+    [Fact]
+    public void ReceptionistCancellation_DoesNotDeprovisionBeforePaidPeriodEnds()
+    {
+        var tenant = new ReceptionistTenantRecord
+        {
+            PlanId = "pro",
+            SubscriptionStatus = "active",
+            CancelAtPeriodEnd = true,
+            PaidUntilUtc = DateTime.UtcNow.AddDays(2)
+        };
+
+        Assert.False(tenant.IsDeprovisioningDue(DateTime.UtcNow));
+    }
+
+    [Fact]
+    public void ReceptionistCancellation_DeprovisionsAfterPaidPeriodAndDisablesPaidFeatures()
+    {
+        var tenant = new ReceptionistTenantRecord
+        {
+            TenantId = "tenant-1",
+            PlanId = "pro",
+            SubscriptionStatus = "active",
+            CancelAtPeriodEnd = true,
+            PaidUntilUtc = DateTime.UtcNow.AddMinutes(-1),
+            TwilioNumber = "+15550000000",
+            Config = new ReceptionistConfigDto
+            {
+                Mode = "auto",
+                TransferNumber = "+15551111111",
+                BookingEnabled = true,
+                SmsConfirmation = true,
+                WhatsappSummaries = true,
+                PushNotifications = true
+            }
+        };
+
+        Assert.True(tenant.IsDeprovisioningDue(DateTime.UtcNow));
+        tenant.ApplyDeprovisioning();
+        tenant.ApplyDeprovisioning();
+
+        Assert.Equal("free", tenant.PlanId);
+        Assert.Equal("manual", tenant.Config.Mode);
+        Assert.Empty(tenant.Config.TransferNumber);
+        Assert.False(tenant.Config.BookingEnabled);
+        Assert.False(tenant.Config.SmsConfirmation);
+        Assert.False(tenant.Config.WhatsappSummaries);
+        Assert.False(tenant.Config.PushNotifications);
+        Assert.Equal("+15550000000", tenant.TwilioNumber);
+        Assert.False(tenant.IsDeprovisioningDue(DateTime.UtcNow));
+    }
+
+    [Fact]
+    public void ReceptionistCancellation_TerminalStripeStatusTriggersImmediateDeprovisioning()
+    {
+        var tenant = new ReceptionistTenantRecord
+        {
+            PlanId = "pro",
+            SubscriptionStatus = "canceled",
+            CancelAtPeriodEnd = false,
+            PaidUntilUtc = DateTime.UtcNow.AddDays(5)
+        };
+
+        Assert.True(tenant.IsDeprovisioningDue(DateTime.UtcNow));
     }
 
     [Fact]
