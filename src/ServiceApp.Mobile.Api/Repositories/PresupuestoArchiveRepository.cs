@@ -50,6 +50,7 @@ public sealed class PresupuestoArchiveRepository : IPresupuestoArchiveRepository
         var id = Guid.NewGuid();
         var fileName = $"Presupuesto-{Safe(request.DocumentNumber)}-{id:N}.pdf";
         var drivePath = $"{ownerContactId:D}/{fileName}";
+        await EnsureProviderFolderAsync(ownerContactId.ToString("D"), ct);
         var webUrl = await UploadToSharePointAsync(drivePath, bytes, ct);
 
         try
@@ -138,6 +139,18 @@ public sealed class PresupuestoArchiveRepository : IPresupuestoArchiveRepository
             ?? throw new InvalidOperationException("SharePoint path is missing.");
         var content = await DownloadFromSharePointAsync(path, ct);
         return (content, note.GetAttributeValue<string>("filename") ?? "Presupuesto.pdf");
+    }
+
+
+    private async Task EnsureProviderFolderAsync(string folderName, CancellationToken ct)
+    {
+        var drive = Required("SharePoint:DriveId");
+        var url = $"https://graph.microsoft.com/v1.0/drives/{Uri.EscapeDataString(drive)}/root/children";
+        var payload = JsonSerializer.Serialize(new { name = folderName, folder = new { }, conflictBehavior = "fail" });
+        using var response = await SendGraphAsync(HttpMethod.Post, url, Encoding.UTF8.GetBytes(payload), "application/json", ct);
+        if (response.IsSuccessStatusCode || response.StatusCode == System.Net.HttpStatusCode.Conflict) return;
+        var body = await response.Content.ReadAsStringAsync(ct);
+        throw new InvalidOperationException($"SharePoint provider folder could not be prepared: {(int)response.StatusCode} {body}");
     }
 
     private async Task<string> UploadToSharePointAsync(string path, byte[] bytes, CancellationToken ct)
