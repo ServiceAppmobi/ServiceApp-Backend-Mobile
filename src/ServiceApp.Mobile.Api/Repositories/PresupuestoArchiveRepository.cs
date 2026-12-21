@@ -247,22 +247,22 @@ internal static class QuotePdf
     {
         var p = NewPage("PRESUPUESTO");
         Add(p, "Documento: " + Value(r.DocumentNumber));
-        Add(p, "Fecha de emision: " + (string.IsNullOrWhiteSpace(r.DateText) ? (r.DocumentDate ?? DateTime.UtcNow).ToString("dd/MM/yyyy") : r.DateText));
+        Add(p, "Fecha de emisión: " + (string.IsNullOrWhiteSpace(r.DateText) ? (r.DocumentDate ?? DateTime.UtcNow).ToString("dd/MM/yyyy") : r.DateText));
         Add(p, "Paquete: " + (r.PackageName.Equals("completo", StringComparison.OrdinalIgnoreCase) ? "COMPLETO" : "INICIO"));
         Add(p, "");
         Add(p, "DATOS DEL PRESTADOR", 12, true);
         Add(p, "Empresa / profesional: " + Value(r.ProviderName));
-        Add(p, "Identificacion fiscal: " + Value(r.TaxId));
-        Add(p, "Telefono / WhatsApp: " + Value(r.ProviderPhone));
+        Add(p, "Identificación fiscal: " + Value(r.TaxId));
+        Add(p, "Teléfono / WhatsApp: " + Value(r.ProviderPhone));
         Add(p, "Correo: " + Value(r.ProviderEmail));
         Add(p, "");
         Add(p, "DATOS DEL CLIENTE", 12, true);
         Add(p, "Nombre: " + Value(r.CustomerName));
         Add(p, "Correo: " + Value(r.CustomerEmail));
         Add(p, "Direccion del servicio: " + Value(r.Address));
-        Add(p, "Pais: " + Value(r.Country));
+        Add(p, "País: " + Value(r.Country));
         Add(p, "Oficio: " + Value(r.ServiceName));
-        Add(p, "Fecha prevista de instalacion / trabajo: " + Value(r.InstallationDate));
+        Add(p, "Fecha prevista de instalación / trabajo: " + Value(r.InstallationDate));
         Add(p, "");
         Add(p, "ALCANCE Y DETALLE ECONOMICO", 12, true);
         if (r.Services is { Count: > 0 })
@@ -282,6 +282,10 @@ internal static class QuotePdf
         Add(p, "");
         Add(p, "El alcance, los importes y las fechas anteriores describen la oferta aceptada. Cualquier trabajo adicional o cambio de alcance requiere acuerdo previo del cliente y del prestador.");
         Add(p, "");
+        Add(p, "ACEPTACION DEL PRESUPUESTO", 12, true);
+        Add(p, "Firma del cliente: __________________________________   Fecha: ______________");
+        Add(p, "Firma del prestador: ________________________________   Fecha: ______________");
+        Add(p, "");
         Add(p, "Referencia normativa indicada para el pais: " + Value(r.CountryLaw));
         Add(p, Value(r.CountryDescription));
         return p;
@@ -289,7 +293,7 @@ internal static class QuotePdf
 
     private static List<PdfLine> BuildWarrantyPage(PresupuestoArchiveRequest r)
     {
-        var p = NewPage("GARANTIA DEL SERVICIO");
+        var p = NewPage("GARANTÍA DEL SERVICIO");
         Add(p, "Documento: " + Value(r.DocumentNumber));
         Add(p, "Prestador: " + Value(r.ProviderName));
         Add(p, "Cliente: " + Value(r.CustomerName));
@@ -297,10 +301,10 @@ internal static class QuotePdf
         Add(p, "Direccion: " + Value(r.Address));
         Add(p, "");
         Add(p, "1. Objeto de la garantia", 12, true);
-        Add(p, "La garantia se refiere a la correcta ejecucion de los trabajos descritos en el Presupuesto y a los defectos directamente atribuibles a la mano de obra del prestador, dentro del alcance contratado.");
+        Add(p, "La garantía se refiere a la correcta ejecución de los trabajos descritos en el Presupuesto y a los defectos directamente atribuibles a la mano de obra del prestador, dentro del alcance contratado.");
         Add(p, "");
         Add(p, "2. Cobertura y solicitud de revision", 12, true);
-        Add(p, "Si el cliente detecta un defecto relacionado con el trabajo realizado, debe comunicarlo al prestador indicando el numero de documento, la direccion del servicio y una descripcion del problema. El prestador coordinara una revision razonable y, cuando corresponda, la correccion del defecto.");
+        Add(p, "Si el cliente detecta un defecto relacionado con el trabajo realizado, debe comunicarlo al prestador indicando el número de documento, la dirección del servicio y una descripción del problema. El prestador coordinará una revisión razonable y, cuando corresponda, la corrección del defecto.");
         Add(p, "");
         Add(p, "3. Limites y exclusiones", 12, true);
         Add(p, "Salvo que la ley aplicable disponga otra cosa, esta garantia no cubre danos por uso indebido, falta de mantenimiento, intervenciones de terceros no autorizadas, desgaste normal, accidentes, fuerza mayor ni fallos de instalaciones o equipos ajenos al trabajo contratado.");
