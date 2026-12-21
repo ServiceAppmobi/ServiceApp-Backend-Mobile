@@ -828,9 +828,9 @@ public class ReceptionistController : ApiControllerBase
                 && !string.IsNullOrWhiteSpace(tenant.Config.TransferNumber))
             {
                 var transfer = System.Security.SecurityElement.Escape(tenant.Config.TransferNumber);
-                return Content($"<?xml version=\\"1.0\\" encoding=\\"UTF-8\\"?><Response><Dial>{transfer}</Dial></Response>", "application/xml");
+                return Content($"<Response><Dial>{transfer}</Dial></Response>", "application/xml");
             }
-            return Content("<?xml version=\\"1.0\\" encoding=\\"UTF-8\\"?><Response><Hangup/></Response>", "application/xml");
+            return Content("<Response><Hangup/></Response>", "application/xml");
         }
 
         var host = Request.Headers["X-Forwarded-Host"].FirstOrDefault()?.Split(',')[0].Trim();
