@@ -149,6 +149,19 @@ public class MobileApiCompatibilityTests : IClassFixture<MobileApiCompatibilityT
     }
 
     [Fact]
+    public void TwilioRouting_NeverMapsSharedServiceAppIngressNumberToSingleTenant()
+    {
+        var tenant = new ReceptionistTenantRecord
+        {
+            TenantId = "tenant-a",
+            TwilioNumber = ReceptionistStore.DefaultTwilioNumber()
+        };
+
+        Assert.Null(ReceptionistStore.ResolveUniquePhoneNumberMatch(
+            new[] { tenant }, ReceptionistStore.DefaultTwilioNumber()));
+    }
+
+    [Fact]
     public void TwilioRouting_UsesUniqueForwardedBusinessNumberWhenTwilioNumberIsShared()
     {
         var tenant = new ReceptionistTenantRecord
