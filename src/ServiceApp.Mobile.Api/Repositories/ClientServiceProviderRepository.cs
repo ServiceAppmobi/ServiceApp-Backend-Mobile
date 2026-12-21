@@ -775,9 +775,14 @@ public class ProviderOrderRepository : IProviderOrderRepository
         dispatch = service.Retrieve("new_z", dispatch.Id, new ColumnSet("new_potwierdzenieprzyjecia", "statuscode"));
         order = service.Retrieve("new_zlecenieuslugi", orderId,
             new ColumnSet("statuscode", "new_potwierdzenieprzyjeciazlecenia", "new_firmaprzyjmujacazlecenie"));
+        var refreshedOrderStatus = order.GetAttributeValue<OptionSetValue>("statuscode")?.Value;
+        var refreshedAssignedAccountId = order.GetAttributeValue<EntityReference>("new_firmaprzyjmujacazlecenie")?.Id;
         if (dispatch.GetAttributeValue<OptionSetValue>("statuscode")?.Value == InactiveOrderInfoStatus ||
             dispatch.GetAttributeValue<bool?>("new_potwierdzenieprzyjecia") == true ||
-            order.GetAttributeValue<bool?>("new_potwierdzenieprzyjeciazlecenia") == true)
+            order.GetAttributeValue<bool?>("new_potwierdzenieprzyjeciazlecenia") == true ||
+            refreshedOrderStatus == ClosedOrderStatus || refreshedOrderStatus == DeletedOrderStatus ||
+            refreshedOrderStatus == RejectedOrderStatus ||
+            (refreshedAssignedAccountId.HasValue && refreshedAssignedAccountId.Value != accountId.Value))
             return ProviderOperationFailure();
 
         var dispatchUpdate = new Entity("new_z", dispatch.Id)
