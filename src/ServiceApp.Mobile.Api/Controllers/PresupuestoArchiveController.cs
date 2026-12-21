@@ -44,7 +44,12 @@ public sealed class PresupuestoArchiveController : ApiControllerBase
             var archiveRequest = new RoyalApps.Repositories.PresupuestoArchiveRequest(
                 request.DocumentNumber, request.CustomerName, request.CustomerEmail,
                 request.ServiceName, request.Address, request.ProviderName,
-                request.Description, request.Amount, request.Currency, request.DocumentDate);
+                request.Description, request.Amount, request.Currency, request.DocumentDate,
+                request.Country, request.CountryCode, request.CountryLaw, request.CountryDescription,
+                request.TaxId, request.ProviderPhone, request.ProviderEmail, request.InstallationDate,
+                request.PaymentMethod, request.PackageName,
+                request.Labor, request.Materials, request.Discount,
+                request.Services.Select(s => new PresupuestoArchiveLineItem(s.Name, s.Price)).ToArray());
             var item = await _archive.CreateAsync(owner, archiveRequest, ct);
             return Created($"/api/Presupuesto/Download/{item.Id}", item);
         }
