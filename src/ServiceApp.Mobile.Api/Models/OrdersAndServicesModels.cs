@@ -122,11 +122,15 @@ public class AcceptanceVerifyRequest
 {
     public Guid OrderId { get; set; }
     public string SessionId { get; set; }
+    public string AcceptanceId { get; set; }
 }
 
 public class AcceptancePixRequest
 {
     public Guid OrderId { get; set; }
+    public string AcceptanceId { get; set; }
+    public string PayerName { get; set; }
+    public string PayerEmail { get; set; }
     public string TaxId { get; set; }
 }
 
