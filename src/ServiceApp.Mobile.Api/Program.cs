@@ -24,6 +24,7 @@ builder.Services.AddScoped<IHomeAccountLookupRepository, HomeAccountLookupReposi
 builder.Services.AddScoped<IUserDetailsRepository, UserDetailsRepository>();
 builder.Services.AddScoped<INotificationsRepository, NotificationsRepository>();
 builder.Services.AddSingleton<IPushNotificationAdapter, PushNotificationAdapter>();
+builder.Services.AddSingleton<RoyalApps.Areas.api.Receptionist.IReceptionistSmsSender, RoyalApps.Areas.api.Receptionist.TwilioReceptionistSmsSender>();
 builder.Services.AddHostedService<ReceptionistDeprovisioningWorker>();
 builder.Services.AddScoped<IDictionariesRepository, DictionariesRepository>();
 builder.Services.AddScoped<IRegisterRepository, RegisterRepository>();
@@ -111,7 +112,8 @@ app.Map("/Areas/api/Receptionist/TwilioMediaStreamHandler.ashx", async context =
         return;
     }
     using var ws = await context.WebSockets.AcceptWebSocketAsync();
-    var bridge = new RoyalApps.Areas.api.Receptionist.GeminiTwilioBridge(ws);
+    var smsSender = context.RequestServices.GetRequiredService<RoyalApps.Areas.api.Receptionist.IReceptionistSmsSender>();
+    var bridge = new RoyalApps.Areas.api.Receptionist.GeminiTwilioBridge(ws, smsSender);
     await bridge.RunAsync();
 });
 app.MapControllers();
