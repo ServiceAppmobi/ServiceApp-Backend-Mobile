@@ -727,12 +727,10 @@ public class ReceptionistController : ApiControllerBase
         if (type == "customer.subscription.deleted" || status == "canceled" ||
             status == "incomplete_expired" || status == "unpaid")
         {
-            tenant.PlanId = "free";
-            tenant.MinutesLimit = 15;
-            tenant.PaidUntilUtc = null;
-            tenant.CurrentPeriodEndUtc = null;
-            tenant.PaymentFailed = status == "unpaid";
-            if (tenant.Config != null) tenant.Config.Mode = "manual";
+            // Stripe's terminal subscription event is authoritative: access
+            // has ended. Preserve paid-through dates and all history, but
+            // disable tenant-owned AI/SMS/booking/forwarding features.
+            tenant.ApplyDeprovisioning();
             ReceptionistStore.Instance.SaveTenant(tenant);
             return;
         }
@@ -748,8 +746,7 @@ public class ReceptionistController : ApiControllerBase
 
         if (status == "past_due" && (!tenant.PaidUntilUtc.HasValue || tenant.PaidUntilUtc.Value <= DateTime.UtcNow))
         {
-            tenant.PaymentFailed = true;
-            if (tenant.Config != null) tenant.Config.Mode = "manual";
+            tenant.ApplyDeprovisioning();
         }
         ReceptionistStore.Instance.SaveTenant(tenant);
     }
