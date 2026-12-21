@@ -20,7 +20,7 @@ public sealed record PresupuestoArchiveRequest(
     string DocumentNumber, string CustomerName, string CustomerEmail,
     string ServiceName, string Address, string ProviderName,
     string Description, decimal Amount, string Currency, DateTime? DocumentDate,
-    string Country = "", string CountryCode = "", string CountryLaw = "",
+    string DateText = "", string Country = "", string CountryCode = "", string CountryLaw = "",
     string CountryDescription = "", string TaxId = "", string ProviderPhone = "",
     string ProviderEmail = "", string InstallationDate = "", string PaymentMethod = "",
     string PackageName = "inicio", decimal Labor = 0, decimal Materials = 0,
@@ -247,7 +247,7 @@ internal static class QuotePdf
     {
         var p = NewPage("PRESUPUESTO");
         Add(p, "Documento: " + Value(r.DocumentNumber));
-        Add(p, "Fecha de emision: " + (r.DocumentDate ?? DateTime.UtcNow).ToString("dd/MM/yyyy"));
+        Add(p, "Fecha de emision: " + (string.IsNullOrWhiteSpace(r.DateText) ? (r.DocumentDate ?? DateTime.UtcNow).ToString("dd/MM/yyyy") : r.DateText));
         Add(p, "Paquete: " + (r.PackageName.Equals("completo", StringComparison.OrdinalIgnoreCase) ? "COMPLETO" : "INICIO"));
         Add(p, "");
         Add(p, "DATOS DEL PRESTADOR", 12, true);
