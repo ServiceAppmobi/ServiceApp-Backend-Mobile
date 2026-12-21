@@ -202,7 +202,7 @@ public class PaymentRepository : IPaymentRepository
         var amountMinor = price == null ? 0L : price.UnitAmountDecimal.HasValue
             ? (long)decimal.Truncate(price.UnitAmountDecimal.Value)
             : price.UnitAmount.GetValueOrDefault();
-        return price == null ? null : new AcceptancePrice(amountMinor, price.Currency, product.Id, price.Id);
+        return price == null || amountMinor <= 0 ? null : new AcceptancePrice(amountMinor, price.Currency, product.Id, price.Id);
     }
 
     private static Dictionary<string, string> AcceptanceMetadata(Guid providerContactId, Guid orderId, string countryName, string method)
