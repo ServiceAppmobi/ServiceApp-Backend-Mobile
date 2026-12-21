@@ -696,6 +696,7 @@ public class ReceptionistController : ApiControllerBase
                 periodEnd.Value > tenant.PaidUntilUtc.Value.AddMinutes(1);
             tenant.StripeSubscriptionId = (string)invoice["subscription"] ?? tenant.StripeSubscriptionId;
             tenant.SubscriptionStatus = "active";
+            tenant.CancelAtPeriodEnd = false;
             var invoiceCountry = (string)invoice["metadata"]?["country"] ?? tenant.Country;
             ActivatePlan(tenant, plan, periodEnd, isNewPeriod, invoiceCountry);
             return;
