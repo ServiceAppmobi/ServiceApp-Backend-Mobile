@@ -19,7 +19,8 @@ public interface IFinanceRepository
 public interface IPaymentRepository
 {
     Task<object> CreatePaymentIntentAsync(string stripeCustomerId, BeginPaymentRequest request, CancellationToken ct = default);
-    Task<object> CreateAcceptanceCardPaymentIntentAsync(string stripeCustomerId, Guid providerContactId, Guid orderId, string countryName, CancellationToken ct = default);
+    Task<AcceptanceCardPaymentData> CreateAcceptanceCardPaymentIntentAsync(string stripeCustomerId, Guid providerContactId, Guid orderId, string countryName, CancellationToken ct = default);
+    Task<string> CreateEphemeralKeyAsync(string stripeCustomerId, CancellationToken ct = default);
     Task<object> CreateAcceptancePixPaymentIntentAsync(string stripeCustomerId, Guid providerContactId, Guid orderId, string countryName, AcceptancePixRequest request, CancellationToken ct = default);
     Task<AcceptancePaymentVerification> VerifyAcceptancePaymentAsync(string acceptanceId, string stripeCustomerId, Guid providerContactId, Guid orderId, string countryName, CancellationToken ct = default);
     Task<AcceptancePaymentCancellation> CancelAcceptancePaymentAsync(string acceptanceId, string stripeCustomerId, Guid providerContactId, Guid orderId, CancellationToken ct = default);
@@ -130,26 +131,73 @@ public class PaymentRepository : IPaymentRepository
 
     private sealed record AcceptancePrice(long AmountMinor, string Currency, string ProductId, string PriceId);
 
+    private static string ConfiguredAcceptanceProductId(string countryName)
+    {
+        if (string.IsNullOrWhiteSpace(countryName)) return null;
+        var country = countryName.Trim();
+        if (country.Equals("Brazil", StringComparison.OrdinalIgnoreCase) || country.Equals("Brasil", StringComparison.OrdinalIgnoreCase)) return "prod_ScqCtPDg6FFrTI";
+        if (country.Equals("Mexico", StringComparison.OrdinalIgnoreCase) || country.Equals("México", StringComparison.OrdinalIgnoreCase)) return "prod_ScqE5gJfA4jF8T";
+        if (country.Equals("Spain", StringComparison.OrdinalIgnoreCase) || country.Equals("España", StringComparison.OrdinalIgnoreCase)) return "prod_T7srRijislNbJ5";
+        if (country.Equals("Canada", StringComparison.OrdinalIgnoreCase) || country.Equals("Canadá", StringComparison.OrdinalIgnoreCase)) return "prod_TZHtiV1u77TzmG";
+        if (country.Equals("USA", StringComparison.OrdinalIgnoreCase) || country.Equals("United States", StringComparison.OrdinalIgnoreCase) || country.Equals("United States of America", StringComparison.OrdinalIgnoreCase)) return "prod_TZI1GDPlO6xpqk";
+        if (country.Equals("Argentina", StringComparison.OrdinalIgnoreCase)) return "prod_Td0ffurGho9GcJ";
+        if (country.Equals("Bolivia", StringComparison.OrdinalIgnoreCase)) return "prod_Td0l7ETJp5Xmnd";
+        if (country.Equals("Chile", StringComparison.OrdinalIgnoreCase)) return "prod_Td0ohpPdvGC0dP";
+        if (country.Equals("Colombia", StringComparison.OrdinalIgnoreCase) || country.Equals("Colombie", StringComparison.OrdinalIgnoreCase)) return "prod_Td0rGszawYG2Ak";
+        if (country.Equals("Ecuador", StringComparison.OrdinalIgnoreCase)) return "prod_Td0tbXR2mW1cH1";
+        if (country.Equals("Guyana", StringComparison.OrdinalIgnoreCase)) return "prod_Td0xSG6MNGpdpS";
+        if (country.Equals("Paraguay", StringComparison.OrdinalIgnoreCase)) return "prod_Td11viscGVzs4B";
+        if (country.Equals("Peru", StringComparison.OrdinalIgnoreCase) || country.Equals("Perú", StringComparison.OrdinalIgnoreCase)) return "prod_Td151XCoOp6j35";
+        if (country.Equals("Suriname", StringComparison.OrdinalIgnoreCase)) return "prod_Td1AjqUnbAJCrY";
+        if (country.Equals("Uruguay", StringComparison.OrdinalIgnoreCase)) return "prod_Td1DBP35O2XMhv";
+        if (country.Equals("Venezuela", StringComparison.OrdinalIgnoreCase)) return "prod_Td1GOGF0oct5bY";
+        return null;
+    }
+
     private AcceptancePrice GetAcceptancePrice(string countryName)
     {
         if (string.IsNullOrWhiteSpace(countryName)) return null;
         var stripe = CreateStripeClient();
         var productsApi = new ProductService(stripe);
-        var productOptions = new ProductListOptions { Limit = 100 };
         Stripe.Product product = null;
+        var configuredId = ConfiguredAcceptanceProductId(countryName);
+        if (!string.IsNullOrWhiteSpace(configuredId))
+        {
+            try
+            {
+                var configured = productsApi.Get(configuredId);
+                if (configured?.Active == true &&
+                    string.Equals(configured.Description, "Acceptance of an Service Request", StringComparison.OrdinalIgnoreCase))
+                    product = configured;
+            }
+            catch (Stripe.StripeException ex) when (ex.StripeError?.Code == "resource_missing") { }
+        }
+
+        if (product == null)
+        {
+            var productOptions = new ProductListOptions { Limit = 100 };
+            do
+            {
+                var products = productsApi.List(productOptions);
+                product = products.Data.FirstOrDefault(x => x.Active == true &&
+                    string.Equals(x.Description, "Acceptance of an Service Request", StringComparison.OrdinalIgnoreCase) &&
+                    string.Equals(x.UnitLabel, countryName, StringComparison.OrdinalIgnoreCase));
+                if (product != null || products.Data.Count == 0) break;
+                productOptions.StartingAfter = products.Data.Last().Id;
+            } while (true);
+        }
+        if (product == null) return null;
+
+        var pricesApi = new PriceService(stripe);
+        var priceOptions = new PriceListOptions { Product = product.Id, Active = true, Limit = 100 };
+        Stripe.Price price = null;
         do
         {
-            var products = productsApi.List(productOptions);
-            product = products.Data.FirstOrDefault(x => x.Active == true &&
-                string.Equals(x.Description, "Acceptance of an Service Request", StringComparison.OrdinalIgnoreCase) &&
-                string.Equals(x.UnitLabel, countryName, StringComparison.OrdinalIgnoreCase));
-            if (product != null || products.Data.Count == 0) break;
-            productOptions.StartingAfter = products.Data.Last().Id;
+            var prices = pricesApi.List(priceOptions);
+            price = prices.Data.FirstOrDefault(x => x.Active == true && x.Type == "one_time" && x.UnitAmount.HasValue);
+            if (price != null || prices.Data.Count == 0) break;
+            priceOptions.StartingAfter = prices.Data.Last().Id;
         } while (true);
-        if (product == null) return null;
-        var pricesApi = new PriceService(stripe);
-        var prices = pricesApi.List(new PriceListOptions { Product = product.Id, Active = true, Limit = 100 });
-        var price = prices.Data.FirstOrDefault(x => x.Active == true && x.Type == "one_time" && x.UnitAmount.HasValue);
         return price == null ? null : new AcceptancePrice(price.UnitAmount.Value, price.Currency, product.Id, price.Id);
     }
 
@@ -163,7 +211,7 @@ public class PaymentRepository : IPaymentRepository
             ["method"] = method
         };
 
-    public async Task<object> CreateAcceptanceCardPaymentIntentAsync(string stripeCustomerId, Guid providerContactId,
+    public async Task<AcceptanceCardPaymentData> CreateAcceptanceCardPaymentIntentAsync(string stripeCustomerId, Guid providerContactId,
         Guid orderId, string countryName, CancellationToken ct = default)
     {
         if (string.IsNullOrWhiteSpace(stripeCustomerId) || providerContactId == Guid.Empty || orderId == Guid.Empty)
@@ -179,14 +227,28 @@ public class PaymentRepository : IPaymentRepository
             PaymentMethodTypes = new List<string> { "card" },
             Description = "ServiceApp service request acceptance",
             Metadata = AcceptanceMetadata(providerContactId, orderId, countryName, "card")
-        }, requestOptions: new RequestOptions { IdempotencyKey = $"serviceapp-acceptance-card-{providerContactId}-{orderId}" }, cancellationToken: ct);
-        return new
+        }, cancellationToken: ct);
+        return new AcceptanceCardPaymentData
         {
-            paymentRequired = true, status = "pending_payment", accepted = false, paid = false,
-            orderId, acceptanceId = intent.Id, paymentIntentId = intent.Id, clientSecret = intent.ClientSecret,
-            currency = intent.Currency?.ToUpperInvariant(), totalAmountMinor = intent.Amount,
-            amountCents = intent.Amount, amount = intent.Amount, customerId = stripeCustomerId
+            PaymentIntentId = intent.Id,
+            ClientSecret = intent.ClientSecret,
+            Currency = intent.Currency?.ToUpperInvariant(),
+            AmountMinor = intent.Amount,
+            CustomerId = stripeCustomerId
         };
+    }
+
+    public async Task<string> CreateEphemeralKeyAsync(string stripeCustomerId, CancellationToken ct = default)
+    {
+        if (string.IsNullOrWhiteSpace(stripeCustomerId))
+            throw new ArgumentException("A Stripe customer is required.", nameof(stripeCustomerId));
+        var service = new EphemeralKeyService(CreateStripeClient());
+        var key = await service.CreateAsync(new EphemeralKeyCreateOptions
+        {
+            Customer = stripeCustomerId,
+            StripeVersion = "2020-08-27"
+        }, cancellationToken: ct);
+        return key?.RawJObject?["secret"]?.ToString() ?? string.Empty;
     }
 
     public async Task<object> CreateAcceptancePixPaymentIntentAsync(string stripeCustomerId, Guid providerContactId,
@@ -215,7 +277,6 @@ public class PaymentRepository : IPaymentRepository
         options.AddExtraParam("payment_method_data[billing_details][email]", request.PayerEmail.Trim());
         var service = new PaymentIntentService(CreateStripeClient());
         var intent = await service.CreateAsync(options,
-            requestOptions: new RequestOptions { IdempotencyKey = $"serviceapp-acceptance-pix-{providerContactId}-{orderId}" },
             cancellationToken: ct);
         var qr = intent.RawJObject?["next_action"]?["pix_display_qr_code"];
         return new
