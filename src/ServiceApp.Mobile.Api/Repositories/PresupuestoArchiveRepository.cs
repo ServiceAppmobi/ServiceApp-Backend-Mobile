@@ -248,7 +248,7 @@ internal static class QuotePdf
         var p = NewPage("PRESUPUESTO");
         Add(p, "Documento: " + Value(r.DocumentNumber));
         Add(p, "Fecha de emisión: " + (string.IsNullOrWhiteSpace(r.DateText) ? (r.DocumentDate ?? DateTime.UtcNow).ToString("dd/MM/yyyy") : r.DateText));
-        Add(p, "Paquete: " + (r.PackageName.Equals("completo", StringComparison.OrdinalIgnoreCase) ? "COMPLETO" : "INICIO"));
+        Add(p, "Paquete: " + (string.Equals(r.PackageName, "completo", StringComparison.OrdinalIgnoreCase) ? "COMPLETO" : "INICIO"));
         Add(p, "");
         Add(p, "DATOS DEL PRESTADOR", 12, true);
         Add(p, "Empresa / profesional: " + Value(r.ProviderName));
