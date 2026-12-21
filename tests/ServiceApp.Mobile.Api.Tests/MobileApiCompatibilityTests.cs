@@ -33,7 +33,7 @@ public class MobileApiCompatibilityTests : IClassFixture<MobileApiCompatibilityT
             TaxId: "B12345678", ProviderPhone: "+34123456789",
             ProviderEmail: "provider@example.com", InstallationDate: "22/12/2026",
             PaymentMethod: "Transferencia", PackageName: "completo",
-            Labor: 700m, Materials: 500m, Discount:  - -50m,
+            Labor: 700m, Materials: 500m, Discount: 50m,
             Services: new[] { new PresupuestoArchiveLineItem("Instalacion de tablero", 1250m) });
 
         var pdfType = typeof(Program).Assembly.GetType("RoyalApps.Repositories.QuotePdf", throwOnError: true)!;
