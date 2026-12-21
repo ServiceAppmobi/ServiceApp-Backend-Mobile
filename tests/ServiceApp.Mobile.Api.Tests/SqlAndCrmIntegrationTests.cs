@@ -25,12 +25,12 @@ public sealed class SqlAndCrmIntegrationTests
             return;
 
         var builder = new SqlConnectionStringBuilder(connectionString);
-        Assert.False(builder.IntegratedSecurity && string.IsNullOrWhiteSpace(builder.DataSource));
+        Assert.False(string.IsNullOrWhiteSpace(builder.DataSource), "An explicit isolated SQL server is required.");
         Assert.Equal(expectedDatabase, builder.InitialCatalog, ignoreCase: true);
         Assert.Contains("test", expectedDatabase, StringComparison.OrdinalIgnoreCase);
         Assert.True(builder.Encrypt, "The isolated SQL connection must require encryption.");
         Assert.True(builder.ConnectTimeout <= 15, "Use a bounded connection timeout.");
-        Assert.False(builder.Pooling, "Disable pooling for isolated integration probes.");
+        builder.Pooling = false;
 
         await using var connection = new SqlConnection(builder.ConnectionString);
         await connection.OpenAsync();
