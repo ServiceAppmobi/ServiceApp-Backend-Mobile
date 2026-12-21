@@ -479,5 +479,35 @@ namespace RoyalApps.Areas.api.Receptionist
         public DateTime CreatedAtUtc { get; set; }
         public DateTime? PaidUntilUtc { get; set; }
         public ReceptionistConfigDto Config { get; set; }
+
+        public bool IsDeprovisioningDue(DateTime utcNow)
+        {
+            if (string.Equals(PlanId, "free", StringComparison.OrdinalIgnoreCase)) return false;
+            if (string.Equals(SubscriptionStatus, "canceled", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(SubscriptionStatus, "unpaid", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(SubscriptionStatus, "incomplete_expired", StringComparison.OrdinalIgnoreCase))
+                return true;
+            if (string.Equals(SubscriptionStatus, "past_due", StringComparison.OrdinalIgnoreCase)
+                || CancelAtPeriodEnd)
+                return PaidUntilUtc.HasValue && PaidUntilUtc.Value <= utcNow;
+            return false;
+        }
+
+        public void ApplyDeprovisioning()
+        {
+            PlanId = "free";
+            MinutesLimit = 15;
+            PaymentFailed = string.Equals(SubscriptionStatus, "unpaid", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(SubscriptionStatus, "past_due", StringComparison.OrdinalIgnoreCase);
+            if (Config == null) Config = ReceptionistConfigDto.CreateDefault();
+            Config.Mode = "manual";
+            Config.TransferNumber = "";
+            Config.BookingEnabled = false;
+            Config.SmsConfirmation = false;
+            Config.WhatsappSummaries = false;
+            Config.PushNotifications = false;
+            // Keep Stripe identifiers, tenant identity, phone allocation and
+            // all call/booking history. TwilioNumber may be shared.
+        }
     }
 }
