@@ -26,6 +26,7 @@ builder.Services.AddScoped<INotificationsRepository, NotificationsRepository>();
 builder.Services.AddSingleton<IPushNotificationAdapter, PushNotificationAdapter>();
 builder.Services.AddSingleton<RoyalApps.Areas.api.Receptionist.IReceptionistSmsSender, RoyalApps.Areas.api.Receptionist.TwilioReceptionistSmsSender>();
 builder.Services.AddHttpClient<RoyalApps.Areas.api.Receptionist.ITwilioCallControl, RoyalApps.Areas.api.Receptionist.TwilioCallControl>();
+builder.Services.AddSingleton<RoyalApps.Areas.api.Receptionist.IGeminiLiveSocketFactory, RoyalApps.Areas.api.Receptionist.GeminiLiveSocketFactory>();
 builder.Services.AddHostedService<ReceptionistDeprovisioningWorker>();
 builder.Services.AddScoped<IDictionariesRepository, DictionariesRepository>();
 builder.Services.AddScoped<IRegisterRepository, RegisterRepository>();
@@ -115,7 +116,8 @@ app.Map("/Areas/api/Receptionist/TwilioMediaStreamHandler.ashx", async context =
     using var ws = await context.WebSockets.AcceptWebSocketAsync();
     var smsSender = context.RequestServices.GetRequiredService<RoyalApps.Areas.api.Receptionist.IReceptionistSmsSender>();
     var twilioCallControl = context.RequestServices.GetRequiredService<RoyalApps.Areas.api.Receptionist.ITwilioCallControl>();
-    var bridge = new RoyalApps.Areas.api.Receptionist.GeminiTwilioBridge(ws, smsSender, twilioCallControl);
+    var geminiSocketFactory = context.RequestServices.GetRequiredService<RoyalApps.Areas.api.Receptionist.IGeminiLiveSocketFactory>();
+    var bridge = new RoyalApps.Areas.api.Receptionist.GeminiTwilioBridge(ws, smsSender, twilioCallControl, geminiSocketFactory);
     await bridge.RunAsync();
 });
 app.MapControllers();
