@@ -113,7 +113,7 @@ public class PaymentController : ApiControllerBase
         try
         {
             // Signature verification must use the exact raw request body.
-            stripeEvent = Stripe.EventUtility.ConstructEvent(payload, signature, webhookSecret);
+            stripeEvent = Stripe.EventUtility.ConstructEvent(payload, signature, webhookSecret, Stripe.EventUtility.DefaultTimeTolerance, false);
         }
         catch (Stripe.StripeException)
         {
