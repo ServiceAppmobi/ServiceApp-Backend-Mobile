@@ -397,8 +397,6 @@ public class ReceptionistController : ApiControllerBase
         if (tenant == null) return NotFound(new { error = "tenant_not_found" });
         if (HasActiveRecurringSubscription(tenant))
             return Conflict(new { error = "recurring_subscription_already_active" });
-        if (HasActiveRecurringSubscription(tenant))
-            return Conflict(new { error = "recurring_subscription_already_active" });
         var plan = ReceptionistStore.FindPlan(req?.Plan ?? "starter", req?.Country);
         if (plan == null) return BadRequest(new { error = "plan_not_available_for_country" });
 
@@ -463,6 +461,8 @@ public class ReceptionistController : ApiControllerBase
     {
         var tenant = ReceptionistStore.Instance.GetTenant(tenantId);
         if (tenant == null) return NotFound(new { error = "tenant_not_found" });
+        if (HasActiveRecurringSubscription(tenant))
+            return Conflict(new { error = "recurring_subscription_already_active" });
         var plan = ReceptionistStore.FindPlan(req?.Plan ?? "starter", req?.Country);
         if (plan == null) return BadRequest(new { error = "plan_not_available_for_country" });
 
