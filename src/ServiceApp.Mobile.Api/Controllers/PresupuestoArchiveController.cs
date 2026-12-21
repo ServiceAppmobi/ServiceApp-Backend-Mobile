@@ -41,9 +41,14 @@ public sealed class PresupuestoArchiveController : ApiControllerBase
                 !payment.Metadata.TryGetValue("purpose", out var purpose) || purpose != "presupuesto" ||
                 !payment.Metadata.TryGetValue("user_id", out var paymentOwner) || paymentOwner != owner.ToString())
                 return StatusCode(402, new { message = "Payment is not confirmed for this provider." });
-            var item = await _archive.CreateAsync(owner, request, ct);
+            var archiveRequest = new RoyalApps.Repositories.PresupuestoArchiveRequest(
+                request.DocumentNumber, request.CustomerName, request.CustomerEmail,
+                request.ServiceName, request.Address, request.ProviderName,
+                request.Description, request.Amount, request.Currency, request.DocumentDate);
+            var item = await _archive.CreateAsync(owner, archiveRequest, ct);
             return Created($"/api/Presupuesto/Download/{item.Id}", item);
         }
+        catch (UnauthorizedAccessException) { return Unauthorized(); }
         catch (ArgumentException ex) { return BadRequest(new { message = ex.Message }); }
         catch (InvalidOperationException ex) { return StatusCode(503, new { message = ex.Message }); }
     }
