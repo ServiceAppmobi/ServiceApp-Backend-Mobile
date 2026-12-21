@@ -5,6 +5,7 @@ using Newtonsoft.Json;
 using Newtonsoft.Json.Serialization;
 using RoyalApps.Areas.api.Filters;
 using RoyalApps.Infrastructure.Auth;
+using RoyalApps.Infrastructure.Background;
 using RoyalApps.Infrastructure.Crm;
 using RoyalApps.Infrastructure.Identity;
 using RoyalApps.Infrastructure.Localization;
@@ -23,6 +24,7 @@ builder.Services.AddScoped<IHomeAccountLookupRepository, HomeAccountLookupReposi
 builder.Services.AddScoped<IUserDetailsRepository, UserDetailsRepository>();
 builder.Services.AddScoped<INotificationsRepository, NotificationsRepository>();
 builder.Services.AddSingleton<IPushNotificationAdapter, PushNotificationAdapter>();
+builder.Services.AddHostedService<ReceptionistDeprovisioningWorker>();
 builder.Services.AddScoped<IDictionariesRepository, DictionariesRepository>();
 builder.Services.AddScoped<IRegisterRepository, RegisterRepository>();
 builder.Services.AddScoped<IAccountRepository, AccountRepository>();
