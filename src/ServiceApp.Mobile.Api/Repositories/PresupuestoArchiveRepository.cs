@@ -56,7 +56,7 @@ public sealed class PresupuestoArchiveRepository : IPresupuestoArchiveRepository
         var bytes = QuotePdf.Create(request);
         var id = Guid.NewGuid();
         var fileName = $"Presupuesto-{Safe(request.DocumentNumber)}-{id:N}.pdf";
-        var drivePath = $"{ownerContactId:D}/{fileName}";
+        var drivePath = $"Contact/{ownerContactId:D}/{fileName}";
         await EnsureProviderFolderAsync(ownerContactId.ToString("D"), ct);
         var webUrl = await UploadToSharePointAsync(drivePath, bytes, ct);
 
@@ -154,13 +154,21 @@ public sealed class PresupuestoArchiveRepository : IPresupuestoArchiveRepository
 
     private async Task EnsureProviderFolderAsync(string folderName, CancellationToken ct)
     {
+        // The configured SharePoint library already has a Contact root folder.
+        // Keep provider archives under Contact/{CRM contact GUID}, not at library root.
+        await EnsureFolderAsync("root/children", "Contact", ct);
+        await EnsureFolderAsync($"root:/Contact:/children", folderName, ct);
+    }
+
+    private async Task EnsureFolderAsync(string collectionPath, string folderName, CancellationToken ct)
+    {
         var drive = Required("SharePoint:DriveId");
-        var url = $"https://graph.microsoft.com/v1.0/drives/{Uri.EscapeDataString(drive)}/root/children";
+        var url = $"https://graph.microsoft.com/v1.0/drives/{Uri.EscapeDataString(drive)}/{collectionPath}";
         var payload = JsonSerializer.Serialize(new { name = folderName, folder = new { }, conflictBehavior = "fail" });
         using var response = await SendGraphAsync(HttpMethod.Post, url, Encoding.UTF8.GetBytes(payload), "application/json", ct);
         if (response.IsSuccessStatusCode || response.StatusCode == System.Net.HttpStatusCode.Conflict) return;
         var body = await response.Content.ReadAsStringAsync(ct);
-        throw new InvalidOperationException($"SharePoint provider folder could not be prepared: {(int)response.StatusCode} {body}");
+        throw new InvalidOperationException($"SharePoint folder '{folderName}' could not be prepared: {(int)response.StatusCode} {body}");
     }
 
     private async Task<string> UploadToSharePointAsync(string path, byte[] bytes, CancellationToken ct)
