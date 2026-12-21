@@ -503,13 +503,14 @@ namespace RoyalApps.Areas.api.Receptionist
                 return true;
 
             var status = (SubscriptionStatus ?? string.Empty).Trim().ToLowerInvariant();
-            var subscriptionIsTerminal = string.Equals(PlanId, "free", StringComparison.OrdinalIgnoreCase)
-                || status == "canceled" || status == "unpaid" || status == "incomplete_expired";
+            var subscriptionIsTerminal = status == "canceled" || status == "unpaid"
+                || status == "incomplete_expired";
             if (string.Equals(StripeSubscriptionId, incomingSubscriptionId, StringComparison.Ordinal))
                 return !subscriptionIsTerminal;
 
+            var planWasDeprovisioned = string.Equals(PlanId, "free", StringComparison.OrdinalIgnoreCase);
             var currentMarkerIsOneOffPayment = StripeSubscriptionId.StartsWith("pi_", StringComparison.Ordinal);
-            return subscriptionIsTerminal || currentMarkerIsOneOffPayment;
+            return subscriptionIsTerminal || planWasDeprovisioned || currentMarkerIsOneOffPayment;
         }
 
         public bool TryMarkPaymentIntentApplied(string paymentIntentId)
