@@ -48,6 +48,7 @@ public interface IProviderOrderRepository
     List<ArrivalOrderModel> GetArrivalOrders(Guid contactId);
     bool IsActiveAcceptedOrder(Guid contactId, Guid orderId);
     OrderAcceptCostModel GetOrderAcceptCost(Guid contactId);
+    AcceptanceOrderStateModel GetAcceptanceState(Guid contactId, Guid orderId);
 }
 
 public class ClientOrderRepository : IClientOrderRepository
@@ -904,6 +905,68 @@ public class ProviderOrderRepository : IProviderOrderRepository
         if (raw is decimal m) return (double)m;
         return double.TryParse(Convert.ToString(raw, CultureInfo.InvariantCulture), NumberStyles.Float,
             CultureInfo.InvariantCulture, out var value) ? value : 0d;
+    }
+
+    public AcceptanceOrderStateModel GetAcceptanceState(Guid contactId, Guid orderId)
+    {
+        if (contactId == Guid.Empty || orderId == Guid.Empty) return new AcceptanceOrderStateModel();
+        var service = _crmFactory.CreateOrganizationService();
+        var accountId = ResolveProviderAccountId(service, contactId);
+        if (!accountId.HasValue) return new AcceptanceOrderStateModel();
+
+        var order = service.RetrieveMultiple(new QueryExpression("new_zlecenieuslugi")
+        {
+            ColumnSet = new ColumnSet("new_firmaprzyjmujacazlecenie", "new_potwierdzenieprzyjeciazlecenia", "statuscode", "new_panstwo"),
+            TopCount = 1,
+            Criteria = new FilterExpression
+            {
+                Conditions = { new ConditionExpression("new_zlecenieuslugiid", ConditionOperator.Equal, orderId) }
+            }
+        }).Entities.FirstOrDefault();
+        if (order == null) return new AcceptanceOrderStateModel();
+
+        var country = order.GetAttributeValue<EntityReference>("new_panstwo");
+        var dispatch = service.RetrieveMultiple(new QueryExpression("new_z")
+        {
+            ColumnSet = new ColumnSet("statuscode", "new_potwierdzenieprzyjecia"),
+            TopCount = 1,
+            Criteria = new FilterExpression
+            {
+                Conditions =
+                {
+                    new ConditionExpression("new_informacjawysanado", ConditionOperator.Equal, accountId.Value),
+                    new ConditionExpression("new_informacjawysanadofirmid", ConditionOperator.Equal, orderId)
+                }
+            }
+        }).Entities.FirstOrDefault();
+
+        var assigned = order.GetAttributeValue<EntityReference>("new_firmaprzyjmujacazlecenie")?.Id == accountId.Value;
+        var dispatchConfirmed = dispatch?.GetAttributeValue<bool?>("new_potwierdzenieprzyjecia") == true;
+        var orderConfirmed = order.GetAttributeValue<bool?>("new_potwierdzenieprzyjeciazlecenia") == true;
+        var alreadyAccepted = assigned && (dispatchConfirmed || orderConfirmed);
+        var orderStatus = order.GetAttributeValue<OptionSetValue>("statuscode")?.Value;
+        var dispatchStatus = dispatch?.GetAttributeValue<OptionSetValue>("statuscode")?.Value;
+        var contact = service.Retrieve("contact", contactId, new ColumnSet("new_oplatazaprzyjeciezlecenia"));
+        var providerRequiresFee = contact.GetAttributeValue<bool?>("new_oplatazaprzyjeciezlecenia") == true;
+        var countryRequiresFee = false;
+        if (country != null)
+        {
+            var countryEntity = service.Retrieve("new_panstwo", country.Id, new ColumnSet("new_servicefee"));
+            countryRequiresFee = countryEntity.GetAttributeValue<bool?>("new_servicefee") == true;
+        }
+
+        return new AcceptanceOrderStateModel
+        {
+            Found = true,
+            AccountId = accountId.Value,
+            CountryName = country?.Name,
+            AlreadyAccepted = alreadyAccepted,
+            BelongsToProvider = dispatch != null || assigned,
+            IsInactive = !alreadyAccepted && dispatchStatus == InactiveOrderInfoStatus,
+            IsUnavailable = !alreadyAccepted && (orderStatus == ClosedOrderStatus ||
+                orderStatus == DeletedOrderStatus || orderStatus == RejectedOrderStatus),
+            PaymentRequired = providerRequiresFee && countryRequiresFee
+        };
     }
 
     public OrderAcceptCostModel GetOrderAcceptCost(Guid contactId)
