@@ -27,6 +27,39 @@ public class ReceptionistController : ApiControllerBase
         return new Stripe.StripeClient(key.Trim());
     }
 
+    private async Task<Stripe.Customer> GetOrCreateTenantStripeCustomerAsync(
+        ReceptionistTenantRecord tenant, string email, CancellationToken ct)
+    {
+        if (tenant == null) throw new ArgumentNullException(nameof(tenant));
+        var customers = new Stripe.CustomerService(CreateStripeClient());
+        if (!string.IsNullOrWhiteSpace(tenant.StripeCustomerId))
+        {
+            try
+            {
+                var existing = await customers.GetAsync(tenant.StripeCustomerId, cancellationToken: ct);
+                if (existing?.Metadata != null
+                    && existing.Metadata.TryGetValue("tenant_id", out var linkedTenant)
+                    && !string.Equals(linkedTenant, tenant.TenantId, StringComparison.Ordinal))
+                    throw new InvalidOperationException("Stripe customer belongs to a different tenant.");
+                return existing;
+            }
+            catch (StripeException ex) when (ex.StripeError?.Code == "resource_missing")
+            {
+                tenant.StripeCustomerId = null;
+            }
+        }
+
+        var customer = await customers.CreateAsync(new Stripe.CustomerCreateOptions
+        {
+            Email = string.IsNullOrWhiteSpace(email) ? null : email.Trim(),
+            Name = "ServiceApp AI Receptionist " + tenant.TenantId,
+            Metadata = new Dictionary<string, string> { ["tenant_id"] = tenant.TenantId }
+        }, cancellationToken: ct);
+        tenant.StripeCustomerId = customer.Id;
+        ReceptionistStore.Instance.SaveTenant(tenant);
+        return customer;
+    }
+
     private string GetStripePublishableKey()
     {
         var cfg = HttpContext.RequestServices.GetRequiredService<IConfiguration>();
