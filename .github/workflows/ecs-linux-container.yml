@@ -1,0 +1,33 @@
+name: ECS Linux container validation
+
+on:
+  push:
+    branches:
+      - migration/ecs-linux-readiness
+  pull_request:
+    branches:
+      - migration/legacy-parity-audit
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  linux-container:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Build .NET 10 Linux image (no push)
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: ./Dockerfile
+          platforms: linux/amd64
+          push: false
+          tags: serviceapp-mobile-api:ci
