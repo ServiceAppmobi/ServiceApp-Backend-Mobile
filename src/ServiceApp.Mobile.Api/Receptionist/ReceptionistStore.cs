@@ -591,7 +591,7 @@ WHERE ISNULL(PlanId, 'free') <> 'free'
                 conn.Open();
                 var matches = new List<ReceptionistTenantRecord>();
                 using (var cmd = new SqlCommand(
-                    "SELECT * FROM dbo.ReceptionistTenants WHERE REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(TwilioNumber, '+', ''), ' ', ''), '-', ''), '(', ''), ')', ''), '.', '') = @digits OR REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(JSON_VALUE(ConfigJson, '$.transfer_number'), '+', ''), ' ', ''), '-', ''), '(', ''), ')', ''), '.', '') = @digits",
+                    "SELECT * FROM dbo.ReceptionistTenants WHERE REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(TwilioNumber, '+', ''), ' ', ''), '-', ''), '(', ''), ')', ''), '.', '') = @digits OR REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(JSON_VALUE(CASE WHEN ISJSON(ConfigJson) = 1 THEN ConfigJson ELSE '{}' END, '$.transfer_number'), '+', ''), ' ', ''), '-', ''), '(', ''), ')', ''), '.', '') = @digits",
                     conn))
                 {
                     cmd.CommandTimeout = SqlCommandTimeoutSeconds;
