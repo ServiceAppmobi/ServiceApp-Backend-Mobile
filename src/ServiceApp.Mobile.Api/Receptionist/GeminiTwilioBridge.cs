@@ -353,7 +353,8 @@ namespace RoyalApps.Areas.api.Receptionist
                     _callStatus = "callback";
                     _calendarNote = "Callback requested: " + notes;
                     var callbackTenant = ReceptionistStore.Instance.GetTenant(_tenantId);
-                    var ownerNotified = TrySendOwnerCallbackNotification(callbackTenant, notes);
+                    var ownerNotified = _callbackOwnerNotified
+                        || TrySendOwnerCallbackNotification(callbackTenant, notes);
                     _callbackOwnerNotified = ownerNotified;
                     resultObj["ok"] = true;
                     resultObj["owner_notified"] = ownerNotified;
