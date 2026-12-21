@@ -493,9 +493,72 @@ public class ReceptionistController : ApiControllerBase
     [HttpPost]
     [Route("/api/tenants/{tenantId}/billing/pix")]
     [ReceptionistTenantAuthorize]
-    public IActionResult CreatePix([FromRoute] string tenantId, [FromBody] ReceptionistPixRequest req)
+    public async Task<IActionResult> CreatePix([FromRoute] string tenantId,
+        [FromBody] ReceptionistPixRequest req, CancellationToken ct)
     {
-        return Ok(new { tenantId, plan = req?.Plan });
+        var tenant = ReceptionistStore.Instance.GetTenant(tenantId);
+        if (tenant == null) return NotFound(new { error = "tenant_not_found" });
+        var country = req?.Country ?? tenant.Country ?? "BR";
+        var plan = ReceptionistStore.FindPlan(req?.Plan ?? "starter", country);
+        var taxId = new string((req?.TaxId ?? string.Empty).Where(char.IsDigit).ToArray());
+        if (plan == null || string.IsNullOrWhiteSpace(req?.PayerName)
+            || string.IsNullOrWhiteSpace(req.PayerEmail) || !req.PayerEmail.Contains("@")
+            || (taxId.Length != 11 && taxId.Length != 14))
+            return BadRequest(new { error = "pix_payer_or_plan_invalid" });
+        if (!string.Equals(plan.Currency, "brl", StringComparison.OrdinalIgnoreCase))
+            return BadRequest(new { error = "pix_available_only_in_brazil" });
+
+        try
+        {
+            var customer = await GetOrCreateTenantStripeCustomerAsync(tenant, req.PayerEmail, ct);
+            tenant.Country = "BR";
+            tenant.StripePriceId = plan.StripePriceId;
+            ReceptionistStore.Instance.SaveTenant(tenant);
+
+            var options = new Stripe.PaymentIntentCreateOptions
+            {
+                Amount = plan.AmountMinor,
+                Currency = "brl",
+                Customer = customer.Id,
+                PaymentMethodTypes = new List<string> { "pix" },
+                Confirm = true,
+                Description = $"ServiceApp AI Receptionist - {plan.Name} ({plan.Minutes} min)",
+                Metadata = new Dictionary<string, string>
+                {
+                    ["purpose"] = "receptionist_subscription",
+                    ["tenant_id"] = tenantId,
+                    ["plan_id"] = plan.Id,
+                    ["country"] = "BR",
+                    ["price_id"] = plan.StripePriceId,
+                    ["method"] = "pix",
+                    ["tax_id"] = taxId
+                }
+            };
+            options.AddExtraParam("payment_method_data[type]", "pix");
+            options.AddExtraParam("payment_method_data[billing_details][name]", req.PayerName.Trim());
+            options.AddExtraParam("payment_method_data[billing_details][email]", req.PayerEmail.Trim());
+
+            var intent = await new Stripe.PaymentIntentService(CreateStripeClient())
+                .CreateAsync(options, cancellationToken: ct);
+            var qr = intent.RawJObject?["next_action"]?["pix_display_qr_code"];
+            return Ok(new
+            {
+                tenantId,
+                planId = plan.Id,
+                status = intent.Status,
+                paymentIntentId = intent.Id,
+                pixCode = qr?["data"]?.ToString() ?? string.Empty,
+                qrImageUrl = qr?["image_url_png"]?.ToString() ?? qr?["image_url_svg"]?.ToString(),
+                expiresAt = qr?["expires_at"]?.ToObject<long?>(),
+                amountMinor = intent.Amount,
+                currency = intent.Currency?.ToUpperInvariant()
+            });
+        }
+        catch (StripeException)
+        {
+            return StatusCode(StatusCodes.Status502BadGateway,
+                new { error = "stripe_pix_payment_creation_failed" });
+        }
     }
 
     [HttpPost]
