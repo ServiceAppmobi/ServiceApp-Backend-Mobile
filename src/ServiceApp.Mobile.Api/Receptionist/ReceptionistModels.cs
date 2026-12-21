@@ -556,10 +556,9 @@ namespace RoyalApps.Areas.api.Receptionist
                 || string.Equals(SubscriptionStatus, "unpaid", StringComparison.OrdinalIgnoreCase)
                 || string.Equals(SubscriptionStatus, "incomplete_expired", StringComparison.OrdinalIgnoreCase))
                 return true;
-            if (string.Equals(SubscriptionStatus, "past_due", StringComparison.OrdinalIgnoreCase)
-                || CancelAtPeriodEnd)
-                return PaidUntilUtc.HasValue && PaidUntilUtc.Value <= utcNow;
-            return false;
+            // Expired paid periods must be swept even when a native one-off
+            // plan has no Stripe recurring subscription or cancellation flag.
+            return PaidUntilUtc.HasValue && PaidUntilUtc.Value <= utcNow;
         }
 
         public void ApplyDeprovisioning()
