@@ -694,7 +694,9 @@ public class ReceptionistController : ApiControllerBase
             var lines = invoice["lines"]?["data"] as JArray;
             DateTime? periodEnd = lines != null && lines.Count > 0
                 ? UnixToUtc(lines[0]?["period"]?["end"]) : null;
-            if (!periodEnd.HasValue) periodEnd = DateTime.UtcNow.AddMonths(1);
+            // A paid invoice without a verifiable future billing period must
+            // not manufacture an extra month of receptionist access.
+            if (!periodEnd.HasValue || periodEnd.Value <= DateTime.UtcNow) return;
             var isNewPeriod = !tenant.PaidUntilUtc.HasValue ||
                 periodEnd.Value > tenant.PaidUntilUtc.Value.AddMinutes(1);
             tenant.StripeSubscriptionId = (string)invoice["subscription"] ?? tenant.StripeSubscriptionId;
@@ -741,8 +743,13 @@ public class ReceptionistController : ApiControllerBase
 
         if (plan != null && (status == "active" || status == "trialing"))
         {
-            var isNewPeriod = periodEnd.HasValue &&
-                (!tenant.PaidUntilUtc.HasValue || periodEnd.Value > tenant.PaidUntilUtc.Value.AddMinutes(1));
+            if (!periodEnd.HasValue || periodEnd.Value <= DateTime.UtcNow)
+            {
+                ReceptionistStore.Instance.SaveTenant(tenant);
+                return;
+            }
+            var isNewPeriod = !tenant.PaidUntilUtc.HasValue ||
+                periodEnd.Value > tenant.PaidUntilUtc.Value.AddMinutes(1);
             var country = (string)subscription["metadata"]?["country"] ?? tenant.Country;
             ActivatePlan(tenant, plan, periodEnd, isNewPeriod, country);
             return;
