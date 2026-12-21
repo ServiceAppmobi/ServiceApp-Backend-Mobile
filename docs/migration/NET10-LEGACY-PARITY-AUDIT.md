@@ -147,7 +147,7 @@ These findings were confirmed by reading the legacy and target Receptionist/Paym
 ### Still open
 
 - Tenant provisioning does not yet port the complete legacy Stripe/account-based recovery and safe paid-tenant relinking algorithm; the new logic intentionally avoids disclosing or stealing an unproven tenant.
-- Receptionist Stripe subscription/invoice lifecycle remains incomplete. Payment `service_promotion` webhook fulfillment and the current iOS Brazil promotion PIX callback (`POST /api/PixPayment/PromotionPix`) are now present in the target, but the PIX path still requires Stripe test-mode end-to-end verification and the Receptionist paths remain incomplete. No webhook URL should be switched to this backend until these paths are closed and tested.
+- Receptionist Stripe subscription/invoice lifecycle event handling has now been ported in the latest follow-up (invoice paid/failed, subscription updated/deleted, and legacy one-off PaymentIntent succeeded/failed). It still requires signed Stripe test-mode integration testing. Payment `service_promotion` webhook fulfillment and the current iOS Brazil promotion PIX callback (`POST /api/PixPayment/PromotionPix`) are also present but the PIX path still requires Stripe test-mode end-to-end verification. No webhook URL should be switched to this backend until these paths are closed and tested.
 - Twilio status callback now has signature verification and call-state persistence, but the full Twilio lifecycle (including provider callback configuration, retries, and end-to-end usage reconciliation) still needs verification.
 - Continue with full legacy parity and dedicated authorization/webhook integration tests before any production exposure.
 
@@ -189,3 +189,11 @@ These findings were confirmed by reading the legacy and target Receptionist/Paym
 - The legacy repository has no PromotionPix implementation to port; the new route was implemented against the current iOS request/response contract and the existing promotion PaymentIntent metadata. It still requires Stripe test-mode integration testing with a real BRL campaign and a verified webhook before any production use.
 - Still open: the provider's legacy card/PIX acceptance checkout, payment verification and cancellation are not yet wired to the new API. The new CRM acceptance eligibility method is preparatory only; the existing AcceptOrder remains fail-closed. No one should infer acceptance-payment parity from the PIX promotion endpoint.
 - Still open: no durable provider live-location CRM field/entity is present, so the arrival-location endpoint remains fail-closed and server-side 2 km / 200 m proximity pushes cannot safely be enabled without an approved CRM schema/storage decision. Receptionist subscription lifecycle and Twilio usage reconciliation also remain incomplete.
+
+
+### Receptionist billing webhook follow-up (2026-12-21)
+
+- Ported the legacy signed Stripe event handling for invoice.paid, invoice.payment_failed, customer.subscription.updated, customer.subscription.deleted, payment_intent.succeeded and payment_intent.payment_failed.
+- Invoice and subscription events resolve the tenant by signed metadata, subscription id or Stripe customer id, resolve the configured plan from the Stripe price id, enforce currency matching, update subscription/paid-through state and preserve the legacy paid-period access window after a failed renewal.
+- Usage minutes reset only when a new paid period opens; duplicate invoice/subscription events for the same period do not reset minutes again. Legacy one-off Receptionist PaymentIntents are checked against tenant, plan, amount and currency metadata before activation. Failed one-off payments gate AI mode as in the legacy implementation.
+- Persistence/processing exceptions return HTTP 503 so Stripe retries instead of receiving a false acknowledgement. Signed integration tests with Stripe test-mode fixtures remain required; this code has not been exercised against a live Stripe account.
