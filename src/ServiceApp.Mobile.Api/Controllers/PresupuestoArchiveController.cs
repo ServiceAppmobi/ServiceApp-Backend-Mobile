@@ -24,7 +24,7 @@ public sealed class PresupuestoArchiveController : ApiControllerBase
 
     [HttpPost]
     [Route("/api/Presupuesto/Archive")]
-    public async Task<IActionResult> Archive([FromBody] PresupuestoArchiveRequest request, CancellationToken ct)
+    public async Task<IActionResult> Archive([FromBody] PresupuestoArchiveRequestDto request, CancellationToken ct)
     {
         if (request == null) return BadRequest(new { message = "Document data is required." });
         try
