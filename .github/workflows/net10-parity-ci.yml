@@ -4,8 +4,10 @@ on:
   push:
     branches:
       - migration/legacy-parity-audit
+      - migration/ecs-linux-readiness
   pull_request:
     branches:
+      - migration/legacy-parity-audit
       - main
   workflow_dispatch:
 
