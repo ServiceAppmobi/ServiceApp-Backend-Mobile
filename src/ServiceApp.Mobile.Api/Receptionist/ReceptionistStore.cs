@@ -590,7 +590,7 @@ WHERE ISNULL(PlanId, 'free') <> 'free'
                 conn.Open();
                 var matches = new List<ReceptionistTenantRecord>();
                 using (var cmd = new SqlCommand(
-                    "SELECT * FROM dbo.ReceptionistTenants WHERE REPLACE(REPLACE(REPLACE(REPLACE(TwilioNumber, '+', ''), ' ', ''), '-', ''), '(', '') LIKE @digits OR REPLACE(REPLACE(REPLACE(REPLACE(TwilioNumber, '+', ''), ' ', ''), '-', ''), '(', '') = @digits",
+                    "SELECT * FROM dbo.ReceptionistTenants WHERE REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(TwilioNumber, '+', ''), ' ', ''), '-', ''), '(', ''), ')', ''), '.', '') = @digits",
                     conn))
                 {
                     cmd.CommandTimeout = SqlCommandTimeoutSeconds;
