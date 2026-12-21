@@ -498,6 +498,21 @@ public class MobileApiCompatibilityTests : IClassFixture<MobileApiCompatibilityT
     }
 
     [Fact]
+    public void ReceptionistStripeEvents_IgnoreOldRecurringSubscriptionWhileNativePlanIsActive()
+    {
+        var tenant = new ReceptionistTenantRecord
+        {
+            PlanId = "pro",
+            SubscriptionStatus = "active",
+            StripeSubscriptionId = "sub_previous",
+            HasNativeOneOffPlan = true
+        };
+
+        Assert.False(tenant.CanApplyStripeSubscriptionEvent("sub_previous"));
+        Assert.True(tenant.CanApplyStripeSubscriptionEvent("sub_new"));
+    }
+
+    [Fact]
     public void ReceptionistStripeEvents_AllowSameSubscriptionToRecoverFromPastDue()
     {
         var tenant = new ReceptionistTenantRecord
