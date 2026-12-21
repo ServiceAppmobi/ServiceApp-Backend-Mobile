@@ -53,6 +53,27 @@ public class MobileApiCompatibilityTests : IClassFixture<MobileApiCompatibilityT
     }
 
     [Fact]
+    public void PresupuestoPdf_PaginatesLongQuotesWithoutDroppingFinalItems()
+    {
+        var services = Enumerable.Range(1, 120)
+            .Select(i => new PresupuestoArchiveLineItem($"Line item {i:000}", 10m))
+            .ToArray();
+        var request = new PresupuestoArchiveRequest(
+            "Q-LONG", "Test Customer", "customer@example.com", "Electricista",
+            "Calle Sol 12", "ServiceApp Demo", "Long quote", 1200m, "EUR", null,
+            Services: services);
+
+        var pdfType = typeof(Program).Assembly.GetType("RoyalApps.Repositories.QuotePdf", throwOnError: true)!;
+        var create = pdfType.GetMethod("Create", System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)!;
+        var content = System.Text.Encoding.Latin1.GetString((byte[])create.Invoke(null, new object[] { request })!);
+        var pageCount = System.Text.RegularExpressions.Regex.Match(content, @"/Count (\\d+)");
+
+        Assert.True(pageCount.Success);
+        Assert.True(int.Parse(pageCount.Groups[1].Value) > 3);
+        Assert.Contains("Line item 120", content);
+    }
+
+    [Fact]
     public async Task HealthEndpoint_ReturnsHealthyOnDotNet10Linux()
     {
         var client = _factory.CreateClient();
