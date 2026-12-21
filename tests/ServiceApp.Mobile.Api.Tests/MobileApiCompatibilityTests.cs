@@ -539,7 +539,8 @@ public class MobileApiCompatibilityTests : IClassFixture<MobileApiCompatibilityT
         Assert.Equal("free", tenant.PlanId);
         Assert.Equal("canceled", tenant.SubscriptionStatus);
         Assert.True(tenant.TryMarkPaymentIntentApplied("pi_new_payment"));
-        Assert.Equal("pi_new_payment", tenant.StripeSubscriptionId);
+        Assert.Equal("pi_already_applied", tenant.StripeSubscriptionId);
+        Assert.Contains("pi_new_payment", tenant.ProcessedStripePaymentIntentIds);
         Assert.Equal("active", tenant.SubscriptionStatus);
         Assert.False(tenant.CancelAtPeriodEnd);
     }
