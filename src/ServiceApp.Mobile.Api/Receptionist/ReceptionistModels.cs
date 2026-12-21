@@ -432,6 +432,9 @@ namespace RoyalApps.Areas.api.Receptionist
         [JsonProperty("plan")]
         public string Plan { get; set; }
 
+        [JsonProperty("country")]
+        public string Country { get; set; }
+
         [JsonProperty("payerName")]
         public string PayerName { get; set; }
 
