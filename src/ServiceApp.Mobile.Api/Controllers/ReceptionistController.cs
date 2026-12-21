@@ -760,14 +760,9 @@ public class ReceptionistController : ApiControllerBase
         if (type == "payment_intent.succeeded")
         {
             var paymentIntentId = (string)paymentIntent["id"];
-            // The payment-intent ID itself is the durable idempotency marker.
-            // Do not grant a fresh month if Stripe redelivers an old event after
-            // the original paid-through period has already expired.
-            if (string.Equals(tenant.StripeSubscriptionId, paymentIntentId, StringComparison.Ordinal))
-                return;
-            tenant.StripeSubscriptionId = paymentIntentId;
-            tenant.SubscriptionStatus = "active";
-            tenant.CancelAtPeriodEnd = false;
+            // The payment-intent ID remains a durable idempotency marker even
+            // after its original paid-through period has expired.
+            if (!tenant.TryMarkPaymentIntentApplied(paymentIntentId)) return;
             ActivatePlan(tenant, plan, DateTime.UtcNow.AddMonths(1), true, country);
             return;
         }
