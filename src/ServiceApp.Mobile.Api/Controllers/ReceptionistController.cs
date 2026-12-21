@@ -567,7 +567,7 @@ public class ReceptionistController : ApiControllerBase
         Stripe.Event stripeEvent;
         try
         {
-            stripeEvent = EventUtility.ConstructEvent(payload, signature, webhookSecret);
+            stripeEvent = EventUtility.ConstructEvent(payload, signature, webhookSecret, EventUtility.DefaultTimeTolerance, false);
         }
         catch (StripeException)
         {
