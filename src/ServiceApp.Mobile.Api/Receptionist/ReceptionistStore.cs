@@ -367,6 +367,8 @@ IF COL_LENGTH('dbo.ReceptionistTenants', 'PaidUntilUtc') IS NULL
     ALTER TABLE dbo.ReceptionistTenants ADD PaidUntilUtc DATETIME2 NULL;
 IF COL_LENGTH('dbo.ReceptionistTenants', 'ProcessedStripePaymentIntentIds') IS NULL
     ALTER TABLE dbo.ReceptionistTenants ADD ProcessedStripePaymentIntentIds NVARCHAR(MAX) NULL;
+IF COL_LENGTH('dbo.ReceptionistTenants', 'HasNativeOneOffPlan') IS NULL
+    ALTER TABLE dbo.ReceptionistTenants ADD HasNativeOneOffPlan BIT NOT NULL CONSTRAINT DF_ReceptionistTenants_HasNativeOneOffPlan DEFAULT (0);
 IF COL_LENGTH('dbo.ReceptionistTenants', 'StripePriceId') IS NULL
     ALTER TABLE dbo.ReceptionistTenants ADD StripePriceId NVARCHAR(128) NULL;
 IF COL_LENGTH('dbo.ReceptionistTenants', 'SubscriptionStatus') IS NULL
@@ -665,6 +667,7 @@ WHEN MATCHED THEN
         StripeCustomerId = @StripeCustomerId,
         StripeSubscriptionId = @StripeSubscriptionId,
         ProcessedStripePaymentIntentIds = @ProcessedStripePaymentIntentIds,
+        HasNativeOneOffPlan = @HasNativeOneOffPlan,
         StripePriceId = @StripePriceId,
         SubscriptionStatus = @SubscriptionStatus,
         CurrentPeriodEndUtc = @CurrentPeriodEndUtc,
@@ -678,8 +681,8 @@ WHEN MATCHED THEN
         PaidUntilUtc = @PaidUntilUtc,
         UpdatedAtUtc = SYSUTCDATETIME()
 WHEN NOT MATCHED THEN
-    INSERT (TenantId, OwnerUserId, ApiKey, TwilioNumber, PlanId, MinutesUsed, MinutesLimit, StripeCustomerId, StripeSubscriptionId, ProcessedStripePaymentIntentIds, StripePriceId, SubscriptionStatus, CurrentPeriodEndUtc, CancelAtPeriodEnd, Country, Region, PaymentFailed, ApnsToken, FcmToken, ConfigJson, PaidUntilUtc)
-    VALUES (@TenantId, @OwnerUserId, @ApiKey, @TwilioNumber, @PlanId, @MinutesUsed, @MinutesLimit, @StripeCustomerId, @StripeSubscriptionId, @ProcessedStripePaymentIntentIds, @StripePriceId, @SubscriptionStatus, @CurrentPeriodEndUtc, @CancelAtPeriodEnd, @Country, @Region, @PaymentFailed, @ApnsToken, @FcmToken, @ConfigJson, @PaidUntilUtc);";
+    INSERT (TenantId, OwnerUserId, ApiKey, TwilioNumber, PlanId, MinutesUsed, MinutesLimit, StripeCustomerId, StripeSubscriptionId, ProcessedStripePaymentIntentIds, HasNativeOneOffPlan, StripePriceId, SubscriptionStatus, CurrentPeriodEndUtc, CancelAtPeriodEnd, Country, Region, PaymentFailed, ApnsToken, FcmToken, ConfigJson, PaidUntilUtc)
+    VALUES (@TenantId, @OwnerUserId, @ApiKey, @TwilioNumber, @PlanId, @MinutesUsed, @MinutesLimit, @StripeCustomerId, @StripeSubscriptionId, @ProcessedStripePaymentIntentIds, @HasNativeOneOffPlan, @StripePriceId, @SubscriptionStatus, @CurrentPeriodEndUtc, @CancelAtPeriodEnd, @Country, @Region, @PaymentFailed, @ApnsToken, @FcmToken, @ConfigJson, @PaidUntilUtc);";
                 using (var cmd = new SqlCommand(sql, conn))
                 {
                     cmd.Parameters.AddWithValue("@TenantId", tenant.TenantId);
@@ -693,6 +696,7 @@ WHEN NOT MATCHED THEN
                     cmd.Parameters.AddWithValue("@StripeSubscriptionId", (object)tenant.StripeSubscriptionId ?? DBNull.Value);
                     cmd.Parameters.AddWithValue("@ProcessedStripePaymentIntentIds",
                         JsonConvert.SerializeObject(tenant.ProcessedStripePaymentIntentIds ?? new List<string>()));
+                    cmd.Parameters.AddWithValue("@HasNativeOneOffPlan", tenant.HasNativeOneOffPlan);
                     cmd.Parameters.AddWithValue("@StripePriceId", (object)tenant.StripePriceId ?? DBNull.Value);
                     cmd.Parameters.AddWithValue("@SubscriptionStatus", (object)tenant.SubscriptionStatus ?? DBNull.Value);
                     cmd.Parameters.AddWithValue("@CurrentPeriodEndUtc", (object)tenant.CurrentPeriodEndUtc ?? DBNull.Value);
@@ -1229,6 +1233,8 @@ VALUES (@BookingId, @TenantId, @CallerName, @CallerPhone, @CallerEmail, @StartsA
                     && !string.IsNullOrWhiteSpace(r["ProcessedStripePaymentIntentIds"] as string)
                     ? JsonConvert.DeserializeObject<List<string>>(r["ProcessedStripePaymentIntentIds"] as string) ?? new List<string>()
                     : new List<string>(),
+                HasNativeOneOffPlan = HasColumn(r, "HasNativeOneOffPlan") && r["HasNativeOneOffPlan"] != DBNull.Value
+                    && Convert.ToBoolean(r["HasNativeOneOffPlan"]),
                 StripePriceId = HasColumn(r, "StripePriceId") ? r["StripePriceId"] as string : null,
                 SubscriptionStatus = HasColumn(r, "SubscriptionStatus") ? r["SubscriptionStatus"] as string : null,
                 CurrentPeriodEndUtc = HasColumn(r, "CurrentPeriodEndUtc") && r["CurrentPeriodEndUtc"] != DBNull.Value ? Convert.ToDateTime(r["CurrentPeriodEndUtc"]) : (DateTime?)null,
