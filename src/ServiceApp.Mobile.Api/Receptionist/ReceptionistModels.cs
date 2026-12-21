@@ -508,17 +508,9 @@ namespace RoyalApps.Areas.api.Receptionist
 
         public bool CanApplyStripeSubscriptionEvent(string incomingSubscriptionId)
         {
-            if (string.IsNullOrWhiteSpace(incomingSubscriptionId)) return true;
-
-            // A live native one-off plan must not be overwritten by delayed
-            // events from an older recurring subscription, even when this
-            // tenant has never stored a recurring subscription ID.
-            if (HasNativeOneOffPlan
-                && !string.Equals(PlanId, "free", StringComparison.OrdinalIgnoreCase)
-                && !string.Equals(StripeSubscriptionId, incomingSubscriptionId, StringComparison.Ordinal))
-                return false;
-
-            if (string.IsNullOrWhiteSpace(StripeSubscriptionId)) return true;
+            if (string.IsNullOrWhiteSpace(incomingSubscriptionId)
+                || string.IsNullOrWhiteSpace(StripeSubscriptionId))
+                return true;
 
             var status = (SubscriptionStatus ?? string.Empty).Trim().ToLowerInvariant();
             var subscriptionIsTerminal = status == "canceled" || status == "unpaid"
