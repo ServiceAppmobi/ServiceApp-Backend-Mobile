@@ -613,6 +613,23 @@ public class MobileApiCompatibilityTests : IClassFixture<MobileApiCompatibilityT
     }
 
     [Fact]
+    public void ReceptionistSubscriptionWebhook_DoesNotOverrideNativePlanWithoutStoredSubscriptionId()
+    {
+        var tenant = new ReceptionistTenantRecord
+        {
+            PlanId = "pro",
+            HasNativeOneOffPlan = true,
+            StripeSubscriptionId = null,
+            SubscriptionStatus = "active",
+            PaidUntilUtc = DateTime.UtcNow.AddDays(10)
+        };
+
+        Assert.False(tenant.CanApplyStripeSubscriptionEvent("sub_stale"));
+        tenant.ApplyDeprovisioning();
+        Assert.True(tenant.CanApplyStripeSubscriptionEvent("sub_new"));
+    }
+
+    [Fact]
     public void ReceptionistPaymentIntentWebhook_IsIdempotentAfterOriginalPaidPeriodExpires()
     {
         var tenant = new ReceptionistTenantRecord
