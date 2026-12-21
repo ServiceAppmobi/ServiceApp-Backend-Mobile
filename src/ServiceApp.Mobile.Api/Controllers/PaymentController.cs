@@ -360,11 +360,17 @@ public class PaymentController : ApiControllerBase
             !intent.Metadata.TryGetValue("provider_id", out var ownerId) ||
             !string.Equals(ownerId, providerContactId.ToString(), StringComparison.Ordinal))
             return NotFound();
-        if (string.Equals(intent.Status, "succeeded", StringComparison.OrdinalIgnoreCase))
+        var customerId = GetStripeCustomerId();
+        var paidPixIntent = await _paymentRepository.FindSucceededPromotionPixPaymentIntentAsync(customerId, campaignId, ct);
+        if (string.Equals(intent.Status, "succeeded", StringComparison.OrdinalIgnoreCase) || paidPixIntent != null)
             return Conflict(new { error = "promotion_payment_already_succeeded" });
         if (string.Equals(intent.Status, "canceled", StringComparison.OrdinalIgnoreCase))
+        {
+            await _paymentRepository.CancelPromotionPixPaymentIntentAsync(customerId, campaignId, ct);
             return Ok(new { campaignId, status = "canceled" });
+        }
         var canceled = await _paymentRepository.CancelPromotionPaymentIntentAsync(campaignId, ct);
+        await _paymentRepository.CancelPromotionPixPaymentIntentAsync(customerId, campaignId, ct);
         return Ok(new { campaignId, status = canceled.Status });
     }
 
