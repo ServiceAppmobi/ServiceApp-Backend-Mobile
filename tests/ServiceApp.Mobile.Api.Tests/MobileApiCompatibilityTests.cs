@@ -326,6 +326,7 @@ public class MobileApiCompatibilityTests : IClassFixture<MobileApiCompatibilityT
         };
 
         Assert.True(tenant.CanApplyStripeSubscriptionEvent("sub_new"));
+        Assert.False(tenant.CanApplyStripeSubscriptionEvent("sub_old"));
     }
 
     [Fact]
