@@ -610,11 +610,19 @@ public class ReceptionistController : ApiControllerBase
 
     private static ReceptionistTenantRecord TenantFromStripeObject(JObject obj)
     {
+        var customerId = (string)obj["customer"] ?? (string)obj["customer"]?["id"];
         var tenantId = (string)obj["metadata"]?["tenant_id"];
         if (!string.IsNullOrWhiteSpace(tenantId))
         {
             var byMetadata = ReceptionistStore.Instance.GetTenant(tenantId);
-            if (byMetadata != null) return byMetadata;
+            if (byMetadata != null)
+            {
+                if (!string.IsNullOrWhiteSpace(customerId)
+                    && !string.IsNullOrWhiteSpace(byMetadata.StripeCustomerId)
+                    && !string.Equals(customerId, byMetadata.StripeCustomerId, StringComparison.Ordinal))
+                    return null;
+                return byMetadata;
+            }
         }
 
         var subscriptionId = (string)obj["subscription"];
@@ -623,7 +631,7 @@ public class ReceptionistController : ApiControllerBase
             subscriptionId = (string)obj["id"];
         var bySubscription = ReceptionistStore.Instance.FindTenantByStripeSubscriptionId(subscriptionId);
         if (bySubscription != null) return bySubscription;
-        return ReceptionistStore.Instance.FindTenantByStripeCustomerId((string)obj["customer"]);
+        return ReceptionistStore.Instance.FindTenantByStripeCustomerId(customerId);
     }
 
     private static ReceptionistPlanDto PlanFromInvoice(JObject invoice)
@@ -672,6 +680,8 @@ public class ReceptionistController : ApiControllerBase
         var tenant = TenantFromStripeObject(invoice);
         var plan = PlanFromInvoice(invoice);
         if (tenant == null || plan == null) return;
+        var invoiceSubscriptionId = (string)invoice["subscription"];
+        if (!tenant.CanApplyStripeSubscriptionEvent(invoiceSubscriptionId)) return;
         var currency = (string)invoice["currency"];
         if (!string.Equals(currency, plan.Currency, StringComparison.OrdinalIgnoreCase)) return;
 
@@ -704,6 +714,8 @@ public class ReceptionistController : ApiControllerBase
     {
         var tenant = TenantFromStripeObject(subscription);
         if (tenant == null) return;
+        var incomingSubscriptionId = (string)subscription["id"];
+        if (!tenant.CanApplyStripeSubscriptionEvent(incomingSubscriptionId)) return;
         var items = subscription["items"]?["data"] as JArray;
         var priceId = items != null && items.Count > 0
             ? (string)items[0]?["price"]?["id"] : null;
