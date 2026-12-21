@@ -69,3 +69,15 @@ public class PromotionPriceInfo
     public string CountryName { get; set; }
     public int CurrencyDecimals { get; set; }
 }
+
+public class AcceptanceOrderStateModel
+{
+    public bool Found { get; set; }
+    public bool BelongsToProvider { get; set; }
+    public bool AlreadyAccepted { get; set; }
+    public bool IsUnavailable { get; set; }
+    public bool IsInactive { get; set; }
+    public bool PaymentRequired { get; set; }
+    public string CountryName { get; set; }
+    public Guid AccountId { get; set; }
+}
