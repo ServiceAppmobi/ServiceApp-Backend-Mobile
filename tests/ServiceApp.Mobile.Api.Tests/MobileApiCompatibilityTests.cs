@@ -345,6 +345,7 @@ public class MobileApiCompatibilityTests : IClassFixture<MobileApiCompatibilityT
         tenant.PlanId = "pro";
         tenant.SubscriptionStatus = "active";
         tenant.PaidUntilUtc = DateTime.UtcNow.AddDays(10);
+        tenant.HasNativeOneOffPlan = true;
         tenant.ProcessedStripePaymentIntentIds = new List<string> { "pi_native_paid" };
         ReceptionistStore.Instance.SaveTenant(tenant);
 
