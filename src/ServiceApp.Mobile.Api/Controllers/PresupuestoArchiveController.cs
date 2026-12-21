@@ -1,4 +1,6 @@
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.Configuration;
+using Stripe;
 using RoyalApps.Areas.api.Filters;
 using RoyalApps.Areas.API.Models;
 using RoyalApps.Repositories;
@@ -10,9 +12,10 @@ public sealed class PresupuestoArchiveController : ApiControllerBase
 {
     private readonly IUserDetailsRepository _users;
     private readonly IPresupuestoArchiveRepository _archive;
+    private readonly IConfiguration _configuration;
 
-    public PresupuestoArchiveController(IUserDetailsRepository users, IPresupuestoArchiveRepository archive)
-    { _users = users; _archive = archive; }
+    public PresupuestoArchiveController(IUserDetailsRepository users, IPresupuestoArchiveRepository archive, IConfiguration configuration)
+    { _users = users; _archive = archive; _configuration = configuration; }
 
     private Guid OwnerContactId()
     {
@@ -29,7 +32,16 @@ public sealed class PresupuestoArchiveController : ApiControllerBase
         if (request == null) return BadRequest(new { message = "Document data is required." });
         try
         {
-            var item = await _archive.CreateAsync(OwnerContactId(), request, ct);
+            var owner = OwnerContactId();
+            if (string.IsNullOrWhiteSpace(request.PaymentIntentId)) return BadRequest(new { message = "A confirmed PaymentIntent is required." });
+            var stripeKey = _configuration["AppSettings:StripeSecretKey"] ?? _configuration["Stripe:SecretKey"] ?? _configuration["Stripe_Secret_Key"];
+            if (string.IsNullOrWhiteSpace(stripeKey)) return StatusCode(503, new { message = "Stripe is not configured." });
+            var payment = await new PaymentIntentService(new StripeClient(stripeKey)).GetAsync(request.PaymentIntentId, cancellationToken: ct);
+            if (!string.Equals(payment.Status, "succeeded", StringComparison.OrdinalIgnoreCase) ||
+                !payment.Metadata.TryGetValue("purpose", out var purpose) || purpose != "presupuesto" ||
+                !payment.Metadata.TryGetValue("user_id", out var paymentOwner) || paymentOwner != owner.ToString())
+                return StatusCode(402, new { message = "Payment is not confirmed for this provider." });
+            var item = await _archive.CreateAsync(owner, request, ct);
             return Created($"/api/Presupuesto/Download/{item.Id}", item);
         }
         catch (ArgumentException ex) { return BadRequest(new { message = ex.Message }); }
