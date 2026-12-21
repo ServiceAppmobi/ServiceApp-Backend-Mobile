@@ -13,16 +13,7 @@ namespace RoyalApps.Areas.API;
 public class ReceptionistController : ApiControllerBase
 {
     private static bool HasPaidSubscription(ReceptionistTenantRecord tenant)
-    {
-        if (tenant == null || string.IsNullOrWhiteSpace(tenant.PlanId)) return false;
-        if (string.Equals(tenant.PlanId, "free", StringComparison.OrdinalIgnoreCase)) return false;
-        if (tenant.PaymentFailed) return false;
-        if (string.Equals(tenant.SubscriptionStatus, "canceled", StringComparison.OrdinalIgnoreCase)
-            || string.Equals(tenant.SubscriptionStatus, "unpaid", StringComparison.OrdinalIgnoreCase)
-            || string.Equals(tenant.SubscriptionStatus, "incomplete_expired", StringComparison.OrdinalIgnoreCase)) return false;
-        if (tenant.PaidUntilUtc.HasValue && tenant.PaidUntilUtc.Value <= DateTime.UtcNow) return false;
-        return tenant.MinutesUsed < tenant.MinutesLimit;
-    }
+        => tenant != null && tenant.HasActiveEntitlement(DateTime.UtcNow);
 
     private Stripe.StripeClient CreateStripeClient()
     {
@@ -696,7 +687,6 @@ public class ReceptionistController : ApiControllerBase
                 periodEnd.Value > tenant.PaidUntilUtc.Value.AddMinutes(1);
             tenant.StripeSubscriptionId = (string)invoice["subscription"] ?? tenant.StripeSubscriptionId;
             tenant.SubscriptionStatus = "active";
-            tenant.CancelAtPeriodEnd = false;
             var invoiceCountry = (string)invoice["metadata"]?["country"] ?? tenant.Country;
             ActivatePlan(tenant, plan, periodEnd, isNewPeriod, invoiceCountry);
             return;
@@ -770,10 +760,14 @@ public class ReceptionistController : ApiControllerBase
         if (type == "payment_intent.succeeded")
         {
             var paymentIntentId = (string)paymentIntent["id"];
-            var alreadyApplied = string.Equals(tenant.StripeSubscriptionId, paymentIntentId, StringComparison.Ordinal) &&
-                tenant.PaidUntilUtc.HasValue && tenant.PaidUntilUtc.Value > DateTime.UtcNow;
-            if (alreadyApplied) return;
+            // The payment-intent ID itself is the durable idempotency marker.
+            // Do not grant a fresh month if Stripe redelivers an old event after
+            // the original paid-through period has already expired.
+            if (string.Equals(tenant.StripeSubscriptionId, paymentIntentId, StringComparison.Ordinal))
+                return;
             tenant.StripeSubscriptionId = paymentIntentId;
+            tenant.SubscriptionStatus = "active";
+            tenant.CancelAtPeriodEnd = false;
             ActivatePlan(tenant, plan, DateTime.UtcNow.AddMonths(1), true, country);
             return;
         }
