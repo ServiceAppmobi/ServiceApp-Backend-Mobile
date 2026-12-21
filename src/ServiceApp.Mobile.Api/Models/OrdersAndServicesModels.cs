@@ -32,7 +32,10 @@ public class OrderSummaryModel
 public class OrderRequestBase
 {
     public Guid OrderId { get; set; }
+    public Guid Id { get; set; }
     public string PromoCode { get; set; }
+
+    public Guid GetEffectiveOrderId() => OrderId != Guid.Empty ? OrderId : Id;
 }
 
 public class OrderRealizationDateRequest
