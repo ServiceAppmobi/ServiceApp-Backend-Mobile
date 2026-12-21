@@ -126,6 +126,22 @@ public class MobileApiCompatibilityTests : IClassFixture<MobileApiCompatibilityT
     }
 
     [Fact]
+    public void ReceptionistPaymentFailure_KeepsAccessUntilPaidPeriodEnds()
+    {
+        var tenant = new ReceptionistTenantRecord
+        {
+            PlanId = "pro",
+            SubscriptionStatus = "past_due",
+            PaymentFailed = false,
+            PaidUntilUtc = DateTime.UtcNow.AddHours(12)
+        };
+
+        Assert.False(tenant.IsDeprovisioningDue(DateTime.UtcNow));
+        tenant.PaidUntilUtc = DateTime.UtcNow.AddMinutes(-1);
+        Assert.True(tenant.IsDeprovisioningDue(DateTime.UtcNow));
+    }
+
+    [Fact]
     public void ReceptionistCancellation_TerminalStripeStatusTriggersImmediateDeprovisioning()
     {
         var tenant = new ReceptionistTenantRecord
