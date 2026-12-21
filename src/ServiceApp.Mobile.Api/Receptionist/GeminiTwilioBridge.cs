@@ -16,6 +16,43 @@ using Twilio.Types;
 
 namespace RoyalApps.Areas.api.Receptionist
 {
+    /// <summary>Injectable boundary for terminating an active Twilio call.</summary>
+    public interface ITwilioCallControl
+    {
+        Task<int> EndCallAsync(string accountSid, string authToken, string callSid);
+    }
+
+    /// <summary>Production Twilio REST transport. HttpClient is supplied by IHttpClientFactory.</summary>
+    public sealed class TwilioCallControl : ITwilioCallControl
+    {
+        private readonly HttpClient _httpClient;
+
+        public TwilioCallControl(HttpClient httpClient)
+        {
+            _httpClient = httpClient ?? throw new ArgumentNullException(nameof(httpClient));
+            _httpClient.Timeout = TimeSpan.FromSeconds(5);
+        }
+
+        public async Task<int> EndCallAsync(string accountSid, string authToken, string callSid)
+        {
+            if (string.IsNullOrWhiteSpace(accountSid)) throw new ArgumentException("Account SID is required.", nameof(accountSid));
+            if (string.IsNullOrWhiteSpace(authToken)) throw new ArgumentException("Auth token is required.", nameof(authToken));
+            if (string.IsNullOrWhiteSpace(callSid)) throw new ArgumentException("Call SID is required.", nameof(callSid));
+
+            var credentials = Convert.ToBase64String(Encoding.ASCII.GetBytes(accountSid + ":" + authToken));
+            using var request = new HttpRequestMessage(HttpMethod.Post,
+                "https://api.twilio.com/2010-04-01/Accounts/" + Uri.EscapeDataString(accountSid)
+                + "/Calls/" + Uri.EscapeDataString(callSid) + ".json");
+            request.Headers.Authorization = new AuthenticationHeaderValue("Basic", credentials);
+            request.Content = new FormUrlEncodedContent(new[]
+            {
+                new KeyValuePair<string, string>("Status", "completed")
+            });
+            using var response = await _httpClient.SendAsync(request).ConfigureAwait(false);
+            return (int)response.StatusCode;
+        }
+    }
+
     /// <summary>
     /// Real-time bidirectional audio bridge between Twilio Media Streams (G.711 mu-law 8kHz)
     /// and Gemini 4 Live API (PCM16 8kHz input / PCM16 24kHz output -> downsampled to mu-law 8kHz).
