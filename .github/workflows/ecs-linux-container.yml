@@ -17,6 +17,20 @@ jobs:
   dotnet-tests:
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    # CI must never inherit production endpoints or credentials from the runner.
+    # Empty/placeholder values force integrations to fail closed unless a test explicitly injects a fake.
+    env:
+      ConnectionStrings__DefaultConnection: ""
+      ConnectionStrings__CrmConnection: "REPLACE_ON_SERVER"
+      AppSettings__StripeSecretKey: "REPLACE_ON_SERVER"
+      Stripe__SecretKey: "REPLACE_ON_SERVER"
+      STRIPE_SECRET_KEY: ""
+      Integrations__Twilio__AccountSid: ""
+      Integrations__Twilio__AuthToken: ""
+      TWILIO_ACCOUNT_SID: ""
+      TWILIO_AUTH_TOKEN: ""
+      GEMINI_API_KEY: ""
+      FIREBASE_CREDENTIALS_PATH: ""
     steps:
       - name: Checkout
         uses: actions/checkout@v4
