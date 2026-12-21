@@ -16,6 +16,33 @@ using Twilio.Types;
 
 namespace RoyalApps.Areas.api.Receptionist
 {
+    /// <summary>Injectable connection boundary for Gemini Live WebSocket sessions.</summary>
+    public interface IGeminiLiveSocketFactory
+    {
+        Task<WebSocket> ConnectAsync(string apiKey, CancellationToken cancellationToken);
+    }
+
+    /// <summary>Production Gemini Live connector backed by ClientWebSocket.</summary>
+    public sealed class GeminiLiveSocketFactory : IGeminiLiveSocketFactory
+    {
+        public async Task<WebSocket> ConnectAsync(string apiKey, CancellationToken cancellationToken)
+        {
+            if (string.IsNullOrWhiteSpace(apiKey)) throw new ArgumentException("Gemini API key is required.", nameof(apiKey));
+            var socket = new ClientWebSocket();
+            try
+            {
+                var uri = new Uri(GeminiLiveHelper.LiveWebSocketBaseUrl + "?key=" + Uri.EscapeDataString(apiKey));
+                await socket.ConnectAsync(uri, cancellationToken).ConfigureAwait(false);
+                return socket;
+            }
+            catch
+            {
+                socket.Dispose();
+                throw;
+            }
+        }
+    }
+
     /// <summary>Injectable boundary for terminating an active Twilio call.</summary>
     public interface ITwilioCallControl
     {
@@ -79,12 +106,14 @@ namespace RoyalApps.Areas.api.Receptionist
 
         private readonly IReceptionistSmsSender _smsSender;
         private readonly ITwilioCallControl _twilioCallControl;
+        private readonly IGeminiLiveSocketFactory _geminiSocketFactory;
 
-        public GeminiTwilioBridge(WebSocket twilioWs, IReceptionistSmsSender smsSender = null, ITwilioCallControl twilioCallControl = null)
+        public GeminiTwilioBridge(WebSocket twilioWs, IReceptionistSmsSender smsSender = null, ITwilioCallControl twilioCallControl = null, IGeminiLiveSocketFactory geminiSocketFactory = null)
         {
             _twilioWs = twilioWs;
             _smsSender = smsSender ?? new TwilioReceptionistSmsSender();
             _twilioCallControl = twilioCallControl ?? new TwilioCallControl(new HttpClient());
+            _geminiSocketFactory = geminiSocketFactory ?? new GeminiLiveSocketFactory();
         }
 
         public async Task RunAsync()
@@ -99,12 +128,9 @@ namespace RoyalApps.Areas.api.Receptionist
 
             try
             {
-                using (var geminiWs = new ClientWebSocket())
                 using (var cts = new CancellationTokenSource(TimeSpan.FromMinutes(14)))
+                using (var geminiWs = await _geminiSocketFactory.ConnectAsync(apiKey, cts.Token).ConfigureAwait(false))
                 {
-                    var geminiUri = new Uri(GeminiLiveHelper.LiveWebSocketBaseUrl + "?key=" + Uri.EscapeDataString(apiKey));
-                    await geminiWs.ConnectAsync(geminiUri, cts.Token).ConfigureAwait(false);
-
                     var twilioReady = new TaskCompletionSource<bool>();
                     var twilioLoop = Task.Run(() => PumpTwilioToGeminiAsync(geminiWs, twilioReady, cts));
                     var geminiLoop = Task.Run(() => PumpGeminiToTwilioAsync(geminiWs, twilioReady, cts));
@@ -130,7 +156,7 @@ namespace RoyalApps.Areas.api.Receptionist
             }
         }
 
-        private async Task PumpTwilioToGeminiAsync(ClientWebSocket geminiWs, TaskCompletionSource<bool> twilioReady, CancellationTokenSource cts)
+        private async Task PumpTwilioToGeminiAsync(WebSocket geminiWs, TaskCompletionSource<bool> twilioReady, CancellationTokenSource cts)
         {
             var buffer = new byte[32768];
             var setupSent = false;
@@ -226,7 +252,7 @@ namespace RoyalApps.Areas.api.Receptionist
             twilioReady.TrySetResult(false);
         }
 
-        private async Task PumpGeminiToTwilioAsync(ClientWebSocket geminiWs, TaskCompletionSource<bool> twilioReady, CancellationTokenSource cts)
+        private async Task PumpGeminiToTwilioAsync(WebSocket geminiWs, TaskCompletionSource<bool> twilioReady, CancellationTokenSource cts)
         {
             var ready = await twilioReady.Task.ConfigureAwait(false);
             if (!ready) return;
@@ -331,7 +357,7 @@ namespace RoyalApps.Areas.api.Receptionist
             }
         }
 
-        private async Task HandleToolCallsAsync(ClientWebSocket geminiWs, JObject toolCall, CancellationToken ct)
+        private async Task HandleToolCallsAsync(WebSocket geminiWs, JObject toolCall, CancellationToken ct)
         {
             var calls = toolCall["functionCalls"] as JArray;
             if (calls == null || calls.Count == 0) return;
