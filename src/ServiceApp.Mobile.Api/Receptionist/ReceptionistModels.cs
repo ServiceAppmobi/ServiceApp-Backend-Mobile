@@ -527,10 +527,9 @@ namespace RoyalApps.Areas.api.Receptionist
                 return false;
 
             // Persist every successful one-off PaymentIntent ID separately
-            // from the current subscription ID so old events remain replay-safe
-            // after a later subscription replaces the previous payment marker.
+            // from the current subscription ID so recurring cancellation keeps
+            // targeting the actual Stripe subscription.
             ProcessedStripePaymentIntentIds.Add(paymentIntentId);
-            StripeSubscriptionId = paymentIntentId;
             SubscriptionStatus = "active";
             CancelAtPeriodEnd = false;
             PaymentFailed = false;
