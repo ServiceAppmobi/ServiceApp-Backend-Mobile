@@ -287,17 +287,62 @@ public class PaymentController : ApiControllerBase
 
     [HttpPost]
     [ApiAuthorize(AccountType.ServiceProvider)]
+    [Route("/api/PixPayment/PromotionPix")]
+    public async Task<IActionResult> CreatePromotionPix([FromBody] PromotionPixRequest request, CancellationToken ct)
+    {
+        if (request == null || string.IsNullOrWhiteSpace(request.CampaignId) ||
+            string.IsNullOrWhiteSpace(request.PayerName) || string.IsNullOrWhiteSpace(request.PayerEmail) ||
+            !request.PayerEmail.Contains('@'))
+            return BadRequest(new { status = "invalid", message = "Campaign, payer name and valid payer email are required." });
+
+        var taxId = new string((request.TaxId ?? string.Empty).Where(char.IsDigit).ToArray());
+        if (taxId.Length != 11 && taxId.Length != 14)
+            return BadRequest(new { status = "invalid", message = "A CPF (11 digits) or CNPJ (14 digits) tax id is required." });
+        request.TaxId = taxId;
+
+        var details = _userDetailsRepository.GetByUserId(UserId);
+        if (details == null || !Guid.TryParse(details.UserIdCrm, out var providerContactId))
+            return ErrorResponse(CommonConsts.E501, HttpStatusCode.Unauthorized);
+        var customerId = GetStripeCustomerId();
+        if (string.IsNullOrWhiteSpace(customerId))
+            return StatusCode((int)HttpStatusCode.ServiceUnavailable, new { status = "error", message = "Stripe customer is not configured." });
+
+        try
+        {
+            var result = await _paymentRepository.CreatePromotionPixPaymentIntentAsync(customerId, providerContactId, request, ct);
+            return Ok(result);
+        }
+        catch (InvalidOperationException ex)
+        {
+            return BadRequest(new { status = "invalid", message = ex.Message });
+        }
+    }
+
+    [HttpPost]
+    [ApiAuthorize(AccountType.ServiceProvider)]
     [Route("/api/Payment/promotion-campaign/{campaignId}/verify")]
     public async Task<IActionResult> VerifyPromotionCampaign([FromRoute] string campaignId, CancellationToken ct)
     {
         if (string.IsNullOrWhiteSpace(campaignId)) return ErrorResponse(CommonConsts.E502, HttpStatusCode.BadRequest);
+        var details = _userDetailsRepository.GetByUserId(UserId);
+        if (details == null || !Guid.TryParse(details.UserIdCrm, out var providerContactId))
+            return ErrorResponse(CommonConsts.E501, HttpStatusCode.Unauthorized);
         var intent = await _paymentRepository.GetPromotionPaymentIntentAsync(campaignId, ct);
         if (intent.Metadata == null || !intent.Metadata.TryGetValue("purpose", out var purpose) ||
-            !string.Equals(purpose, "service_promotion", StringComparison.Ordinal))
+            !string.Equals(purpose, "service_promotion", StringComparison.Ordinal) ||
+            !intent.Metadata.TryGetValue("provider_id", out var ownerId) ||
+            !string.Equals(ownerId, providerContactId.ToString(), StringComparison.Ordinal))
             return NotFound();
-        if (!string.Equals(intent.Status, "succeeded", StringComparison.OrdinalIgnoreCase))
-            return StatusCode((int)HttpStatusCode.PaymentRequired, new { campaignId, status = intent.Status, paymentRequired = true });
-        return Ok(new { campaignId, status = "succeeded", paymentRequired = true });
+        if (string.Equals(intent.Status, "succeeded", StringComparison.OrdinalIgnoreCase))
+            return Ok(new { campaignId, status = "succeeded", paymentRequired = true });
+
+        var customerId = GetStripeCustomerId();
+        var pixIntent = await _paymentRepository.FindSucceededPromotionPixPaymentIntentAsync(customerId, campaignId, ct);
+        if (pixIntent != null)
+            return Ok(new { campaignId, paymentIntentId = pixIntent.Id, status = "succeeded", paymentRequired = true });
+
+        return StatusCode((int)HttpStatusCode.PaymentRequired,
+            new { campaignId, status = intent.Status, paymentRequired = true });
     }
 
     [HttpPost]
@@ -306,9 +351,14 @@ public class PaymentController : ApiControllerBase
     public async Task<IActionResult> CancelPromotionCampaign([FromRoute] string campaignId, CancellationToken ct)
     {
         if (string.IsNullOrWhiteSpace(campaignId)) return ErrorResponse(CommonConsts.E502, HttpStatusCode.BadRequest);
+        var details = _userDetailsRepository.GetByUserId(UserId);
+        if (details == null || !Guid.TryParse(details.UserIdCrm, out var providerContactId))
+            return ErrorResponse(CommonConsts.E501, HttpStatusCode.Unauthorized);
         var intent = await _paymentRepository.GetPromotionPaymentIntentAsync(campaignId, ct);
         if (intent.Metadata == null || !intent.Metadata.TryGetValue("purpose", out var purpose) ||
-            !string.Equals(purpose, "service_promotion", StringComparison.Ordinal))
+            !string.Equals(purpose, "service_promotion", StringComparison.Ordinal) ||
+            !intent.Metadata.TryGetValue("provider_id", out var ownerId) ||
+            !string.Equals(ownerId, providerContactId.ToString(), StringComparison.Ordinal))
             return NotFound();
         if (string.Equals(intent.Status, "succeeded", StringComparison.OrdinalIgnoreCase))
             return Conflict(new { error = "promotion_payment_already_succeeded" });
