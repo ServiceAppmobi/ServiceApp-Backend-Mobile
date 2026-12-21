@@ -282,6 +282,23 @@ public class MobileApiCompatibilityTests : IClassFixture<MobileApiCompatibilityT
     }
 
     [Fact]
+    public async Task ReceptionistPixCheckout_RejectsMissingPayerDetailsBeforeCallingStripe()
+    {
+        var tenant = ReceptionistStore.Instance.ProvisionOrGetByOwner(
+            "pix-validation-test-" + Guid.NewGuid().ToString("N"), "Test business", "Owner", "+34600111226", "pt-BR");
+        var client = _factory.CreateClient();
+        using var request = new HttpRequestMessage(HttpMethod.Post, $"/api/tenants/{tenant.TenantId}/billing/pix");
+        request.Headers.Add("x-api-key", tenant.ApiKey);
+        request.Content = new StringContent("""{"plan":"pro","country":"BR"}""", Encoding.UTF8, "application/json");
+
+        var response = await client.SendAsync(request);
+        var json = JObject.Parse(await response.Content.ReadAsStringAsync());
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Equal("pix_payer_or_plan_invalid", json["error"]?.ToString());
+    }
+
+    [Fact]
     public async Task ReceptionistVerifyPayment_RejectsPlanOnlyRequestWithoutStripeReference()
     {
         var tenant = ReceptionistStore.Instance.ProvisionOrGetByOwner(
