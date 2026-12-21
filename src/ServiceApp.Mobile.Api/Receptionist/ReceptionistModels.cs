@@ -500,7 +500,10 @@ namespace RoyalApps.Areas.api.Receptionist
                 return false;
             if (status == "past_due" || status == "active" || status == "trialing")
                 return PaidUntilUtc.HasValue && PaidUntilUtc.Value > utcNow;
-            return !PaidUntilUtc.HasValue || PaidUntilUtc.Value > utcNow;
+
+            // Unknown or missing Stripe states must fail closed. A plan name
+            // without a verifiable paid-through date is not proof of payment.
+            return false;
         }
 
         public bool CanApplyStripeSubscriptionEvent(string incomingSubscriptionId)
