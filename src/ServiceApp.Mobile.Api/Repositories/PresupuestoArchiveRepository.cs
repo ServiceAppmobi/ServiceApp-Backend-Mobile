@@ -88,7 +88,7 @@ public sealed class PresupuestoArchiveRepository : IPresupuestoArchiveRepository
         catch
         {
             // Do not leave an unindexed document in SharePoint if CRM metadata fails.
-            await DeleteFromSharePointAsync(drivePath, ct);
+            await DeleteFromSharePointAsync(drivePath);
             throw;
         }
 
@@ -164,7 +164,12 @@ public sealed class PresupuestoArchiveRepository : IPresupuestoArchiveRepository
     {
         var drive = Required("SharePoint:DriveId");
         var url = $"https://graph.microsoft.com/v1.0/drives/{Uri.EscapeDataString(drive)}/{collectionPath}";
-        var payload = JsonSerializer.Serialize(new { name = folderName, folder = new { }, conflictBehavior = "fail" });
+        var payload = JsonSerializer.Serialize(new Dictionary<string, object>
+        {
+            ["name"] = folderName,
+            ["folder"] = new { },
+            ["@microsoft.graph.conflictBehavior"] = "fail"
+        });
         using var response = await SendGraphAsync(HttpMethod.Post, url, Encoding.UTF8.GetBytes(payload), "application/json", ct);
         if (response.IsSuccessStatusCode || response.StatusCode == System.Net.HttpStatusCode.Conflict) return;
         var body = await response.Content.ReadAsStringAsync(ct);
@@ -191,13 +196,18 @@ public sealed class PresupuestoArchiveRepository : IPresupuestoArchiveRepository
         return await response.Content.ReadAsByteArrayAsync(ct);
     }
 
-    private async Task DeleteFromSharePointAsync(string path, CancellationToken ct)
+    private async Task DeleteFromSharePointAsync(string path)
     {
+        // Rollback must not inherit request cancellation: the client may disconnect
+        // after upload, but the orphan cleanup still needs a chance to complete.
+        using var cleanup = new CancellationTokenSource(TimeSpan.FromSeconds(15));
         try
         {
             var drive = Required("SharePoint:DriveId");
             var url = $"https://graph.microsoft.com/v1.0/drives/{Uri.EscapeDataString(drive)}/root:/{EncodePath(path)}";
-            using var response = await SendGraphAsync(HttpMethod.Delete, url, null, null, ct);
+            using var response = await SendGraphAsync(HttpMethod.Delete, url, null, null, cleanup.Token);
+            if (!response.IsSuccessStatusCode && response.StatusCode != System.Net.HttpStatusCode.NotFound)
+                _logger.LogError("SharePoint rollback returned HTTP {StatusCode} for {Path}", (int)response.StatusCode, path);
         }
         catch (Exception ex) { _logger.LogError(ex, "Could not roll back SharePoint upload {Path}", path); }
     }
@@ -242,13 +252,13 @@ internal static class QuotePdf
 
     public static byte[] Create(PresupuestoArchiveRequest r)
     {
-        var pages = new List<List<PdfLine>>
+        var sections = new List<List<PdfLine>>
         {
             BuildQuotePage(r),
             BuildWarrantyPage(r),
             BuildUsagePage(r)
         };
-        return BuildPdf(pages);
+        return BuildPdf(Paginate(sections));
     }
 
     private static List<PdfLine> BuildQuotePage(PresupuestoArchiveRequest r)
@@ -380,6 +390,32 @@ internal static class QuotePdf
     private static string Money(decimal amount, string currency) =>
         amount.ToString("N2", System.Globalization.CultureInfo.InvariantCulture) + " " + Value(currency).ToUpperInvariant();
 
+    private static IReadOnlyList<List<PdfLine>> Paginate(IReadOnlyList<List<PdfLine>> sections)
+    {
+        const int firstLineY = 790;
+        const int bottomMargin = 48;
+        var pages = new List<List<PdfLine>>();
+        foreach (var section in sections)
+        {
+            var page = new List<PdfLine>();
+            var y = firstLineY;
+            foreach (var line in section)
+            {
+                var advance = line.Size >= 15 ? 30 : line.Size >= 12 ? 22 : 16;
+                if (y < bottomMargin + advance)
+                {
+                    pages.Add(page);
+                    page = new List<PdfLine> { new PdfLine("SERVICEAPP - CONTINUACION", 9, true) };
+                    y = firstLineY - 16;
+                }
+                page.Add(line);
+                y -= advance;
+            }
+            if (page.Count > 0) pages.Add(page);
+        }
+        return pages;
+    }
+
     private static byte[] BuildPdf(IReadOnlyList<List<PdfLine>> pages)
     {
         var objects = new List<byte[]>();
@@ -393,7 +429,6 @@ internal static class QuotePdf
             var y = 790;
             foreach (var line in page)
             {
-                if (y < 48) break;
                 var font = line.Bold ? "F2" : "F1";
                 stream.Append($"/{font} {line.Size} Tf 50 {y} Td ({Escape(line.Text)}) Tj 0 0 Td ");
                 y -= line.Size >= 15 ? 30 : line.Size >= 12 ? 22 : 16;
