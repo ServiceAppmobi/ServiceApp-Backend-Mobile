@@ -770,7 +770,8 @@ IF EXISTS (SELECT 1 FROM @MergeActions WHERE ActionName = 'INSERT') AND @BilledM
                     {
                         var found = list.FirstOrDefault(c => c.Id == callId);
                         if (found == null) return false;
-                        found.Status = normalized;
+                        if (!(found.Status == "callback" && normalized == "answered"))
+                            found.Status = normalized;
                         return true;
                     }
                 }
@@ -780,7 +781,7 @@ IF EXISTS (SELECT 1 FROM @MergeActions WHERE ActionName = 'INSERT') AND @BilledM
             using (var conn = new SqlConnection(GetConnectionStringWithTimeout()))
             {
                 conn.Open();
-                using (var cmd = new SqlCommand("UPDATE dbo.ReceptionistCalls SET Status = @st WHERE TenantId = @tid AND CallId = @cid", conn))
+                using (var cmd = new SqlCommand("UPDATE dbo.ReceptionistCalls SET Status = CASE WHEN Status = 'callback' AND @st = 'answered' THEN Status ELSE @st END WHERE TenantId = @tid AND CallId = @cid", conn))
                 {
                     cmd.Parameters.AddWithValue("@st", normalized);
                     cmd.Parameters.AddWithValue("@tid", tenantId);
