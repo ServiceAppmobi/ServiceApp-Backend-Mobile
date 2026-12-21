@@ -105,3 +105,12 @@ public class AcceptancePaymentCancellation
     public string Status { get; set; }
     public string Message { get; set; }
 }
+
+public sealed class AcceptanceCardPaymentData
+{
+    public string PaymentIntentId { get; set; }
+    public string ClientSecret { get; set; }
+    public string Currency { get; set; }
+    public long AmountMinor { get; set; }
+    public string CustomerId { get; set; }
+}
