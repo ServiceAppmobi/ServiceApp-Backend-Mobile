@@ -15,12 +15,12 @@ public class ReceptionistController : ApiControllerBase
     private static bool HasPaidSubscription(ReceptionistTenantRecord tenant)
         => tenant != null && tenant.HasActiveEntitlement(DateTime.UtcNow);
 
-    private static bool HasActiveRecurringSubscription(ReceptionistTenantRecord tenant)
+    private static bool HasActivePaidPlanOrRecurringSubscription(ReceptionistTenantRecord tenant)
     {
-        if (tenant == null || tenant.HasNativeOneOffPlan
-            || string.IsNullOrWhiteSpace(tenant.StripeSubscriptionId)
-            || !tenant.StripeSubscriptionId.StartsWith("sub_", StringComparison.Ordinal)
-            || !tenant.PaidUntilUtc.HasValue || tenant.PaidUntilUtc.Value <= DateTime.UtcNow)
+        if (tenant == null || !tenant.HasActiveEntitlement(DateTime.UtcNow)) return false;
+        if (tenant.HasNativeOneOffPlan) return true;
+        if (string.IsNullOrWhiteSpace(tenant.StripeSubscriptionId)
+            || !tenant.StripeSubscriptionId.StartsWith("sub_", StringComparison.Ordinal))
             return false;
         var status = (tenant.SubscriptionStatus ?? string.Empty).ToLowerInvariant();
         return status == "active" || status == "trialing" || status == "past_due";
@@ -400,7 +400,7 @@ public class ReceptionistController : ApiControllerBase
     {
         var tenant = ReceptionistStore.Instance.GetTenant(tenantId);
         if (tenant == null) return NotFound(new { error = "tenant_not_found" });
-        if (HasActiveRecurringSubscription(tenant))
+        if (HasActivePaidPlanOrRecurringSubscription(tenant))
             return Conflict(new { error = "recurring_subscription_already_active" });
         var plan = ReceptionistStore.FindPlan(req?.Plan ?? "starter", req?.Country);
         if (plan == null) return BadRequest(new { error = "plan_not_available_for_country" });
@@ -466,7 +466,7 @@ public class ReceptionistController : ApiControllerBase
     {
         var tenant = ReceptionistStore.Instance.GetTenant(tenantId);
         if (tenant == null) return NotFound(new { error = "tenant_not_found" });
-        if (HasActiveRecurringSubscription(tenant))
+        if (HasActivePaidPlanOrRecurringSubscription(tenant))
             return Conflict(new { error = "recurring_subscription_already_active" });
         var plan = ReceptionistStore.FindPlan(req?.Plan ?? "starter", req?.Country);
         if (plan == null) return BadRequest(new { error = "plan_not_available_for_country" });
@@ -513,7 +513,7 @@ public class ReceptionistController : ApiControllerBase
     {
         var tenant = ReceptionistStore.Instance.GetTenant(tenantId);
         if (tenant == null) return NotFound(new { error = "tenant_not_found" });
-        if (HasActiveRecurringSubscription(tenant))
+        if (HasActivePaidPlanOrRecurringSubscription(tenant))
             return Conflict(new { error = "recurring_subscription_already_active" });
         var country = req?.Country ?? tenant.Country ?? "BR";
         var plan = ReceptionistStore.FindPlan(req?.Plan ?? "starter", country);
