@@ -730,13 +730,93 @@ public class ProviderOrderRepository : IProviderOrderRepository
 
     public BaseOperationResult AcceptOrder(Guid contactId, Guid orderId)
     {
-        // The legacy acceptance operation spans the provider dispatch record,
-        // order, competing dispatch records and conditional payment state.
-        // Do not perform a partial CRM mutation until that transaction is ported.
-        return new BaseOperationResult(false, new RoyalApps.Areas.API.Models.ErrorMessage
+        if (contactId == Guid.Empty || orderId == Guid.Empty) return ProviderOperationFailure();
+        var service = _crmFactory.CreateOrganizationService();
+        var accountId = ResolveProviderAccountId(service, contactId);
+        if (!accountId.HasValue) return ProviderOperationFailure();
+
+        var dispatch = service.RetrieveMultiple(new QueryExpression("new_z")
         {
-            Code = "provider_acceptance_migration_incomplete",
-            Message = "Provider acceptance is temporarily unavailable until legacy payment and CRM state handling is restored."
+            ColumnSet = new ColumnSet("new_zid", "statuscode", "new_potwierdzenieprzyjecia", "new_osobazglaszajaca"),
+            TopCount = 1,
+            Criteria = new FilterExpression
+            {
+                Conditions =
+                {
+                    new ConditionExpression("new_informacjawysanado", ConditionOperator.Equal, accountId.Value),
+                    new ConditionExpression("new_informacjawysanadofirmid", ConditionOperator.Equal, orderId)
+                }
+            }
+        }).Entities.FirstOrDefault();
+        var order = service.RetrieveMultiple(new QueryExpression("new_zlecenieuslugi")
+        {
+            ColumnSet = new ColumnSet("statuscode", "new_potwierdzenieprzyjeciazlecenia", "new_firmaprzyjmujacazlecenie", "new_panstwo"),
+            TopCount = 1,
+            Criteria = new FilterExpression
+            {
+                Conditions = { new ConditionExpression("new_zlecenieuslugiid", ConditionOperator.Equal, orderId) }
+            }
+        }).Entities.FirstOrDefault();
+
+        if (dispatch == null || order == null) return ProviderOperationFailure();
+        if (dispatch.GetAttributeValue<OptionSetValue>("statuscode")?.Value == InactiveOrderInfoStatus)
+            return ProviderOperationFailure();
+        if (dispatch.GetAttributeValue<bool?>("new_potwierdzenieprzyjecia") == true ||
+            order.GetAttributeValue<bool?>("new_potwierdzenieprzyjeciazlecenia") == true)
+            return ProviderOperationFailure();
+
+        var orderStatus = order.GetAttributeValue<OptionSetValue>("statuscode")?.Value;
+        if (orderStatus == ClosedOrderStatus || orderStatus == DeletedOrderStatus || orderStatus == RejectedOrderStatus)
+            return ProviderOperationFailure();
+
+        var dispatchUpdate = new Entity("new_z", dispatch.Id)
+        {
+            ["new_potwierdzenieprzyjecia"] = true
+        };
+        var orderUpdate = new Entity("new_zlecenieuslugi", orderId)
+        {
+            ["new_firmaprzyjmujacazlecenie"] = new EntityReference("account", accountId.Value),
+            ["new_rozpoczeta_platnosc"] = true,
+            ["new_potwierdzenieprzyjeciazlecenia"] = true
+        };
+
+        // Mirror legacy behavior: close all competing, not-yet-confirmed dispatch records.
+        var competing = service.RetrieveMultiple(new QueryExpression("new_z")
+        {
+            ColumnSet = new ColumnSet("new_zid"),
+            Criteria = new FilterExpression
+            {
+                Conditions =
+                {
+                    new ConditionExpression("new_informacjawysanadofirmid", ConditionOperator.Equal, orderId),
+                    new ConditionExpression("new_potwierdzenieprzyjecia", ConditionOperator.NotEqual, true),
+                    new ConditionExpression("statuscode", ConditionOperator.NotEqual, InactiveOrderInfoStatus)
+                }
+            }
+        }).Entities;
+
+        var requests = new OrganizationRequestCollection
+        {
+            new Microsoft.Xrm.Sdk.Messages.UpdateRequest { Target = dispatchUpdate },
+            new Microsoft.Xrm.Sdk.Messages.UpdateRequest { Target = orderUpdate }
+        };
+        foreach (var item in competing)
+            if (item.Id != dispatch.Id)
+                requests.Add(new Microsoft.Xrm.Sdk.Messages.UpdateRequest
+                {
+                    Target = new Entity("new_z", item.Id) { ["statuscode"] = new OptionSetValue(InactiveOrderInfoStatus) }
+                });
+
+        service.Execute(new Microsoft.Xrm.Sdk.Messages.ExecuteTransactionRequest
+        {
+            Requests = requests,
+            ReturnResponses = false
+        });
+
+        var clientContactId = dispatch.GetAttributeValue<EntityReference>("new_osobazglaszajaca")?.Id;
+        return new BaseOperationResult(true, new RoyalApps.Areas.API.Models.ErrorMessage
+        {
+            Message = clientContactId?.ToString() ?? string.Empty
         });
     }
 
