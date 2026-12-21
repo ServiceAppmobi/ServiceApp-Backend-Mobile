@@ -130,6 +130,36 @@ public class MobileApiCompatibilityTests : IClassFixture<MobileApiCompatibilityT
     }
 
     [Fact]
+    public async Task TwilioVoiceWebhook_DoesNotForwardForIncompleteSubscription()
+    {
+        const string authToken = "twilio-test-auth-token";
+        using var factory = new WebApplicationFactory<Program>().WithWebHostBuilder(builder =>
+            builder.ConfigureAppConfiguration((_, config) => config.AddInMemoryCollection(
+                new Dictionary<string, string?> { ["Integrations:Twilio:AuthToken"] = authToken })));
+        var client = factory.CreateClient();
+        var tenant = ReceptionistStore.Instance.ProvisionOrGetByOwner(
+            "incomplete-call-test-" + Guid.NewGuid().ToString("N"), "Test business", "Owner", "+34600111228", "en");
+        tenant.PlanId = "pro";
+        tenant.SubscriptionStatus = "incomplete";
+        tenant.PaidUntilUtc = null;
+        tenant.PaymentFailed = false;
+        tenant.Config.Mode = "manual";
+        tenant.Config.TransferNumber = "+34600999999";
+        ReceptionistStore.Instance.SaveTenant(tenant);
+
+        var path = "/api/twilio/voice/" + tenant.TenantId;
+        var url = client.BaseAddress!.GetLeftPart(UriPartial.Authority) + path;
+        using var request = new HttpRequestMessage(HttpMethod.Get, path);
+        request.Headers.Add("X-Twilio-Signature", CreateTwilioGetSignature(url, authToken));
+        var response = await client.SendAsync(request);
+        var twiml = await response.Content.ReadAsStringAsync();
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Contains("<Hangup/>", twiml);
+        Assert.DoesNotContain("<Dial>", twiml);
+    }
+
+    [Fact]
     public async Task TwilioVoiceWebhook_KeepsScheduledCancellationActiveUntilPaidThroughDate()
     {
         const string authToken = "twilio-test-auth-token";
