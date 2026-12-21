@@ -314,8 +314,7 @@ public class PaymentRepository : IPaymentRepository
         var matching = candidates.Where(x => x.Metadata != null &&
             x.Metadata.TryGetValue("purpose", out var purpose) && purpose == "service_request_acceptance" &&
             x.Metadata.TryGetValue("order_id", out var oid) && oid == orderId.ToString() &&
-            x.CustomerId == stripeCustomerId &&
-            (!x.Metadata.TryGetValue("provider_id", out var pid) || string.IsNullOrWhiteSpace(pid) || pid == providerContactId.ToString()) &&
+            AcceptanceBindingMatches(x, stripeCustomerId, providerContactId, orderId) &&
             x.Amount == price.AmountMinor && string.Equals(x.Currency, price.Currency, StringComparison.OrdinalIgnoreCase))
             .GroupBy(x => x.Id).Select(g => g.First()).ToList();
         var paid = matching.FirstOrDefault(x => string.Equals(x.Status, "succeeded", StringComparison.OrdinalIgnoreCase));
@@ -331,27 +330,89 @@ public class PaymentRepository : IPaymentRepository
     public async Task<AcceptancePaymentCancellation> CancelAcceptancePaymentAsync(string acceptanceId, string stripeCustomerId,
         Guid providerContactId, Guid orderId, CancellationToken ct = default)
     {
-        if (string.IsNullOrWhiteSpace(stripeCustomerId)) return new() { Success = false, Status = "invalid", Message = "Stripe customer not found." };
+        if (string.IsNullOrWhiteSpace(stripeCustomerId))
+            return new() { Success = false, Status = "invalid", Message = "Stripe customer not found." };
+
         var service = new PaymentIntentService(CreateStripeClient());
-        var page = await service.ListAsync(new PaymentIntentListOptions { Customer = stripeCustomerId, Limit = 100 }, cancellationToken: ct);
-        var matches = page.Data.Where(x => x.Metadata != null &&
-            x.Metadata.TryGetValue("purpose", out var purpose) && purpose == "service_request_acceptance" &&
-            x.Metadata.TryGetValue("order_id", out var oid) && oid == orderId.ToString() &&
-            x.CustomerId == stripeCustomerId &&
-            (!x.Metadata.TryGetValue("provider_id", out var pid) || string.IsNullOrWhiteSpace(pid) || pid == providerContactId.ToString())).ToList();
-        if (!string.IsNullOrWhiteSpace(acceptanceId) && !matches.Any(x => x.Id == acceptanceId))
-            return new() { Success = false, Status = "invalid", Message = "The acceptance payment does not match this order." };
         var resultStatus = "canceled";
-        foreach (var intent in matches)
+        if (!string.IsNullOrWhiteSpace(acceptanceId))
         {
-            if (intent.Status == "succeeded") return new() { Success = true, Status = "succeeded" };
-            if (intent.Status == "canceled") { resultStatus = "canceled"; continue; }
-            if (!new[] { "requires_payment_method", "requires_confirmation", "requires_action", "requires_capture" }.Contains(intent.Status, StringComparer.OrdinalIgnoreCase))
-            { resultStatus = intent.Status; continue; }
-            try { await service.CancelAsync(intent.Id, cancellationToken: ct); }
-            catch (Stripe.StripeException) { resultStatus = intent.Status; }
+            Stripe.PaymentIntent given;
+            try
+            {
+                given = await service.GetAsync(acceptanceId.Trim(), cancellationToken: ct);
+            }
+            catch (Stripe.StripeException)
+            {
+                return new() { Success = false, Status = "not_found", Message = "Acceptance payment not found." };
+            }
+
+            if (!AcceptanceBindingMatches(given, stripeCustomerId, providerContactId, orderId))
+                return new() { Success = false, Status = "invalid", Message = "The acceptance payment does not match this order." };
+
+            resultStatus = await CancelIfCancelableAsync(service, given, ct);
         }
+
+        // Match the legacy best-effort cleanup: cancel any other payable intent
+        // for the same provider/order, but never undo an already succeeded payment.
+        try
+        {
+            var page = await service.ListAsync(new PaymentIntentListOptions
+            {
+                Customer = stripeCustomerId,
+                Limit = 100
+            }, cancellationToken: ct);
+            foreach (var intent in page.Data)
+            {
+                if (string.Equals(intent.Id, acceptanceId, StringComparison.OrdinalIgnoreCase)) continue;
+                if (AcceptanceBindingMatches(intent, stripeCustomerId, providerContactId, orderId))
+                    await CancelIfCancelableAsync(service, intent, ct);
+            }
+        }
+        catch
+        {
+            // Extra-intent cleanup must not fail cancellation of the requested intent.
+        }
+
         return new() { Success = true, Status = resultStatus };
+    }
+
+    private static bool AcceptanceBindingMatches(Stripe.PaymentIntent intent, string stripeCustomerId,
+        Guid providerContactId, Guid orderId)
+    {
+        if (intent?.Metadata == null ||
+            !intent.Metadata.TryGetValue("purpose", out var purpose) ||
+            !string.Equals(purpose, "service_request_acceptance", StringComparison.OrdinalIgnoreCase) ||
+            !intent.Metadata.TryGetValue("order_id", out var metadataOrderId) ||
+            !string.Equals(metadataOrderId, orderId.ToString(), StringComparison.OrdinalIgnoreCase))
+            return false;
+
+        if (!string.IsNullOrWhiteSpace(intent.CustomerId) && !string.IsNullOrWhiteSpace(stripeCustomerId) &&
+            !string.Equals(intent.CustomerId, stripeCustomerId, StringComparison.OrdinalIgnoreCase))
+            return false;
+
+        if (intent.Metadata.TryGetValue("provider_id", out var metadataProviderId) &&
+            !string.IsNullOrWhiteSpace(metadataProviderId))
+            return string.Equals(metadataProviderId, providerContactId.ToString(), StringComparison.OrdinalIgnoreCase);
+
+        return !string.IsNullOrWhiteSpace(intent.CustomerId) && !string.IsNullOrWhiteSpace(stripeCustomerId) &&
+            string.Equals(intent.CustomerId, stripeCustomerId, StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static async Task<string> CancelIfCancelableAsync(PaymentIntentService service, Stripe.PaymentIntent intent,
+        CancellationToken ct)
+    {
+        if (string.Equals(intent.Status, "succeeded", StringComparison.OrdinalIgnoreCase)) return "succeeded";
+        if (string.Equals(intent.Status, "canceled", StringComparison.OrdinalIgnoreCase)) return "canceled";
+        try
+        {
+            var canceled = await service.CancelAsync(intent.Id, cancellationToken: ct);
+            return string.IsNullOrWhiteSpace(canceled?.Status) ? "canceled" : canceled.Status;
+        }
+        catch (Stripe.StripeException)
+        {
+            return intent.Status;
+        }
     }
 
     public PromotionPriceInfo GetPromotionPriceInfo(Guid providerContactId)
