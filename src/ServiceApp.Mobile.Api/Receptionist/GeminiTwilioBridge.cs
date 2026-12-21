@@ -452,16 +452,9 @@ namespace RoyalApps.Areas.api.Receptionist
 
         private static bool IsTenantEntitled(ReceptionistTenantRecord tenant)
         {
-            if (tenant == null || string.IsNullOrWhiteSpace(tenant.PlanId)
-                || string.Equals(tenant.PlanId, "free", StringComparison.OrdinalIgnoreCase)
-                || tenant.PaymentFailed || tenant.MinutesUsed >= tenant.MinutesLimit)
-                return false;
-            if (string.Equals(tenant.SubscriptionStatus, "canceled", StringComparison.OrdinalIgnoreCase)
-                || string.Equals(tenant.SubscriptionStatus, "unpaid", StringComparison.OrdinalIgnoreCase)
-                || string.Equals(tenant.SubscriptionStatus, "incomplete_expired", StringComparison.OrdinalIgnoreCase)
-                || (tenant.PaidUntilUtc.HasValue && tenant.PaidUntilUtc.Value <= DateTime.UtcNow))
-                return false;
-            return tenant.Config != null
+            return tenant != null
+                && tenant.HasActiveEntitlement(DateTime.UtcNow)
+                && tenant.Config != null
                 && !string.Equals(tenant.Config.Mode, "manual", StringComparison.OrdinalIgnoreCase);
         }
 
