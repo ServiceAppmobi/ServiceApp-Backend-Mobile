@@ -616,6 +616,30 @@ public class ReceptionistController : ApiControllerBase
     {
         var tenant = ReceptionistStore.Instance.GetTenant(tenantId);
         if (tenant == null) return NotFound(new { error = "tenant_not_found" });
+        var hasNativePaidPeriod = !string.IsNullOrWhiteSpace(tenant.PlanId)
+            && !string.Equals(tenant.PlanId, "free", StringComparison.OrdinalIgnoreCase)
+            && tenant.PaidUntilUtc.HasValue && tenant.PaidUntilUtc.Value > DateTime.UtcNow;
+        var isOneOffPayment = !string.IsNullOrWhiteSpace(tenant.StripeSubscriptionId)
+            && tenant.StripeSubscriptionId.StartsWith("pi_", StringComparison.Ordinal);
+        var isNativeOneOffPlan = isOneOffPayment
+            || (string.IsNullOrWhiteSpace(tenant.StripeSubscriptionId)
+                && tenant.ProcessedStripePaymentIntentIds != null
+                && tenant.ProcessedStripePaymentIntentIds.Count > 0);
+        if (isNativeOneOffPlan)
+        {
+            if (!hasNativePaidPeriod)
+                return Conflict(new { error = "active_paid_period_not_found" });
+            tenant.CancelAtPeriodEnd = true;
+            ReceptionistStore.Instance.SaveTenant(tenant);
+            return Ok(new
+            {
+                tenantId,
+                cancelled = true,
+                cancelAtPeriodEnd = true,
+                serviceActiveUntilUtc = tenant.PaidUntilUtc
+            });
+        }
+
         if (string.IsNullOrWhiteSpace(tenant.StripeSubscriptionId))
             return Conflict(new { error = "active_stripe_subscription_not_found" });
 
