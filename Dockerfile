@@ -20,4 +20,7 @@ ENV ASPNETCORE_ENVIRONMENT=Production
 EXPOSE 5000
 
 COPY --from=build /app/publish .
+# Official .NET 10 Linux images define APP_UID for the unprivileged app user.
+USER $APP_UID
+
 ENTRYPOINT ["dotnet", "ServiceApp.Mobile.Api.dll"]
