@@ -642,7 +642,7 @@ public class ReceptionistController : ApiControllerBase
 
         if (type == "invoice.paid")
         {
-            var amountPaid = invoice["amount_paid"]?.Value<long>() ?? 0;
+            var amountPaid = invoice["amount_paid"]?.ToObject<long>() ?? 0;
             if (amountPaid < 0) return;
             var lines = invoice["lines"]?["data"] as JArray;
             DateTime? periodEnd = lines != null && lines.Count > 0
@@ -678,7 +678,7 @@ public class ReceptionistController : ApiControllerBase
         var periodEnd = UnixToUtc(subscription["current_period_end"]);
         tenant.StripeSubscriptionId = (string)subscription["id"] ?? tenant.StripeSubscriptionId;
         tenant.SubscriptionStatus = status;
-        tenant.CancelAtPeriodEnd = subscription["cancel_at_period_end"]?.Value<bool>() ?? false;
+        tenant.CancelAtPeriodEnd = subscription["cancel_at_period_end"]?.ToObject<bool>() ?? false;
 
         if (type == "customer.subscription.deleted" || status == "canceled" ||
             status == "incomplete_expired" || status == "unpaid")
@@ -721,7 +721,7 @@ public class ReceptionistController : ApiControllerBase
         var country = (string)metadata["country"] ?? "BR";
         var plan = ReceptionistStore.FindPlan(planId, country);
         if (tenant == null || plan == null) return;
-        var amount = paymentIntent["amount"]?.Value<long>() ?? 0;
+        var amount = paymentIntent["amount"]?.ToObject<long>() ?? 0;
         if (amount != plan.AmountMinor ||
             !string.Equals((string)paymentIntent["currency"], plan.Currency, StringComparison.OrdinalIgnoreCase)) return;
 
