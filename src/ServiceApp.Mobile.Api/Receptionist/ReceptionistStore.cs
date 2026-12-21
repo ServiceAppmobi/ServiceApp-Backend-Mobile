@@ -556,44 +556,49 @@ WHERE ISNULL(PlanId, 'free') <> 'free'
             }
         }
 
+        public static ReceptionistTenantRecord ResolveUniquePhoneNumberMatch(
+            IEnumerable<ReceptionistTenantRecord> candidates, string phoneNumber)
+        {
+            var normalized = NormalizeDigits(phoneNumber);
+            if (string.IsNullOrWhiteSpace(normalized) || candidates == null) return null;
+
+            var matches = candidates
+                .Where(t => t != null && !string.IsNullOrWhiteSpace(t.TenantId)
+                    && NormalizeDigits(t.TwilioNumber) == normalized)
+                .GroupBy(t => t.TenantId, StringComparer.OrdinalIgnoreCase)
+                .Select(g => g.First())
+                .Take(2)
+                .ToList();
+
+            // Shared/default numbers and ambiguous mappings must never route
+            // an incoming call to an arbitrary customer's receptionist.
+            return matches.Count == 1 ? matches[0] : null;
+        }
+
         public ReceptionistTenantRecord FindTenantByPhoneNumber(string phoneNumber)
         {
             EnsureSchema();
             var raw = (phoneNumber ?? "").Trim();
             var normalized = NormalizeDigits(raw);
+            if (string.IsNullOrWhiteSpace(normalized)) return null;
 
             if (!_sqlAvailable)
-            {
-                var exact = _memTenants.Values.FirstOrDefault(t =>
-                    NormalizeDigits(t.TwilioNumber) == normalized ||
-                    (t.Config != null && NormalizeDigits(t.Config.TransferNumber) == normalized));
-                return exact ?? _memTenants.Values.FirstOrDefault();
-            }
+                return ResolveUniquePhoneNumberMatch(_memTenants.Values, raw);
 
             using (var conn = new SqlConnection(GetConnectionStringWithTimeout()))
             {
                 conn.Open();
-                // Fast indexed lookup by TwilioNumber (avoids full-table scan and JSON deserialization)
-                if (!string.IsNullOrEmpty(raw))
+                var matches = new List<ReceptionistTenantRecord>();
+                using (var cmd = new SqlCommand(
+                    "SELECT * FROM dbo.ReceptionistTenants WHERE REPLACE(REPLACE(REPLACE(REPLACE(TwilioNumber, '+', ''), ' ', ''), '-', ''), '(', '') LIKE @digits OR REPLACE(REPLACE(REPLACE(REPLACE(TwilioNumber, '+', ''), ' ', ''), '-', ''), '(', '') = @digits",
+                    conn))
                 {
-                    using (var cmd = new SqlCommand(
-                        "SELECT TOP 1 * FROM dbo.ReceptionistTenants WHERE TwilioNumber = @raw OR TwilioNumber = @plus ORDER BY UpdatedAtUtc DESC", conn))
-                    {
-                        cmd.Parameters.AddWithValue("@raw", raw);
-                        cmd.Parameters.AddWithValue("@plus", "+" + normalized);
-                        using (var r = cmd.ExecuteReader())
-                        {
-                            if (r.Read()) return ReadTenant(r);
-                        }
-                    }
+                    cmd.CommandTimeout = SqlCommandTimeoutSeconds;
+                    cmd.Parameters.AddWithValue("@digits", normalized);
+                    using (var reader = cmd.ExecuteReader())
+                        while (reader.Read()) matches.Add(ReadTenant(reader));
                 }
-
-                // Fallback: most recently updated tenant
-                using (var fallbackCmd = new SqlCommand("SELECT TOP 1 * FROM dbo.ReceptionistTenants ORDER BY UpdatedAtUtc DESC", conn))
-                using (var r = fallbackCmd.ExecuteReader())
-                {
-                    return r.Read() ? ReadTenant(r) : null;
-                }
+                return ResolveUniquePhoneNumberMatch(matches, raw);
             }
         }
 
