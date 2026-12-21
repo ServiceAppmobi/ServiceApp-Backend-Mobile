@@ -141,6 +141,62 @@ public class MobileApiCompatibilityTests : IClassFixture<MobileApiCompatibilityT
         Assert.True(tenant.IsDeprovisioningDue(DateTime.UtcNow));
     }
 
+    [Theory]
+    [InlineData("incomplete")]
+    [InlineData("incomplete_expired")]
+    [InlineData("unpaid")]
+    [InlineData("canceled")]
+    [InlineData("paused")]
+    public void ReceptionistEntitlement_RejectsNonActiveStripeStatuses(string status)
+    {
+        var tenant = new ReceptionistTenantRecord
+        {
+            PlanId = "pro",
+            SubscriptionStatus = status,
+            PaymentFailed = false,
+            MinutesUsed = 0,
+            MinutesLimit = 300,
+            PaidUntilUtc = DateTime.UtcNow.AddDays(3)
+        };
+
+        Assert.False(tenant.HasActiveEntitlement(DateTime.UtcNow));
+    }
+
+    [Fact]
+    public void ReceptionistEntitlement_PastDueRequiresUnexpiredPaidThroughDate()
+    {
+        var tenant = new ReceptionistTenantRecord
+        {
+            PlanId = "pro",
+            SubscriptionStatus = "past_due",
+            MinutesUsed = 0,
+            MinutesLimit = 300
+        };
+
+        Assert.False(tenant.HasActiveEntitlement(DateTime.UtcNow));
+        tenant.PaidUntilUtc = DateTime.UtcNow.AddHours(1);
+        Assert.True(tenant.HasActiveEntitlement(DateTime.UtcNow));
+        tenant.PaidUntilUtc = DateTime.UtcNow.AddSeconds(-1);
+        Assert.False(tenant.HasActiveEntitlement(DateTime.UtcNow));
+    }
+
+    [Fact]
+    public void ReceptionistEntitlement_AllowsReactivatedPaidSubscription()
+    {
+        var tenant = new ReceptionistTenantRecord
+        {
+            PlanId = "pro",
+            SubscriptionStatus = "active",
+            CancelAtPeriodEnd = false,
+            PaymentFailed = false,
+            MinutesUsed = 0,
+            MinutesLimit = 300,
+            PaidUntilUtc = DateTime.UtcNow.AddMonths(1)
+        };
+
+        Assert.True(tenant.HasActiveEntitlement(DateTime.UtcNow));
+    }
+
     [Fact]
     public void ReceptionistCancellation_TerminalStripeStatusTriggersImmediateDeprovisioning()
     {
