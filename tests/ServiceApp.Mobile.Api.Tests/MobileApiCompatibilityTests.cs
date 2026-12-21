@@ -282,6 +282,46 @@ public class MobileApiCompatibilityTests : IClassFixture<MobileApiCompatibilityT
     }
 
     [Fact]
+    public async Task ReceptionistVerifyPayment_RejectsPlanOnlyRequestWithoutStripeReference()
+    {
+        var tenant = ReceptionistStore.Instance.ProvisionOrGetByOwner(
+            "verify-payment-test-" + Guid.NewGuid().ToString("N"), "Test business", "Owner", "+34600111224", "en");
+        var client = _factory.CreateClient();
+        using var request = new HttpRequestMessage(HttpMethod.Post, $"/api/tenants/{tenant.TenantId}/billing/verify");
+        request.Headers.Add("x-api-key", tenant.ApiKey);
+        request.Content = new StringContent("""{"plan":"pro","country":"BR"}""", Encoding.UTF8, "application/json");
+
+        var response = await client.SendAsync(request);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Equal("free", ReceptionistStore.Instance.GetTenant(tenant.TenantId).PlanId);
+    }
+
+    [Fact]
+    public async Task ReceptionistCancelSubscription_SchedulesNativePaymentExpiryWithoutCallingStripeSubscriptionApi()
+    {
+        var tenant = ReceptionistStore.Instance.ProvisionOrGetByOwner(
+            "cancel-native-test-" + Guid.NewGuid().ToString("N"), "Test business", "Owner", "+34600111225", "en");
+        tenant.PlanId = "pro";
+        tenant.SubscriptionStatus = "active";
+        tenant.PaidUntilUtc = DateTime.UtcNow.AddDays(10);
+        tenant.ProcessedStripePaymentIntentIds = new List<string> { "pi_native_paid" };
+        ReceptionistStore.Instance.SaveTenant(tenant);
+
+        var client = _factory.CreateClient();
+        using var request = new HttpRequestMessage(HttpMethod.Post, $"/api/tenants/{tenant.TenantId}/billing/cancel");
+        request.Headers.Add("x-api-key", tenant.ApiKey);
+        request.Content = new StringContent("{}", Encoding.UTF8, "application/json");
+
+        var response = await client.SendAsync(request);
+        var json = JObject.Parse(await response.Content.ReadAsStringAsync());
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal(true, json["cancelAtPeriodEnd"]?.ToObject<bool>());
+        Assert.True(ReceptionistStore.Instance.GetTenant(tenant.TenantId).CancelAtPeriodEnd);
+    }
+
+    [Fact]
     public void ReceptionistCancellation_DoesNotDeprovisionBeforePaidPeriodEnds()
     {
         var tenant = new ReceptionistTenantRecord
