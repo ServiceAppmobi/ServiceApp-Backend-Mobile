@@ -696,7 +696,6 @@ public class ReceptionistController : ApiControllerBase
         if (!tenant.PaidUntilUtc.HasValue || tenant.PaidUntilUtc.Value <= DateTime.UtcNow)
         {
             tenant.PaymentFailed = true;
-            if (tenant.Config != null) tenant.Config.Mode = "manual";
         }
         ReceptionistStore.Instance.SaveTenant(tenant);
     }
@@ -768,7 +767,6 @@ public class ReceptionistController : ApiControllerBase
         }
 
         tenant.PaymentFailed = true;
-        if (tenant.Config != null) tenant.Config.Mode = "manual";
         ReceptionistStore.Instance.SaveTenant(tenant);
     }
 
