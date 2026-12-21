@@ -45,7 +45,7 @@ public sealed class PresupuestoArchiveController : ApiControllerBase
                 request.DocumentNumber, request.CustomerName, request.CustomerEmail,
                 request.ServiceName, request.Address, request.ProviderName,
                 request.Description, request.Amount, request.Currency, request.DocumentDate,
-                request.Country, request.CountryCode, request.CountryLaw, request.CountryDescription,
+                request.Date, request.Country, request.CountryCode, request.CountryLaw, request.CountryDescription,
                 request.TaxId, request.ProviderPhone, request.ProviderEmail, request.InstallationDate,
                 request.PaymentMethod, request.PackageName,
                 request.Labor, request.Materials, request.Discount,
