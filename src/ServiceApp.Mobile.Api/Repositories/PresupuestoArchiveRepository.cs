@@ -386,7 +386,8 @@ internal static class QuotePdf
             foreach (var line in page)
             {
                 if (y < 48) break;
-                stream.Append($"/F1 {line.Size} Tf 50 {y} Td ({Escape(line.Text)}) Tj 0 0 Td ");
+                var font = line.Bold ? "F2" : "F1";
+                stream.Append($"/{font} {line.Size} Tf 50 {y} Td ({Escape(line.Text)}) Tj 0 0 Td ");
                 y -= line.Size >= 15 ? 30 : line.Size >= 12 ? 22 : 16;
             }
             stream.Append("ET");
@@ -395,11 +396,12 @@ internal static class QuotePdf
             var contentId = pageId + 1;
             objects.Add(PdfEncoding.GetBytes(
                 $"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] " +
-                $"/Resources << /Font << /F1 {3 + pages.Count * 2} 0 R >> >> /Contents {contentId} 0 R >>"));
+                $"/Resources << /Font << /F1 {3 + pages.Count * 2} 0 R /F2 {4 + pages.Count * 2} 0 R >> >> /Contents {contentId} 0 R >>"));
             objects.Add(Join(PdfEncoding.GetBytes($"<< /Length {content.Length} >>\nstream\n"),
                 content, PdfEncoding.GetBytes("\nendstream")));
         }
         objects.Add(PdfEncoding.GetBytes("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>"));
+        objects.Add(PdfEncoding.GetBytes("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>"));
 
         using var ms = new MemoryStream();
         void Write(string value) => ms.Write(PdfEncoding.GetBytes(value));
