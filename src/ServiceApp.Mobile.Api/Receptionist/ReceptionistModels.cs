@@ -499,15 +499,11 @@ namespace RoyalApps.Areas.api.Receptionist
             MinutesLimit = 15;
             PaymentFailed = string.Equals(SubscriptionStatus, "unpaid", StringComparison.OrdinalIgnoreCase)
                 || string.Equals(SubscriptionStatus, "past_due", StringComparison.OrdinalIgnoreCase);
-            if (Config == null) Config = ReceptionistConfigDto.CreateDefault();
-            Config.Mode = "manual";
-            Config.TransferNumber = "";
-            Config.BookingEnabled = false;
-            Config.SmsConfirmation = false;
-            Config.WhatsappSummaries = false;
-            Config.PushNotifications = false;
-            // Keep Stripe identifiers, tenant identity, phone allocation and
-            // all call/booking history. TwilioNumber may be shared.
+            // Do not erase customer preferences or phone assignments. Runtime
+            // entitlement checks block AI, booking, SMS and forwarding while
+            // inactive; preserving configuration makes a later reactivation
+            // seamless. TwilioNumber may be shared and is never released here.
+            // Stripe identifiers and all call/booking history are retained.
         }
     }
 }
