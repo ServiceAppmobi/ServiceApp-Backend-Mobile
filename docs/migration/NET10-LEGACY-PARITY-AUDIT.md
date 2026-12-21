@@ -206,5 +206,5 @@ These findings were confirmed by reading the legacy and target Receptionist/Paym
 
 ### Follow-up verification (2026-12-21)
 
-- Provider acceptance Stripe contract, country-specific product resolution, legacy request aliases, CRM transaction concurrency checks, and receptionist call usage idempotency were added on branch migration/legacy-parity-audit. The latest CI run for the final commit must be checked before merging.
+- Provider acceptance Stripe contract, country-specific product resolution, legacy request aliases, CRM transaction concurrency checks, persisted Stripe customer resolution across PaymentController flows, and receptionist call usage idempotency were added on branch migration/legacy-parity-audit. Release build and automated tests passed for code commit c04aaab660cd644213947dea6f3b1ace0d6e2d97 (GitHub Actions run 50761163429).
 - No production deployment, database mutation, or mobile device test was performed during this work.
