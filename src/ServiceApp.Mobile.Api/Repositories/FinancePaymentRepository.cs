@@ -23,6 +23,8 @@ public interface IPaymentRepository
     PromotionPriceInfo GetPromotionPriceInfo(Guid providerContactId);
     Task<Stripe.PaymentIntent> GetPromotionPaymentIntentAsync(string paymentIntentId, CancellationToken ct = default);
     Task<Stripe.PaymentIntent> CancelPromotionPaymentIntentAsync(string paymentIntentId, CancellationToken ct = default);
+    Task<object> CreatePromotionPixPaymentIntentAsync(string stripeCustomerId, Guid providerContactId, PromotionPixRequest request, CancellationToken ct = default);
+    Task<Stripe.PaymentIntent> FindSucceededPromotionPixPaymentIntentAsync(string stripeCustomerId, string campaignId, CancellationToken ct = default);
     Task<object> ConfirmPaymentIntentAsync(string paymentIntentId, CancellationToken ct = default);
     Task<object> ListPaymentMethodsAsync(string stripeCustomerId, CancellationToken ct = default);
 }
@@ -211,6 +213,86 @@ public class PaymentRepository : IPaymentRepository
         };
     }
 
+
+    public async Task<object> CreatePromotionPixPaymentIntentAsync(string stripeCustomerId, Guid providerContactId,
+        PromotionPixRequest request, CancellationToken ct = default)
+    {
+        if (string.IsNullOrWhiteSpace(stripeCustomerId) || providerContactId == Guid.Empty ||
+            string.IsNullOrWhiteSpace(request.CampaignId))
+            throw new ArgumentException("A provider, Stripe customer and promotion campaign are required.");
+
+        var stripe = CreateStripeClient();
+        var paymentIntents = new PaymentIntentService(stripe);
+        var campaign = await paymentIntents.GetAsync(request.CampaignId, cancellationToken: ct);
+        if (campaign.Metadata == null ||
+            !campaign.Metadata.TryGetValue("purpose", out var purpose) ||
+            !string.Equals(purpose, "service_promotion", StringComparison.Ordinal) ||
+            !campaign.Metadata.TryGetValue("provider_id", out var ownerId) ||
+            !string.Equals(ownerId, providerContactId.ToString(), StringComparison.Ordinal) ||
+            !string.Equals(campaign.CustomerId, stripeCustomerId, StringComparison.Ordinal))
+            throw new InvalidOperationException("The promotion campaign does not belong to this provider.");
+
+        if (!string.Equals(campaign.Currency, "brl", StringComparison.OrdinalIgnoreCase))
+            throw new InvalidOperationException("PIX is only available for BRL promotion campaigns.");
+        if (campaign.Amount <= 0 || string.Equals(campaign.Status, "succeeded", StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(campaign.Status, "canceled", StringComparison.OrdinalIgnoreCase))
+            throw new InvalidOperationException("The promotion campaign is not payable.");
+
+        var metadata = campaign.Metadata.ToDictionary(x => x.Key, x => x.Value);
+        metadata["promotion_campaign_id"] = campaign.Id;
+        metadata["method"] = "pix";
+        metadata["tax_id"] = request.TaxId ?? string.Empty;
+        var options = new PaymentIntentCreateOptions
+        {
+            Amount = campaign.Amount,
+            Currency = "brl",
+            Customer = stripeCustomerId,
+            PaymentMethodTypes = new List<string> { "pix" },
+            Confirm = true,
+            Description = "ServiceApp Promotion PIX",
+            Metadata = metadata
+        };
+        options.AddExtraParam("payment_method_data[type]", "pix");
+        options.AddExtraParam("payment_method_data[billing_details][name]",
+            string.IsNullOrWhiteSpace(request.PayerName) ? "ServiceApp User" : request.PayerName.Trim());
+        if (!string.IsNullOrWhiteSpace(request.PayerEmail))
+            options.AddExtraParam("payment_method_data[billing_details][email]", request.PayerEmail.Trim());
+
+        var pixIntent = await paymentIntents.CreateAsync(options,
+            requestOptions: new RequestOptions { IdempotencyKey = "serviceapp-promotion-pix-" + campaign.Id },
+            cancellationToken: ct);
+        var display = pixIntent.RawJObject?["next_action"]?["pix_display_qr_code"];
+        return new
+        {
+            id = pixIntent.Id,
+            campaignId = campaign.Id,
+            status = pixIntent.Status,
+            pixCode = display?["data"]?.ToString() ?? string.Empty,
+            qrImageUrl = display?["image_url_png"]?.ToString() ?? display?["image_url_svg"]?.ToString(),
+            expiresAt = display?["expires_at"]?.Value<long?>(),
+            amount = pixIntent.Amount,
+            currency = pixIntent.Currency
+        };
+    }
+
+    public async Task<Stripe.PaymentIntent> FindSucceededPromotionPixPaymentIntentAsync(
+        string stripeCustomerId, string campaignId, CancellationToken ct = default)
+    {
+        if (string.IsNullOrWhiteSpace(stripeCustomerId) || string.IsNullOrWhiteSpace(campaignId)) return null;
+        var service = new PaymentIntentService(CreateStripeClient());
+        var page = await service.ListAsync(new PaymentIntentListOptions
+        {
+            Customer = stripeCustomerId,
+            Limit = 100
+        }, cancellationToken: ct);
+        return page.Data.FirstOrDefault(intent =>
+            string.Equals(intent.Status, "succeeded", StringComparison.OrdinalIgnoreCase) &&
+            intent.Metadata != null &&
+            intent.Metadata.TryGetValue("purpose", out var purpose) &&
+            string.Equals(purpose, "service_promotion", StringComparison.Ordinal) &&
+            intent.Metadata.TryGetValue("promotion_campaign_id", out var originalId) &&
+            string.Equals(originalId, campaignId, StringComparison.Ordinal));
+    }
 
     public async Task<Stripe.PaymentIntent> GetPromotionPaymentIntentAsync(string paymentIntentId, CancellationToken ct = default)
     {
