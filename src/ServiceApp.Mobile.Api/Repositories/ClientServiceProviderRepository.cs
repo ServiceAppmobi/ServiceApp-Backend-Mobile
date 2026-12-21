@@ -769,12 +769,25 @@ public class ProviderOrderRepository : IProviderOrderRepository
         if (orderStatus == ClosedOrderStatus || orderStatus == DeletedOrderStatus || orderStatus == RejectedOrderStatus)
             return ProviderOperationFailure();
 
+        // Refresh the two records immediately before the transaction and use
+        // Dataverse optimistic concurrency on the order. Only one provider can
+        // win the acceptance race for a given order.
+        dispatch = service.Retrieve("new_z", dispatch.Id, new ColumnSet("new_potwierdzenieprzyjecia", "statuscode"));
+        order = service.Retrieve("new_zlecenieuslugi", orderId,
+            new ColumnSet("statuscode", "new_potwierdzenieprzyjeciazlecenia", "new_firmaprzyjmujacazlecenie"));
+        if (dispatch.GetAttributeValue<OptionSetValue>("statuscode")?.Value == InactiveOrderInfoStatus ||
+            dispatch.GetAttributeValue<bool?>("new_potwierdzenieprzyjecia") == true ||
+            order.GetAttributeValue<bool?>("new_potwierdzenieprzyjeciazlecenia") == true)
+            return ProviderOperationFailure();
+
         var dispatchUpdate = new Entity("new_z", dispatch.Id)
         {
+            RowVersion = dispatch.RowVersion,
             ["new_potwierdzenieprzyjecia"] = true
         };
         var orderUpdate = new Entity("new_zlecenieuslugi", orderId)
         {
+            RowVersion = order.RowVersion,
             ["new_firmaprzyjmujacazlecenie"] = new EntityReference("account", accountId.Value),
             ["new_rozpoczeta_platnosc"] = true,
             ["new_potwierdzenieprzyjeciazlecenia"] = true
@@ -796,8 +809,8 @@ public class ProviderOrderRepository : IProviderOrderRepository
 
         var requests = new OrganizationRequestCollection
         {
-            new Microsoft.Xrm.Sdk.Messages.UpdateRequest { Target = dispatchUpdate },
-            new Microsoft.Xrm.Sdk.Messages.UpdateRequest { Target = orderUpdate }
+            new Microsoft.Xrm.Sdk.Messages.UpdateRequest { Target = dispatchUpdate, ConcurrencyBehavior = ConcurrencyBehavior.IfRowVersionMatches },
+            new Microsoft.Xrm.Sdk.Messages.UpdateRequest { Target = orderUpdate, ConcurrencyBehavior = ConcurrencyBehavior.IfRowVersionMatches }
         };
         foreach (var item in competing)
             if (item.Id != dispatch.Id)
@@ -806,11 +819,20 @@ public class ProviderOrderRepository : IProviderOrderRepository
                     Target = new Entity("new_z", item.Id) { ["statuscode"] = new OptionSetValue(InactiveOrderInfoStatus) }
                 });
 
-        service.Execute(new Microsoft.Xrm.Sdk.Messages.ExecuteTransactionRequest
+        try
         {
-            Requests = requests,
-            ReturnResponses = false
-        });
+            service.Execute(new Microsoft.Xrm.Sdk.Messages.ExecuteTransactionRequest
+            {
+                Requests = requests,
+                ReturnResponses = false
+            });
+        }
+        catch
+        {
+            // A stale row version means another provider won the acceptance race.
+            // Any other CRM failure also remains fail-closed.
+            return ProviderOperationFailure();
+        }
 
         var clientContactId = dispatch.GetAttributeValue<EntityReference>("new_osobazglaszajaca")?.Id;
         return new BaseOperationResult(true, new RoyalApps.Areas.API.Models.ErrorMessage
