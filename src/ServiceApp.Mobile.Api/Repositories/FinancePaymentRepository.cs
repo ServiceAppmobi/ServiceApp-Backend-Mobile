@@ -19,6 +19,10 @@ public interface IFinanceRepository
 public interface IPaymentRepository
 {
     Task<object> CreatePaymentIntentAsync(string stripeCustomerId, BeginPaymentRequest request, CancellationToken ct = default);
+    Task<object> CreateAcceptanceCardPaymentIntentAsync(string stripeCustomerId, Guid providerContactId, Guid orderId, string countryName, CancellationToken ct = default);
+    Task<object> CreateAcceptancePixPaymentIntentAsync(string stripeCustomerId, Guid providerContactId, Guid orderId, string countryName, AcceptancePixRequest request, CancellationToken ct = default);
+    Task<AcceptancePaymentVerification> VerifyAcceptancePaymentAsync(string acceptanceId, string stripeCustomerId, Guid providerContactId, Guid orderId, string countryName, CancellationToken ct = default);
+    Task<AcceptancePaymentCancellation> CancelAcceptancePaymentAsync(string acceptanceId, string stripeCustomerId, Guid providerContactId, Guid orderId, CancellationToken ct = default);
     Task<object> CreatePromotionPaymentIntentAsync(string stripeCustomerId, Guid providerContactId, SendServicePromotionRequest request, CancellationToken ct = default, string idempotencyKey = null);
     PromotionPriceInfo GetPromotionPriceInfo(Guid providerContactId);
     Task<Stripe.PaymentIntent> GetPromotionPaymentIntentAsync(string paymentIntentId, CancellationToken ct = default);
@@ -122,6 +126,159 @@ public class PaymentRepository : IPaymentRepository
         };
     }
 
+
+
+    private sealed record AcceptancePrice(long AmountMinor, string Currency, string ProductId, string PriceId);
+
+    private AcceptancePrice GetAcceptancePrice(string countryName)
+    {
+        if (string.IsNullOrWhiteSpace(countryName)) return null;
+        var stripe = CreateStripeClient();
+        var productsApi = new ProductService(stripe);
+        var products = productsApi.List(new ProductListOptions { Limit = 100 });
+        var product = products.Data.FirstOrDefault(x => x.Active == true &&
+            string.Equals(x.Description, "Acceptance of an Service Request", StringComparison.OrdinalIgnoreCase) &&
+            string.Equals(x.UnitLabel, countryName, StringComparison.OrdinalIgnoreCase));
+        if (product == null) return null;
+        var pricesApi = new PriceService(stripe);
+        var prices = pricesApi.List(new PriceListOptions { Product = product.Id, Active = true, Limit = 100 });
+        var price = prices.Data.FirstOrDefault(x => x.Active == true && x.Type == "one_time" && x.UnitAmount.HasValue);
+        return price == null ? null : new AcceptancePrice(price.UnitAmount.Value, price.Currency, product.Id, price.Id);
+    }
+
+    private static Dictionary<string, string> AcceptanceMetadata(Guid providerContactId, Guid orderId, string countryName, string method)
+        => new()
+        {
+            ["purpose"] = "service_request_acceptance",
+            ["order_id"] = orderId.ToString(),
+            ["provider_id"] = providerContactId.ToString(),
+            ["country"] = countryName ?? string.Empty,
+            ["method"] = method
+        };
+
+    public async Task<object> CreateAcceptanceCardPaymentIntentAsync(string stripeCustomerId, Guid providerContactId,
+        Guid orderId, string countryName, CancellationToken ct = default)
+    {
+        if (string.IsNullOrWhiteSpace(stripeCustomerId) || providerContactId == Guid.Empty || orderId == Guid.Empty)
+            throw new ArgumentException("A Stripe customer, provider and order are required.");
+        var price = GetAcceptancePrice(countryName);
+        if (price == null) throw new InvalidOperationException("No Stripe acceptance price is configured for this country.");
+        var service = new PaymentIntentService(CreateStripeClient());
+        var intent = await service.CreateAsync(new PaymentIntentCreateOptions
+        {
+            Customer = stripeCustomerId,
+            Amount = price.AmountMinor,
+            Currency = price.Currency.ToLowerInvariant(),
+            PaymentMethodTypes = new List<string> { "card" },
+            Description = "ServiceApp service request acceptance",
+            Metadata = AcceptanceMetadata(providerContactId, orderId, countryName, "card")
+        }, requestOptions: new RequestOptions { IdempotencyKey = $"serviceapp-acceptance-card-{providerContactId}-{orderId}" }, cancellationToken: ct);
+        return new
+        {
+            paymentRequired = true, status = "pending_payment", accepted = false, paid = false,
+            orderId, acceptanceId = intent.Id, paymentIntentId = intent.Id, clientSecret = intent.ClientSecret,
+            currency = intent.Currency?.ToUpperInvariant(), totalAmountMinor = intent.Amount,
+            amountCents = intent.Amount, amount = intent.Amount, customerId = stripeCustomerId
+        };
+    }
+
+    public async Task<object> CreateAcceptancePixPaymentIntentAsync(string stripeCustomerId, Guid providerContactId,
+        Guid orderId, string countryName, AcceptancePixRequest request, CancellationToken ct = default)
+    {
+        if (string.IsNullOrWhiteSpace(stripeCustomerId) || providerContactId == Guid.Empty || orderId == Guid.Empty)
+            throw new ArgumentException("A Stripe customer, provider and order are required.");
+        var taxId = new string((request?.TaxId ?? string.Empty).Where(char.IsDigit).ToArray());
+        if (string.IsNullOrWhiteSpace(request?.PayerName) || string.IsNullOrWhiteSpace(request.PayerEmail) ||
+            !request.PayerEmail.Contains('@') || (taxId.Length != 11 && taxId.Length != 14))
+            throw new ArgumentException("A valid payer name, email and CPF/CNPJ are required.");
+        var price = GetAcceptancePrice(countryName);
+        if (price == null) throw new InvalidOperationException("No Stripe acceptance price is configured for this country.");
+        if (!string.Equals(price.Currency, "brl", StringComparison.OrdinalIgnoreCase))
+            throw new InvalidOperationException("PIX is only available for BRL orders.");
+        var options = new PaymentIntentCreateOptions
+        {
+            Amount = price.AmountMinor, Currency = "brl", Customer = stripeCustomerId,
+            PaymentMethodTypes = new List<string> { "pix" }, Confirm = true,
+            Description = "ServiceApp service request acceptance PIX",
+            Metadata = AcceptanceMetadata(providerContactId, orderId, countryName, "pix")
+        };
+        options.Metadata["tax_id"] = taxId;
+        options.AddExtraParam("payment_method_data[type]", "pix");
+        options.AddExtraParam("payment_method_data[billing_details][name]", request.PayerName.Trim());
+        options.AddExtraParam("payment_method_data[billing_details][email]", request.PayerEmail.Trim());
+        var service = new PaymentIntentService(CreateStripeClient());
+        var intent = await service.CreateAsync(options,
+            requestOptions: new RequestOptions { IdempotencyKey = $"serviceapp-acceptance-pix-{providerContactId}-{orderId}" },
+            cancellationToken: ct);
+        var qr = intent.RawJObject?["next_action"]?["pix_display_qr_code"];
+        return new
+        {
+            status = string.Equals(intent.Status, "succeeded", StringComparison.OrdinalIgnoreCase) ? "paid" : intent.Status,
+            accepted = false, paid = string.Equals(intent.Status, "succeeded", StringComparison.OrdinalIgnoreCase),
+            orderId, acceptanceId = intent.Id, paymentIntentId = intent.Id,
+            originalAcceptanceId = request.AcceptanceId,
+            pixCode = qr?["data"]?.ToString() ?? string.Empty,
+            qrImageUrl = qr?["image_url_png"]?.ToString() ?? qr?["image_url_svg"]?.ToString(),
+            expiresAt = qr?["expires_at"]?.ToObject<long?>(),
+            currency = intent.Currency?.ToUpperInvariant(), totalAmountMinor = intent.Amount, amountCents = intent.Amount
+        };
+    }
+
+    public async Task<AcceptancePaymentVerification> VerifyAcceptancePaymentAsync(string acceptanceId, string stripeCustomerId,
+        Guid providerContactId, Guid orderId, string countryName, CancellationToken ct = default)
+    {
+        if (string.IsNullOrWhiteSpace(stripeCustomerId)) return new() { Outcome = "invalid", Message = "Stripe customer not found." };
+        var price = GetAcceptancePrice(countryName);
+        if (price == null) return new() { Outcome = "invalid", Message = "Acceptance price is not configured." };
+        var service = new PaymentIntentService(CreateStripeClient());
+        var candidates = new List<Stripe.PaymentIntent>();
+        if (!string.IsNullOrWhiteSpace(acceptanceId))
+        {
+            try { candidates.Add(await service.GetAsync(acceptanceId.Trim(), cancellationToken: ct)); }
+            catch (Stripe.StripeException) { }
+        }
+        var page = await service.ListAsync(new PaymentIntentListOptions { Customer = stripeCustomerId, Limit = 100 }, cancellationToken: ct);
+        candidates.AddRange(page.Data);
+        var matching = candidates.Where(x => x.Metadata != null &&
+            x.Metadata.TryGetValue("purpose", out var purpose) && purpose == "service_request_acceptance" &&
+            x.Metadata.TryGetValue("order_id", out var oid) && oid == orderId.ToString() &&
+            x.CustomerId == stripeCustomerId &&
+            (!x.Metadata.TryGetValue("provider_id", out var pid) || pid == providerContactId.ToString()) &&
+            x.Amount == price.AmountMinor && string.Equals(x.Currency, price.Currency, StringComparison.OrdinalIgnoreCase))
+            .GroupBy(x => x.Id).Select(g => g.First()).ToList();
+        var paid = matching.FirstOrDefault(x => string.Equals(x.Status, "succeeded", StringComparison.OrdinalIgnoreCase));
+        if (paid != null) return new() { Outcome = "paid", PaymentIntentId = paid.Id };
+        var pending = matching.FirstOrDefault(x => new[] { "requires_payment_method", "requires_confirmation", "requires_action", "processing" }.Contains(x.Status, StringComparer.OrdinalIgnoreCase));
+        return pending != null
+            ? new() { Outcome = "pending", PaymentIntentId = pending.Id, Message = "Payment not completed yet." }
+            : new() { Outcome = "invalid", Message = "No matching acceptance payment was found." };
+    }
+
+    public async Task<AcceptancePaymentCancellation> CancelAcceptancePaymentAsync(string acceptanceId, string stripeCustomerId,
+        Guid providerContactId, Guid orderId, CancellationToken ct = default)
+    {
+        if (string.IsNullOrWhiteSpace(stripeCustomerId)) return new() { Success = false, Status = "invalid", Message = "Stripe customer not found." };
+        var service = new PaymentIntentService(CreateStripeClient());
+        var page = await service.ListAsync(new PaymentIntentListOptions { Customer = stripeCustomerId, Limit = 100 }, cancellationToken: ct);
+        var matches = page.Data.Where(x => x.Metadata != null &&
+            x.Metadata.TryGetValue("purpose", out var purpose) && purpose == "service_request_acceptance" &&
+            x.Metadata.TryGetValue("order_id", out var oid) && oid == orderId.ToString() &&
+            x.CustomerId == stripeCustomerId &&
+            (!x.Metadata.TryGetValue("provider_id", out var pid) || pid == providerContactId.ToString())).ToList();
+        if (!string.IsNullOrWhiteSpace(acceptanceId) && !matches.Any(x => x.Id == acceptanceId))
+            return new() { Success = false, Status = "invalid", Message = "The acceptance payment does not match this order." };
+        var resultStatus = "canceled";
+        foreach (var intent in matches)
+        {
+            if (intent.Status == "succeeded") return new() { Success = true, Status = "succeeded" };
+            if (intent.Status == "canceled") { resultStatus = "canceled"; continue; }
+            if (!new[] { "requires_payment_method", "requires_confirmation", "requires_action", "requires_capture" }.Contains(intent.Status, StringComparer.OrdinalIgnoreCase))
+            { resultStatus = intent.Status; continue; }
+            try { await service.CancelAsync(intent.Id, cancellationToken: ct); }
+            catch (Stripe.StripeException) { resultStatus = intent.Status; }
+        }
+        return new() { Success = true, Status = resultStatus };
+    }
 
     public PromotionPriceInfo GetPromotionPriceInfo(Guid providerContactId)
     {
