@@ -896,12 +896,13 @@ public class ReceptionistController : ApiControllerBase
     private static void HandlePaymentIntentEvent(string type, JObject paymentIntent)
     {
         var metadata = paymentIntent["metadata"] as JObject;
-        if (string.Equals((string)metadata?["purpose"], "presupuesto", StringComparison.OrdinalIgnoreCase)) return;
+        if (!string.Equals((string)metadata?["purpose"], "receptionist_subscription", StringComparison.OrdinalIgnoreCase))
+            return;
         var tenantId = (string)metadata?["tenant_id"];
         var planId = (string)metadata?["plan_id"];
         if (string.IsNullOrWhiteSpace(tenantId) || string.IsNullOrWhiteSpace(planId)) return;
         var tenant = ReceptionistStore.Instance.GetTenant(tenantId);
-        var country = (string)metadata["country"] ?? "BR";
+        var country = (string)metadata["country"] ?? tenant?.Country ?? "BR";
         var plan = ReceptionistStore.FindPlan(planId, country);
         if (tenant == null || plan == null) return;
         var paymentCustomerToken = paymentIntent["customer"];
