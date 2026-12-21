@@ -922,6 +922,7 @@ public class ReceptionistController : ApiControllerBase
             var isNewPeriod = !tenant.PaidUntilUtc.HasValue ||
                 periodEnd.Value > tenant.PaidUntilUtc.Value.AddMinutes(1);
             tenant.StripeSubscriptionId = (string)invoice["subscription"] ?? tenant.StripeSubscriptionId;
+            tenant.StripeCustomerId = (string)invoice["customer"] ?? tenant.StripeCustomerId;
             tenant.SubscriptionStatus = "active";
             var invoiceCountry = (string)invoice["metadata"]?["country"] ?? tenant.Country;
             ActivatePlan(tenant, plan, periodEnd, isNewPeriod, invoiceCountry);
@@ -946,6 +947,7 @@ public class ReceptionistController : ApiControllerBase
         var status = (string)subscription["status"] ?? "unknown";
         var periodEnd = UnixToUtc(subscription["current_period_end"]);
         tenant.StripeSubscriptionId = (string)subscription["id"] ?? tenant.StripeSubscriptionId;
+        tenant.StripeCustomerId = (string)subscription["customer"] ?? tenant.StripeCustomerId;
         tenant.SubscriptionStatus = status;
         tenant.CancelAtPeriodEnd = subscription["cancel_at_period_end"]?.ToObject<bool>() ?? false;
 
