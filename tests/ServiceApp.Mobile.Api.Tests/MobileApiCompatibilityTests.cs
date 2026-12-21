@@ -148,6 +148,28 @@ public class MobileApiCompatibilityTests : IClassFixture<MobileApiCompatibilityT
     }
 
     [Fact]
+    public void TwilioRouting_UsesUniqueForwardedBusinessNumberWhenTwilioNumberIsShared()
+    {
+        var tenant = new ReceptionistTenantRecord
+        {
+            TenantId = "tenant-a",
+            TwilioNumber = "+15559990000",
+            Config = new ReceptionistConfigDto { TransferNumber = "+34 600 111 222" }
+        };
+        var other = new ReceptionistTenantRecord
+        {
+            TenantId = "tenant-b",
+            TwilioNumber = "+15559990000",
+            Config = new ReceptionistConfigDto { TransferNumber = "+34 600 333 444" }
+        };
+
+        Assert.Equal(tenant, ReceptionistStore.ResolveUniquePhoneNumberMatch(
+            new[] { tenant, other }, "+34600111222"));
+        Assert.Null(ReceptionistStore.ResolveUniquePhoneNumberMatch(
+            new[] { tenant, other }, "+15559990000"));
+    }
+
+    [Fact]
     public void TwilioRouting_RejectsSharedOrAmbiguousNumbersInsteadOfChoosingLatestTenant()
     {
         var first = new ReceptionistTenantRecord { TenantId = "tenant-a", TwilioNumber = "+15550001111" };
