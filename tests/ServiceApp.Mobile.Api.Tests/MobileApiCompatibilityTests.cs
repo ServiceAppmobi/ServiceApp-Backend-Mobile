@@ -22,6 +22,36 @@ public class MobileApiCompatibilityTests : IClassFixture<MobileApiCompatibilityT
     }
 
     [Fact]
+    public void PresupuestoPdf_ContainsQuoteWarrantyAndUsageSections()
+    {
+        var request = new PresupuestoArchiveRequest(
+            "Q-2026-001", "Mariana Lopez", "client@example.com",
+            "Electricista", "Calle Sol 12", "ServiceApp Demo",
+            "Instalacion de tablero", 1250m, "EUR", null,
+            DateText: "21/12/2026", Country: "España", CountryCode: "ES",
+            CountryLaw: "Normativa local de consumo", CountryDescription: "Informacion al consumidor",
+            TaxId: "B12345678", ProviderPhone: "+34123456789",
+            ProviderEmail: "provider@example.com", InstallationDate: "22/12/2026",
+            PaymentMethod: "Transferencia", PackageName: "completo",
+            Labor: 700m, Materials: 500m, Discount:  - -50m,
+            Services: new[] { new PresupuestoArchiveLineItem("Instalacion de tablero", 1250m) });
+
+        var pdfType = typeof(Program).Assembly.GetType("RoyalApps.Repositories.QuotePdf", throwOnError: true)!;
+        var create = pdfType.GetMethod("Create", System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)!;
+        var bytes = (byte[])create.Invoke(null, new object[] { request })!;
+        var content = System.Text.Encoding.Latin1.GetString(bytes);
+
+        Assert.StartsWith("%PDF-1.4", content);
+        Assert.Contains("/Count 3", content);
+        Assert.Contains("PRESUPUESTO", content);
+        Assert.Contains("GARANTIA DEL SERVICIO", content);
+        Assert.Contains("MANUAL DE USO Y CUIDADO", content);
+        Assert.Contains("Mariana Lopez", content);
+        Assert.Contains("Instalacion de tablero", content);
+        Assert.Contains("provider@example.com", content);
+    }
+
+    [Fact]
     public async Task HealthEndpoint_ReturnsHealthyOnDotNet10Linux()
     {
         var client = _factory.CreateClient();
