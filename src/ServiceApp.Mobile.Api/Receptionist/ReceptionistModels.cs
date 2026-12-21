@@ -496,6 +496,20 @@ namespace RoyalApps.Areas.api.Receptionist
             return !PaidUntilUtc.HasValue || PaidUntilUtc.Value > utcNow;
         }
 
+        public bool CanApplyStripeSubscriptionEvent(string incomingSubscriptionId)
+        {
+            if (string.IsNullOrWhiteSpace(incomingSubscriptionId)
+                || string.IsNullOrWhiteSpace(StripeSubscriptionId)
+                || string.Equals(StripeSubscriptionId, incomingSubscriptionId, StringComparison.Ordinal))
+                return true;
+
+            var status = (SubscriptionStatus ?? string.Empty).Trim().ToLowerInvariant();
+            var subscriptionIsTerminal = string.Equals(PlanId, "free", StringComparison.OrdinalIgnoreCase)
+                || status == "canceled" || status == "unpaid" || status == "incomplete_expired";
+            var currentMarkerIsOneOffPayment = StripeSubscriptionId.StartsWith("pi_", StringComparison.Ordinal);
+            return subscriptionIsTerminal || currentMarkerIsOneOffPayment;
+        }
+
         public bool TryMarkPaymentIntentApplied(string paymentIntentId)
         {
             if (string.IsNullOrWhiteSpace(paymentIntentId)
