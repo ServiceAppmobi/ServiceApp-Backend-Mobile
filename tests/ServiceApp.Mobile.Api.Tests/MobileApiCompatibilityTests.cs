@@ -63,6 +63,16 @@ public class MobileApiCompatibilityTests : IClassFixture<MobileApiCompatibilityT
         Assert.Equal("missing_tenant_or_call_id", json["error"]?.ToString());
     }
 
+    [Theory]
+    [InlineData("{\"id\":\"11111111-1111-1111-1111-111111111111\"}")]
+    [InlineData("{\"orderId\":\"11111111-1111-1111-1111-111111111111\"}")]
+    public void ProviderOrderRequest_AcceptsLegacyIdAndCurrentOrderId(string payload)
+    {
+        var request = Newtonsoft.Json.JsonConvert.DeserializeObject<RoyalApps.Areas.API.Models.OrderRequestBase>(payload);
+        Assert.NotNull(request);
+        Assert.Equal(Guid.Parse("11111111-1111-1111-1111-111111111111"), request.GetEffectiveOrderId());
+    }
+
     [Fact]
     public async Task HealthEndpoint_ReturnsHealthyOnDotNet10Linux()
     {
