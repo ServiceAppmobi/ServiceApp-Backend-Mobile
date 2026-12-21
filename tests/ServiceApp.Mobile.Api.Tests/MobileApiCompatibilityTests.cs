@@ -75,6 +75,31 @@ public class MobileApiCompatibilityTests : IClassFixture<MobileApiCompatibilityT
     }
 
     [Fact]
+    public void TwilioRouting_ResolvesOnlyOneUniqueDedicatedTenantNumber()
+    {
+        var tenant = new ReceptionistTenantRecord
+        {
+            TenantId = "tenant-a",
+            TwilioNumber = "+1 (555) 000-1111"
+        };
+
+        Assert.Equal(tenant, ReceptionistStore.ResolveUniquePhoneNumberMatch(
+            new[] { tenant }, "+15550001111"));
+    }
+
+    [Fact]
+    public void TwilioRouting_RejectsSharedOrAmbiguousNumbersInsteadOfChoosingLatestTenant()
+    {
+        var first = new ReceptionistTenantRecord { TenantId = "tenant-a", TwilioNumber = "+15550001111" };
+        var second = new ReceptionistTenantRecord { TenantId = "tenant-b", TwilioNumber = "+15550001111" };
+
+        Assert.Null(ReceptionistStore.ResolveUniquePhoneNumberMatch(
+            new[] { first, second }, "+15550001111"));
+        Assert.Null(ReceptionistStore.ResolveUniquePhoneNumberMatch(
+            new[] { first }, "+15550002222"));
+    }
+
+    [Fact]
     public void ReceptionistCancellation_DoesNotDeprovisionBeforePaidPeriodEnds()
     {
         var tenant = new ReceptionistTenantRecord
