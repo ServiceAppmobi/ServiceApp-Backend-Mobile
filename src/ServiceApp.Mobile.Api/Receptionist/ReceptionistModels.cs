@@ -480,6 +480,22 @@ namespace RoyalApps.Areas.api.Receptionist
         public DateTime? PaidUntilUtc { get; set; }
         public ReceptionistConfigDto Config { get; set; }
 
+        public bool HasActiveEntitlement(DateTime utcNow)
+        {
+            if (string.IsNullOrWhiteSpace(PlanId)
+                || string.Equals(PlanId, "free", StringComparison.OrdinalIgnoreCase)
+                || PaymentFailed || MinutesUsed >= MinutesLimit)
+                return false;
+
+            var status = (SubscriptionStatus ?? string.Empty).Trim().ToLowerInvariant();
+            if (status == "canceled" || status == "unpaid" || status == "incomplete"
+                || status == "incomplete_expired" || status == "paused")
+                return false;
+            if (status == "past_due")
+                return PaidUntilUtc.HasValue && PaidUntilUtc.Value > utcNow;
+            return !PaidUntilUtc.HasValue || PaidUntilUtc.Value > utcNow;
+        }
+
         public bool IsDeprovisioningDue(DateTime utcNow)
         {
             if (string.Equals(PlanId, "free", StringComparison.OrdinalIgnoreCase)) return false;
