@@ -76,7 +76,8 @@ public class MobileApiCompatibilityTests : IClassFixture<MobileApiCompatibilityT
 
         var response = await client.SendAsync(request);
 
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var responseBody = await response.Content.ReadAsStringAsync();
+        Assert.True(response.StatusCode == HttpStatusCode.OK, responseBody);
     }
 
     [Fact]
