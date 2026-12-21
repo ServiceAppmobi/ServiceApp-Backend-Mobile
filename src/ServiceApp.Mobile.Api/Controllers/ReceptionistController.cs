@@ -804,8 +804,11 @@ public class ReceptionistController : ApiControllerBase
                 case "invoice.payment_failed":
                     HandleInvoiceEvent(stripeEvent.Type, stripeObject);
                     break;
+                case "customer.subscription.created":
                 case "customer.subscription.updated":
                 case "customer.subscription.deleted":
+                case "customer.subscription.paused":
+                case "customer.subscription.resumed":
                     HandleSubscriptionEvent(stripeEvent.Type, stripeObject);
                     break;
                 case "payment_intent.succeeded":
