@@ -520,8 +520,7 @@ FROM dbo.ReceptionistTenants
 WHERE ISNULL(PlanId, 'free') <> 'free'
   AND (
        SubscriptionStatus IN ('canceled', 'unpaid', 'incomplete_expired')
-       OR ((CancelAtPeriodEnd = 1 OR SubscriptionStatus = 'past_due')
-           AND PaidUntilUtc IS NOT NULL AND PaidUntilUtc <= @now)
+       OR (PaidUntilUtc IS NOT NULL AND PaidUntilUtc <= @now)
   );";
                 using (var cmd = new SqlCommand(sql, conn))
                 {
