@@ -449,6 +449,23 @@ public class MobileApiCompatibilityTests : IClassFixture<MobileApiCompatibilityT
     }
 
     [Fact]
+    public void ReceptionistPaymentIntentWebhook_RemembersOldPaymentAfterSubscriptionIdChanges()
+    {
+        var tenant = new ReceptionistTenantRecord
+        {
+            StripeSubscriptionId = "sub_current",
+            ProcessedStripePaymentIntentIds = new List<string> { "pi_old_success" },
+            PlanId = "pro",
+            SubscriptionStatus = "active"
+        };
+
+        Assert.False(tenant.TryMarkPaymentIntentApplied("pi_old_success"));
+        Assert.Equal("sub_current", tenant.StripeSubscriptionId);
+        Assert.True(tenant.TryMarkPaymentIntentApplied("pi_new_success"));
+        Assert.Contains("pi_new_success", tenant.ProcessedStripePaymentIntentIds);
+    }
+
+    [Fact]
     public void ReceptionistPaymentRecovery_RestoresEntitlementWithoutLosingAutoMode()
     {
         var tenant = new ReceptionistTenantRecord
