@@ -81,3 +81,11 @@ public class AcceptanceOrderStateModel
     public string CountryName { get; set; }
     public Guid AccountId { get; set; }
 }
+
+public class PromotionPixRequest
+{
+    public string CampaignId { get; set; }
+    public string PayerName { get; set; }
+    public string PayerEmail { get; set; }
+    public string TaxId { get; set; }
+}
