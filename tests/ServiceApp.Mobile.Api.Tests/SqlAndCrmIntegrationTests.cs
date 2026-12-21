@@ -5,7 +5,6 @@ using Microsoft.PowerPlatform.Dataverse.Client;
 using Microsoft.Xrm.Sdk;
 using Microsoft.Crm.Sdk.Messages;
 using RoyalApps.Infrastructure.Crm;
-using Xunit.Sdk;
 
 namespace ServiceApp.Mobile.Api.Tests;
 
@@ -16,10 +15,9 @@ namespace ServiceApp.Mobile.Api.Tests;
 [Trait("Category", "Integration")]
 public sealed class SqlAndCrmIntegrationTests
 {
-    [Fact]
+    [IsolatedIntegrationFact]
     public async Task Sql_IsolatedDatabase_AllowsReadOnlyConnectionAndSelectOne()
     {
-        RequireIntegrationOptIn();
         var connectionString = Required("SERVICEAPP_TEST_SQL_CONNECTION_STRING");
         var expectedDatabase = Required("SERVICEAPP_TEST_SQL_DATABASE");
 
@@ -40,10 +38,9 @@ public sealed class SqlAndCrmIntegrationTests
         Assert.Equal(1, Convert.ToInt32(result));
     }
 
-    [Fact]
+    [IsolatedIntegrationFact]
     public void Dataverse_Sandbox_CanAuthenticateAndResolveWhoAmI_ReadOnly()
     {
-        RequireIntegrationOptIn();
         var connectionString = Required("SERVICEAPP_TEST_CRM_CONNECTION_STRING");
         var environment = Required("SERVICEAPP_TEST_CRM_ENVIRONMENT");
         Assert.Equal("sandbox", environment.Trim(), ignoreCase: true);
@@ -71,18 +68,28 @@ public sealed class SqlAndCrmIntegrationTests
         }
     }
 
-    private static void RequireIntegrationOptIn()
-    {
-        var enabled = Environment.GetEnvironmentVariable("SERVICEAPP_RUN_ISOLATED_INTEGRATION_TESTS");
-        if (!string.Equals(enabled, "true", StringComparison.OrdinalIgnoreCase))
-            throw SkipException.ForSkip(
-                "Set SERVICEAPP_RUN_ISOLATED_INTEGRATION_TESTS=true in an isolated test job to run external integration probes.");
-    }
-
     private static string Required(string name)
     {
         var value = Environment.GetEnvironmentVariable(name);
         Assert.False(string.IsNullOrWhiteSpace(value), $"Required isolated integration setting {name} is missing.");
         return value!;
+    }
+}
+
+/// <summary>
+/// xUnit v2-compatible discovery-time skip. Dynamic SkipException.ForSkip is not
+/// supported by this test runner and is reported as a failure, so decide Skip
+/// before execution. An explicitly enabled isolated job executes the real probe.
+/// </summary>
+[AttributeUsage(AttributeTargets.Method)]
+public sealed class IsolatedIntegrationFactAttribute : FactAttribute
+{
+    public IsolatedIntegrationFactAttribute()
+    {
+        var enabled = Environment.GetEnvironmentVariable("SERVICEAPP_RUN_ISOLATED_INTEGRATION_TESTS");
+        if (!string.Equals(enabled, "true", StringComparison.OrdinalIgnoreCase))
+        {
+            Skip = "Requires SERVICEAPP_RUN_ISOLATED_INTEGRATION_TESTS=true in an isolated test job.";
+        }
     }
 }
