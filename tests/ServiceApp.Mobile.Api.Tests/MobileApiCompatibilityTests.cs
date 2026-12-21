@@ -410,6 +410,29 @@ public class MobileApiCompatibilityTests : IClassFixture<MobileApiCompatibilityT
     }
 
     [Fact]
+    public void ReceptionistPaymentFailure_PreservesAlreadyPaidAccessUntilExpiry()
+    {
+        var tenant = new ReceptionistTenantRecord
+        {
+            PlanId = "pro",
+            SubscriptionStatus = "past_due",
+            PaymentFailed = false,
+            MinutesUsed = 0,
+            MinutesLimit = 300,
+            PaidUntilUtc = DateTime.UtcNow.AddHours(6)
+        };
+
+        tenant.ApplyPaymentFailure(DateTime.UtcNow);
+        Assert.False(tenant.PaymentFailed);
+        Assert.True(tenant.HasActiveEntitlement(DateTime.UtcNow));
+
+        tenant.PaidUntilUtc = DateTime.UtcNow.AddSeconds(-1);
+        tenant.ApplyPaymentFailure(DateTime.UtcNow);
+        Assert.True(tenant.PaymentFailed);
+        Assert.False(tenant.HasActiveEntitlement(DateTime.UtcNow));
+    }
+
+    [Fact]
     public void ReceptionistEntitlement_ActiveSubscriptionRequiresPaidThroughDate()
     {
         var tenant = new ReceptionistTenantRecord
