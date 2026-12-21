@@ -471,6 +471,7 @@ namespace RoyalApps.Areas.api.Receptionist
         public int MinutesLimit { get; set; }
         public string StripeCustomerId { get; set; }
         public string StripeSubscriptionId { get; set; }
+        public bool HasNativeOneOffPlan { get; set; }
         [JsonIgnore]
         public List<string> ProcessedStripePaymentIntentIds { get; set; } = new List<string>();
         public string StripePriceId { get; set; }
@@ -512,11 +513,11 @@ namespace RoyalApps.Areas.api.Receptionist
             var subscriptionIsTerminal = status == "canceled" || status == "unpaid"
                 || status == "incomplete_expired";
             if (string.Equals(StripeSubscriptionId, incomingSubscriptionId, StringComparison.Ordinal))
-                return !subscriptionIsTerminal;
+                return !subscriptionIsTerminal && !HasNativeOneOffPlan;
 
             var planWasDeprovisioned = string.Equals(PlanId, "free", StringComparison.OrdinalIgnoreCase);
             var currentMarkerIsOneOffPayment = StripeSubscriptionId.StartsWith("pi_", StringComparison.Ordinal);
-            return subscriptionIsTerminal || planWasDeprovisioned || currentMarkerIsOneOffPayment;
+            return subscriptionIsTerminal || planWasDeprovisioned || currentMarkerIsOneOffPayment || HasNativeOneOffPlan;
         }
 
         public bool TryMarkPaymentIntentApplied(string paymentIntentId)
@@ -533,6 +534,7 @@ namespace RoyalApps.Areas.api.Receptionist
             // from the current subscription ID so recurring cancellation keeps
             // targeting the actual Stripe subscription.
             ProcessedStripePaymentIntentIds.Add(paymentIntentId);
+            HasNativeOneOffPlan = true;
             SubscriptionStatus = "active";
             CancelAtPeriodEnd = false;
             PaymentFailed = false;
