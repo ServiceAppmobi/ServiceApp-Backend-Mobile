@@ -1,5 +1,7 @@
 using System.Net;
 using System.Net.Http.Headers;
+using System.Security.Cryptography;
+using System.Text;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.Configuration;
@@ -33,6 +35,64 @@ public class MobileApiCompatibilityTests : IClassFixture<MobileApiCompatibilityT
         Assert.Equal(HttpStatusCode.ServiceUnavailable, response.StatusCode);
         var json = JObject.Parse(await response.Content.ReadAsStringAsync());
         Assert.Equal("stripe_webhook_secret_not_configured", json["error"]?.ToString());
+    }
+
+    [Fact]
+    public async Task ReceptionistStripeWebhook_RejectsInvalidSignatureWhenSecretIsConfigured()
+    {
+        const string secret = "whsec_serviceapp_test_secret";
+        using var factory = new WebApplicationFactory<Program>().WithWebHostBuilder(builder =>
+            builder.ConfigureAppConfiguration((_, config) => config.AddInMemoryCollection(
+                new Dictionary<string, string?> { ["AppSettings:StripeWebhookSecret"] = secret })));
+        var client = factory.CreateClient();
+        using var content = new StringContent("""{"id":"evt_invalid","object":"event","type":"customer.created","data":{"object":{"id":"cus_test","object":"customer"}}}""");
+        content.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue("application/json");
+        content.Headers.Add("Stripe-Signature", "t=1,v1=invalid");
+
+        var response = await client.PostAsync("/api/billing/stripe-webhook", content);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        var json = JObject.Parse(await response.Content.ReadAsStringAsync());
+        Assert.Equal("stripe_signature_invalid", json["error"]?.ToString());
+    }
+
+    [Fact]
+    public async Task ReceptionistStripeWebhook_AcceptsValidSignedNonBillingEvent()
+    {
+        const string secret = "whsec_serviceapp_test_secret";
+        var timestamp = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+        var payload = """{"id":"evt_valid","object":"event","api_version":"2020-08-27","created":1760000000,"data":{"object":{"id":"cus_test","object":"customer"}},"livemode":false,"pending_webhooks":1,"type":"customer.created"}""";
+        var signedPayload = timestamp + "." + payload;
+        var digest = HMACSHA256.HashData(Encoding.UTF8.GetBytes(secret), Encoding.UTF8.GetBytes(signedPayload));
+        var signature = Convert.ToHexString(digest).ToLowerInvariant();
+
+        using var factory = new WebApplicationFactory<Program>().WithWebHostBuilder(builder =>
+            builder.ConfigureAppConfiguration((_, config) => config.AddInMemoryCollection(
+                new Dictionary<string, string?> { ["AppSettings:StripeWebhookSecret"] = secret })));
+        var client = factory.CreateClient();
+        using var request = new HttpRequestMessage(HttpMethod.Post, "/api/billing/stripe-webhook");
+        request.Content = new StringContent(payload, Encoding.UTF8, "application/json");
+        request.Headers.Add("Stripe-Signature", $"t={timestamp},v1={signature}");
+
+        var response = await client.SendAsync(request);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task TwilioStatusWebhook_RejectsInvalidSignatureWhenAuthTokenIsConfigured()
+    {
+        using var factory = new WebApplicationFactory<Program>().WithWebHostBuilder(builder =>
+            builder.ConfigureAppConfiguration((_, config) => config.AddInMemoryCollection(
+                new Dictionary<string, string?> { ["Integrations:Twilio:AuthToken"] = "twilio-test-auth-token" })));
+        var client = factory.CreateClient();
+        using var request = new HttpRequestMessage(HttpMethod.Post, "/api/receptionist/twilio/status");
+        request.Content = new FormUrlEncodedContent(new Dictionary<string, string> { ["CallStatus"] = "completed" });
+        request.Headers.Add("X-Twilio-Signature", "invalid");
+
+        var response = await client.SendAsync(request);
+
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
     }
 
     [Fact]
