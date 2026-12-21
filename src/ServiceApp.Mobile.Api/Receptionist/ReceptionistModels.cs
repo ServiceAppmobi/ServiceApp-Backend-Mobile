@@ -496,6 +496,22 @@ namespace RoyalApps.Areas.api.Receptionist
             return !PaidUntilUtc.HasValue || PaidUntilUtc.Value > utcNow;
         }
 
+        public bool TryMarkPaymentIntentApplied(string paymentIntentId)
+        {
+            if (string.IsNullOrWhiteSpace(paymentIntentId)
+                || string.Equals(StripeSubscriptionId, paymentIntentId, StringComparison.Ordinal))
+                return false;
+
+            // This legacy field is the persisted payment marker for one-off
+            // Receptionist PaymentIntents. Retain it after expiry so Stripe
+            // retries can never grant another free billing period.
+            StripeSubscriptionId = paymentIntentId;
+            SubscriptionStatus = "active";
+            CancelAtPeriodEnd = false;
+            PaymentFailed = false;
+            return true;
+        }
+
         public bool IsDeprovisioningDue(DateTime utcNow)
         {
             if (string.Equals(PlanId, "free", StringComparison.OrdinalIgnoreCase)) return false;
