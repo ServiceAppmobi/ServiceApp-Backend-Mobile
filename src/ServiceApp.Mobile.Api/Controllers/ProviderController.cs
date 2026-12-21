@@ -151,9 +151,37 @@ public class ProviderController : ApiControllerBase
             if (!state.PaymentRequired) return await CompleteAcceptanceAsync(contactId.Value, request.OrderId, false, false);
             var customerId = await _accountRepository.AddUserToStripeAsync(contactId.Value, ct);
             if (string.IsNullOrWhiteSpace(customerId)) return StatusCode(502, AcceptanceError("error", "Could not create a Stripe customer for this account."));
-            var payment = await HttpContext.RequestServices.GetRequiredService<IPaymentRepository>()
-                .CreateAcceptanceCardPaymentIntentAsync(customerId, contactId.Value, request.OrderId, state.CountryName, ct);
-            return Ok(payment);
+            var paymentRepository = HttpContext.RequestServices.GetRequiredService<IPaymentRepository>();
+            var payment = await paymentRepository.CreateAcceptanceCardPaymentIntentAsync(
+                customerId, contactId.Value, request.OrderId, state.CountryName, ct);
+            var ephemeralKeySecret = string.Empty;
+            try
+            {
+                ephemeralKeySecret = await paymentRepository.CreateEphemeralKeyAsync(customerId, ct);
+            }
+            catch
+            {
+                // Legacy PaymentSheet continues with the PaymentIntent client secret when ephemeral-key creation fails.
+            }
+            return Ok(new
+            {
+                paymentRequired = true,
+                status = "pending_payment",
+                accepted = false,
+                paid = false,
+                orderId = request.OrderId,
+                acceptanceId = payment.PaymentIntentId,
+                paymentIntentId = payment.PaymentIntentId,
+                clientSecret = payment.ClientSecret,
+                publishableKey = GetStripePublishableKey(),
+                currency = payment.Currency,
+                totalAmountMinor = payment.AmountMinor,
+                amountCents = payment.AmountMinor,
+                amount = payment.AmountMinor,
+                customerId,
+                ephemeralKeySecret,
+                customer = new { id = customerId, ephemeralKeySecret }
+            });
         }
         catch (Exception ex) { return StatusCode(502, AcceptanceError("error", SafePaymentError(ex))); }
     }
@@ -233,6 +261,17 @@ public class ProviderController : ApiControllerBase
             return Ok(payment);
         }
         catch (Exception ex) { return StatusCode(502, AcceptanceError("error", SafePaymentError(ex))); }
+    }
+
+    private string GetStripePublishableKey()
+    {
+        var cfg = HttpContext.RequestServices.GetRequiredService<IConfiguration>();
+        return cfg["AppSettings:Stripe_Publishable_Key"]
+            ?? cfg["AppSettings:StripePublishableKey"]
+            ?? cfg["Stripe_Publishable_Key"]
+            ?? cfg["StripePublishableKey"]
+            ?? Environment.GetEnvironmentVariable("STRIPE_PUBLISHABLE_KEY")
+            ?? string.Empty;
     }
 
     private IActionResult AcceptanceStateError(AcceptanceOrderStateModel state, Guid orderId)
