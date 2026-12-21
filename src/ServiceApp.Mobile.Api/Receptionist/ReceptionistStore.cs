@@ -561,10 +561,12 @@ WHERE ISNULL(PlanId, 'free') <> 'free'
         {
             var normalized = NormalizeDigits(phoneNumber);
             if (string.IsNullOrWhiteSpace(normalized) || candidates == null) return null;
+            var sharedIngressNumber = NormalizeDigits(DefaultTwilioNumber());
+            var isSharedIngressNumber = normalized == sharedIngressNumber;
 
             var matches = candidates
                 .Where(t => t != null && !string.IsNullOrWhiteSpace(t.TenantId)
-                    && (NormalizeDigits(t.TwilioNumber) == normalized
+                    && ((!isSharedIngressNumber && NormalizeDigits(t.TwilioNumber) == normalized)
                         || (t.Config != null && NormalizeDigits(t.Config.TransferNumber) == normalized)))
                 .GroupBy(t => t.TenantId, StringComparer.OrdinalIgnoreCase)
                 .Select(g => g.First())
