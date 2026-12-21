@@ -91,14 +91,6 @@ public class PromotionPixRequest
 }
 
 
-public class AcceptancePixRequest
-{
-    public Guid Id { get; set; }
-    public string AcceptanceId { get; set; }
-    public string PayerName { get; set; }
-    public string PayerEmail { get; set; }
-    public string TaxId { get; set; }
-}
 
 public class AcceptancePaymentVerification
 {
