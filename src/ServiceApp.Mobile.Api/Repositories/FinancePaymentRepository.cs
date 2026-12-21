@@ -135,10 +135,17 @@ public class PaymentRepository : IPaymentRepository
         if (string.IsNullOrWhiteSpace(countryName)) return null;
         var stripe = CreateStripeClient();
         var productsApi = new ProductService(stripe);
-        var products = productsApi.List(new ProductListOptions { Limit = 100 });
-        var product = products.Data.FirstOrDefault(x => x.Active == true &&
-            string.Equals(x.Description, "Acceptance of an Service Request", StringComparison.OrdinalIgnoreCase) &&
-            string.Equals(x.UnitLabel, countryName, StringComparison.OrdinalIgnoreCase));
+        var productOptions = new ProductListOptions { Limit = 100 };
+        Stripe.Product product = null;
+        do
+        {
+            var products = productsApi.List(productOptions);
+            product = products.Data.FirstOrDefault(x => x.Active == true &&
+                string.Equals(x.Description, "Acceptance of an Service Request", StringComparison.OrdinalIgnoreCase) &&
+                string.Equals(x.UnitLabel, countryName, StringComparison.OrdinalIgnoreCase));
+            if (product != null || products.Data.Count == 0) break;
+            productOptions.StartingAfter = products.Data.Last().Id;
+        } while (true);
         if (product == null) return null;
         var pricesApi = new PriceService(stripe);
         var prices = pricesApi.List(new PriceListOptions { Product = product.Id, Active = true, Limit = 100 });
@@ -243,7 +250,7 @@ public class PaymentRepository : IPaymentRepository
             x.Metadata.TryGetValue("purpose", out var purpose) && purpose == "service_request_acceptance" &&
             x.Metadata.TryGetValue("order_id", out var oid) && oid == orderId.ToString() &&
             x.CustomerId == stripeCustomerId &&
-            (!x.Metadata.TryGetValue("provider_id", out var pid) || pid == providerContactId.ToString()) &&
+            x.Metadata.TryGetValue("provider_id", out var pid) && pid == providerContactId.ToString() &&
             x.Amount == price.AmountMinor && string.Equals(x.Currency, price.Currency, StringComparison.OrdinalIgnoreCase))
             .GroupBy(x => x.Id).Select(g => g.First()).ToList();
         var paid = matching.FirstOrDefault(x => string.Equals(x.Status, "succeeded", StringComparison.OrdinalIgnoreCase));
@@ -264,7 +271,7 @@ public class PaymentRepository : IPaymentRepository
             x.Metadata.TryGetValue("purpose", out var purpose) && purpose == "service_request_acceptance" &&
             x.Metadata.TryGetValue("order_id", out var oid) && oid == orderId.ToString() &&
             x.CustomerId == stripeCustomerId &&
-            (!x.Metadata.TryGetValue("provider_id", out var pid) || pid == providerContactId.ToString())).ToList();
+            x.Metadata.TryGetValue("provider_id", out var pid) && pid == providerContactId.ToString()).ToList();
         if (!string.IsNullOrWhiteSpace(acceptanceId) && !matches.Any(x => x.Id == acceptanceId))
             return new() { Success = false, Status = "invalid", Message = "The acceptance payment does not match this order." };
         var resultStatus = "canceled";
