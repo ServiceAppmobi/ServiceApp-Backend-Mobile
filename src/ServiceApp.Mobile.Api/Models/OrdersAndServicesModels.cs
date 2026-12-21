@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace RoyalApps.Areas.API.Models;
 
 public class OrderSummaryModel
@@ -121,6 +123,10 @@ public class ServiceGroupModel
 public class AcceptanceVerifyRequest
 {
     public Guid OrderId { get; set; }
+    [JsonPropertyName("id")]
+    public Guid Id { get; set; }
+    [JsonIgnore]
+    public Guid EffectiveOrderId => OrderId != Guid.Empty ? OrderId : Id;
     public string SessionId { get; set; }
     public string AcceptanceId { get; set; }
 }
@@ -128,6 +134,10 @@ public class AcceptanceVerifyRequest
 public class AcceptancePixRequest
 {
     public Guid OrderId { get; set; }
+    [JsonPropertyName("id")]
+    public Guid Id { get; set; }
+    [JsonIgnore]
+    public Guid EffectiveOrderId => OrderId != Guid.Empty ? OrderId : Id;
     public string AcceptanceId { get; set; }
     public string PayerName { get; set; }
     public string PayerEmail { get; set; }
