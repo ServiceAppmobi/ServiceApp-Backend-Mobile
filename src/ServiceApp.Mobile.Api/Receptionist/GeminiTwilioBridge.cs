@@ -41,11 +41,13 @@ namespace RoyalApps.Areas.api.Receptionist
         private DateTime _startedUtc = DateTime.UtcNow;
 
         private readonly IReceptionistSmsSender _smsSender;
+        private readonly ITwilioCallControl _twilioCallControl;
 
-        public GeminiTwilioBridge(WebSocket twilioWs, IReceptionistSmsSender smsSender = null)
+        public GeminiTwilioBridge(WebSocket twilioWs, IReceptionistSmsSender smsSender = null, ITwilioCallControl twilioCallControl = null)
         {
             _twilioWs = twilioWs;
             _smsSender = smsSender ?? new TwilioReceptionistSmsSender();
+            _twilioCallControl = twilioCallControl ?? new TwilioCallControl(new HttpClient());
         }
 
         public async Task RunAsync()
@@ -484,18 +486,9 @@ namespace RoyalApps.Areas.api.Receptionist
 
             try
             {
-                using var client = new HttpClient { Timeout = TimeSpan.FromSeconds(5) };
-                var credentials = Convert.ToBase64String(Encoding.ASCII.GetBytes(sid + ":" + token));
-                client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Basic", credentials);
-                using var body = new FormUrlEncodedContent(new[]
-                {
-                    new KeyValuePair<string, string>("Status", "completed")
-                });
-                var response = await client.PostAsync(
-                    "https://api.twilio.com/2010-04-01/Accounts/" + Uri.EscapeDataString(sid)
-                    + "/Calls/" + Uri.EscapeDataString(_callSid) + ".json", body).ConfigureAwait(false);
-                if (!response.IsSuccessStatusCode)
-                    Log.Warn("GeminiTwilioBridge: Twilio call termination returned HTTP {0}.", (int)response.StatusCode);
+                var statusCode = await _twilioCallControl.EndCallAsync(sid, token, _callSid).ConfigureAwait(false);
+                if (statusCode < 200 || statusCode >= 300)
+                    Log.Warn("GeminiTwilioBridge: Twilio call termination returned HTTP {0}.", statusCode);
             }
             catch (Exception ex)
             {
