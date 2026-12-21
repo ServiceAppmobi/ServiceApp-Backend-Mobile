@@ -33,11 +33,11 @@ public class PaymentController : ApiControllerBase
         _serviceRepository = serviceRepository;
     }
 
-    private string GetStripeCustomerId()
+    private async Task<string> GetStripeCustomerIdAsync(CancellationToken ct = default)
     {
         var details = _userDetailsRepository.GetByUserId(UserId);
         if (details == null || !Guid.TryParse(details.UserIdCrm, out var contactId)) return null;
-        return _accountRepository.GetUserData(contactId, Culture)?.StripeCustomerId;
+        return await _accountRepository.AddUserToStripeAsync(contactId, ct);
     }
 
     [HttpPost]
@@ -48,7 +48,7 @@ public class PaymentController : ApiControllerBase
         if (request == null || request.Amount <= 0)
             return ErrorResponse(CommonConsts.E502, HttpStatusCode.BadRequest);
 
-        var customerId = GetStripeCustomerId();
+        var customerId = await GetStripeCustomerIdAsync(ct);
         var result = await _paymentRepository.CreatePaymentIntentAsync(customerId, request, ct);
         return Ok(result);
     }
@@ -77,7 +77,7 @@ public class PaymentController : ApiControllerBase
         if (details == null || !Guid.TryParse(details.UserIdCrm, out var providerContactId))
             return ErrorResponse(CommonConsts.E501, HttpStatusCode.Unauthorized);
 
-        var customerId = GetStripeCustomerId();
+        var customerId = await GetStripeCustomerIdAsync(ct);
         var result = await _paymentRepository.CreatePromotionPaymentIntentAsync(customerId, providerContactId, request, ct);
         return Ok(result);
     }
@@ -156,7 +156,7 @@ public class PaymentController : ApiControllerBase
     [Route("/api/Payment/list-payment-methods")]
     public async Task<IActionResult> GetListPaymentMethods(CancellationToken ct)
     {
-        var customerId = GetStripeCustomerId();
+        var customerId = await GetStripeCustomerIdAsync(ct);
         if (string.IsNullOrWhiteSpace(customerId))
             return Ok(Array.Empty<object>());
 
@@ -260,7 +260,7 @@ public class PaymentController : ApiControllerBase
         if (availableRecipients < request.RecipientCount)
             return BadRequest(new { error = "promotion_audience_too_small", recipientCount = availableRecipients });
 
-        var customerId = GetStripeCustomerId();
+        var customerId = await GetStripeCustomerIdAsync(ct);
         var intentResult = await _paymentRepository.CreatePromotionPaymentIntentAsync(customerId, providerContactId,
             new SendServicePromotionRequest
             {
@@ -303,7 +303,7 @@ public class PaymentController : ApiControllerBase
         var details = _userDetailsRepository.GetByUserId(UserId);
         if (details == null || !Guid.TryParse(details.UserIdCrm, out var providerContactId))
             return ErrorResponse(CommonConsts.E501, HttpStatusCode.Unauthorized);
-        var customerId = GetStripeCustomerId();
+        var customerId = await GetStripeCustomerIdAsync(ct);
         if (string.IsNullOrWhiteSpace(customerId))
             return StatusCode((int)HttpStatusCode.ServiceUnavailable, new { status = "error", message = "Stripe customer is not configured." });
 
@@ -336,7 +336,7 @@ public class PaymentController : ApiControllerBase
         if (string.Equals(intent.Status, "succeeded", StringComparison.OrdinalIgnoreCase))
             return Ok(new { campaignId, status = "succeeded", paymentRequired = true });
 
-        var customerId = GetStripeCustomerId();
+        var customerId = await GetStripeCustomerIdAsync(ct);
         var pixIntent = await _paymentRepository.FindSucceededPromotionPixPaymentIntentAsync(customerId, campaignId, ct);
         if (pixIntent != null)
             return Ok(new { campaignId, paymentIntentId = pixIntent.Id, status = "succeeded", paymentRequired = true });
@@ -360,7 +360,7 @@ public class PaymentController : ApiControllerBase
             !intent.Metadata.TryGetValue("provider_id", out var ownerId) ||
             !string.Equals(ownerId, providerContactId.ToString(), StringComparison.Ordinal))
             return NotFound();
-        var customerId = GetStripeCustomerId();
+        var customerId = await GetStripeCustomerIdAsync(ct);
         var paidPixIntent = await _paymentRepository.FindSucceededPromotionPixPaymentIntentAsync(customerId, campaignId, ct);
         if (string.Equals(intent.Status, "succeeded", StringComparison.OrdinalIgnoreCase) || paidPixIntent != null)
             return Conflict(new { error = "promotion_payment_already_succeeded" });
