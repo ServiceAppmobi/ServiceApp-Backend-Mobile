@@ -15,6 +15,7 @@ public sealed class PresupuestoArchiveRequestDto
     public decimal Amount { get; set; }
     public string Currency { get; set; } = "";
     public DateTime? DocumentDate { get; set; }
+    public string Date { get; set; } = "";
 
     public string Country { get; set; } = "";
     public string CountryCode { get; set; } = "";
