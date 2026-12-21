@@ -224,7 +224,7 @@ internal static class QuotePdf
         var stream = new StringBuilder("BT /F1 12 Tf 50 800 Td ");
         foreach (var line in lines)
         {
-            stream.Append($"0 -{y == 790 ? 0 : 24} Td ({Escape(line)}) Tj ");
+            stream.Append($"0 -{(y == 790 ? 0 : 24)} Td ({Escape(line)}) Tj ");
             y -= 24;
         }
         stream.Append("ET");
