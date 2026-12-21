@@ -50,44 +50,44 @@ public class ProviderController : ApiControllerBase
     [HttpPost]
     public IActionResult GetCompletedOrderDetails([FromBody] OrderRequestBase request)
     {
-        if (request == null || request.OrderId == Guid.Empty) return ErrorResponse(CommonConsts.E502, HttpStatusCode.BadRequest);
+        if (request == null || request.GetEffectiveOrderId() == Guid.Empty) return ErrorResponse(CommonConsts.E502, HttpStatusCode.BadRequest);
         var contactId = GetContactId();
         if (!contactId.HasValue) return ErrorResponse(CommonConsts.E501, HttpStatusCode.Unauthorized);
-        var order = _providerRepository.GetAcceptedOrderDetails(contactId.Value, request.OrderId);
+        var order = _providerRepository.GetAcceptedOrderDetails(contactId.Value, request.GetEffectiveOrderId());
         return order == null ? NotFound() : Ok(order);
     }
 
     [HttpPost]
     public async Task<IActionResult> AcceptOrder([FromBody] OrderRequestBase request)
     {
-        if (request == null || request.OrderId == Guid.Empty) return ErrorResponse(CommonConsts.E502, HttpStatusCode.BadRequest);
+        if (request == null || request.GetEffectiveOrderId() == Guid.Empty) return ErrorResponse(CommonConsts.E502, HttpStatusCode.BadRequest);
         var contactId = GetContactId();
         if (!contactId.HasValue) return ErrorResponse(CommonConsts.E501, HttpStatusCode.Unauthorized);
-        var state = _providerRepository.GetAcceptanceState(contactId.Value, request.OrderId);
-        if (state.AlreadyAccepted) return Ok(new { paymentRequired = false, status = "accepted", accepted = true, paid = true, orderId = request.OrderId });
-        var stateError = AcceptanceStateError(state, request.OrderId);
+        var state = _providerRepository.GetAcceptanceState(contactId.Value, request.GetEffectiveOrderId());
+        if (state.AlreadyAccepted) return Ok(new { paymentRequired = false, status = "accepted", accepted = true, paid = true, orderId = request.GetEffectiveOrderId() });
+        var stateError = AcceptanceStateError(state, request.GetEffectiveOrderId());
         if (stateError != null) return stateError;
-        if (state.PaymentRequired) return Conflict(new { paymentRequired = true, status = "checkout_required", accepted = false, paid = false, orderId = request.OrderId });
-        return await CompleteAcceptanceAsync(contactId.Value, request.OrderId, false, false);
+        if (state.PaymentRequired) return Conflict(new { paymentRequired = true, status = "checkout_required", accepted = false, paid = false, orderId = request.GetEffectiveOrderId() });
+        return await CompleteAcceptanceAsync(contactId.Value, request.GetEffectiveOrderId(), false, false);
     }
 
     [HttpPost]
     public async Task<IActionResult> MarkOrderAsPaid([FromBody] OrderRequestBase request)
     {
-        if (request == null || request.OrderId == Guid.Empty) return ErrorResponse(CommonConsts.E502, HttpStatusCode.BadRequest);
+        if (request == null || request.GetEffectiveOrderId() == Guid.Empty) return ErrorResponse(CommonConsts.E502, HttpStatusCode.BadRequest);
         var contactId = GetContactId();
         if (!contactId.HasValue) return ErrorResponse(CommonConsts.E501, HttpStatusCode.Unauthorized);
-        var result = _providerRepository.MarkOrderAsPaid(contactId.Value, request.OrderId);
+        var result = _providerRepository.MarkOrderAsPaid(contactId.Value, request.GetEffectiveOrderId());
         return result.IsSuccess ? NoContent() : BadRequest(result.ErrorMessage);
     }
 
     [HttpPost]
     public IActionResult RejectOrder([FromBody] OrderRequestBase request)
     {
-        if (request == null || request.OrderId == Guid.Empty) return ErrorResponse(CommonConsts.E502, HttpStatusCode.BadRequest);
+        if (request == null || request.GetEffectiveOrderId() == Guid.Empty) return ErrorResponse(CommonConsts.E502, HttpStatusCode.BadRequest);
         var contactId = GetContactId();
         if (!contactId.HasValue) return ErrorResponse(CommonConsts.E501, HttpStatusCode.Unauthorized);
-        var result = _providerRepository.RejectOrder(contactId.Value, request.OrderId);
+        var result = _providerRepository.RejectOrder(contactId.Value, request.GetEffectiveOrderId());
         return result.IsSuccess ? NoContent() : BadRequest(result.ErrorMessage);
     }
 
@@ -110,20 +110,20 @@ public class ProviderController : ApiControllerBase
     [HttpPost]
     public IActionResult GetAcceptedOrderDetails([FromBody] OrderRequestBase request)
     {
-        if (request == null || request.OrderId == Guid.Empty) return ErrorResponse(CommonConsts.E502, HttpStatusCode.BadRequest);
+        if (request == null || request.GetEffectiveOrderId() == Guid.Empty) return ErrorResponse(CommonConsts.E502, HttpStatusCode.BadRequest);
         var contactId = GetContactId();
         if (!contactId.HasValue) return ErrorResponse(CommonConsts.E501, HttpStatusCode.Unauthorized);
-        var order = _providerRepository.GetAcceptedOrderDetails(contactId.Value, request.OrderId);
+        var order = _providerRepository.GetAcceptedOrderDetails(contactId.Value, request.GetEffectiveOrderId());
         return order == null ? NotFound() : Ok(order);
     }
 
     [HttpPost]
     public IActionResult GetPendingOrderDetails([FromBody] OrderRequestBase request)
     {
-        if (request == null || request.OrderId == Guid.Empty) return ErrorResponse(CommonConsts.E502, HttpStatusCode.BadRequest);
+        if (request == null || request.GetEffectiveOrderId() == Guid.Empty) return ErrorResponse(CommonConsts.E502, HttpStatusCode.BadRequest);
         var contactId = GetContactId();
         if (!contactId.HasValue) return ErrorResponse(CommonConsts.E501, HttpStatusCode.Unauthorized);
-        var order = _providerRepository.GetPendingOrderDetails(contactId.Value, request.OrderId);
+        var order = _providerRepository.GetPendingOrderDetails(contactId.Value, request.GetEffectiveOrderId());
         return order == null ? NotFound() : Ok(order);
     }
 
@@ -139,21 +139,21 @@ public class ProviderController : ApiControllerBase
     [Route("/api/Provider/AcceptanceCheckout")]
     public async Task<IActionResult> AcceptanceCheckout([FromBody] OrderRequestBase request, CancellationToken ct)
     {
-        if (request == null || request.OrderId == Guid.Empty) return ErrorResponse(CommonConsts.E502, HttpStatusCode.BadRequest);
+        if (request == null || request.GetEffectiveOrderId() == Guid.Empty) return ErrorResponse(CommonConsts.E502, HttpStatusCode.BadRequest);
         var contactId = GetContactId();
         if (!contactId.HasValue) return ErrorResponse(CommonConsts.E501, HttpStatusCode.Unauthorized);
         try
         {
-            var state = _providerRepository.GetAcceptanceState(contactId.Value, request.OrderId);
-            if (state.AlreadyAccepted) return Ok(new { paymentRequired = false, status = "accepted", accepted = true, paid = true, orderId = request.OrderId });
-            var stateError = AcceptanceStateError(state, request.OrderId);
+            var state = _providerRepository.GetAcceptanceState(contactId.Value, request.GetEffectiveOrderId());
+            if (state.AlreadyAccepted) return Ok(new { paymentRequired = false, status = "accepted", accepted = true, paid = true, orderId = request.GetEffectiveOrderId() });
+            var stateError = AcceptanceStateError(state, request.GetEffectiveOrderId());
             if (stateError != null) return stateError;
-            if (!state.PaymentRequired) return await CompleteAcceptanceAsync(contactId.Value, request.OrderId, false, false);
+            if (!state.PaymentRequired) return await CompleteAcceptanceAsync(contactId.Value, request.GetEffectiveOrderId(), false, false);
             var customerId = await _accountRepository.AddUserToStripeAsync(contactId.Value, ct);
             if (string.IsNullOrWhiteSpace(customerId)) return StatusCode(502, AcceptanceError("error", "Could not create a Stripe customer for this account."));
             var paymentRepository = HttpContext.RequestServices.GetRequiredService<IPaymentRepository>();
             var payment = await paymentRepository.CreateAcceptanceCardPaymentIntentAsync(
-                customerId, contactId.Value, request.OrderId, state.CountryName, ct);
+                customerId, contactId.Value, request.GetEffectiveOrderId(), state.CountryName, ct);
             var ephemeralKeySecret = string.Empty;
             try
             {
@@ -169,7 +169,7 @@ public class ProviderController : ApiControllerBase
                 status = "pending_payment",
                 accepted = false,
                 paid = false,
-                orderId = request.OrderId,
+                orderId = request.GetEffectiveOrderId(),
                 acceptanceId = payment.PaymentIntentId,
                 paymentIntentId = payment.PaymentIntentId,
                 clientSecret = payment.ClientSecret,
