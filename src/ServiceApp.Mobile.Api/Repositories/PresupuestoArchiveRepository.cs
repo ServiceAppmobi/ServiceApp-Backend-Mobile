@@ -206,7 +206,7 @@ public sealed class PresupuestoArchiveRepository : IPresupuestoArchiveRepository
         ? value : throw new InvalidOperationException($"{key} is not configured in the backend environment.");
 
     private static string EncodePath(string path) => string.Join("/", path.Split('/').Select(Uri.EscapeDataString));
-    private static string Safe(string value) => string.Concat((value ?? "").Where(c => char.IsLetterOrDigit(c) || c == '-')).Take(40).DefaultIfEmpty('0').ToArray();
+    private static string Safe(string value) => new string((value ?? "").Where(c => char.IsLetterOrDigit(c) || c == '-').Take(40).DefaultIfEmpty('0').ToArray());
     private static void Validate(PresupuestoArchiveRequest r)
     {
         if (string.IsNullOrWhiteSpace(r.CustomerName) || string.IsNullOrWhiteSpace(r.ServiceName) || r.Amount < 0 ||
