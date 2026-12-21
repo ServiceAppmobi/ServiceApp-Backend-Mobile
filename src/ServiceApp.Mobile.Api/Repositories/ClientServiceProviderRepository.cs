@@ -781,18 +781,17 @@ public class ProviderOrderRepository : IProviderOrderRepository
         };
 
         // Mirror legacy behavior: close all competing, not-yet-confirmed dispatch records.
+        var competingCriteria = new FilterExpression(LogicalOperator.And);
+        competingCriteria.AddCondition("new_informacjawysanadofirmid", ConditionOperator.Equal, orderId);
+        competingCriteria.AddCondition("statuscode", ConditionOperator.NotEqual, InactiveOrderInfoStatus);
+        var notConfirmed = new FilterExpression(LogicalOperator.Or);
+        notConfirmed.AddCondition("new_potwierdzenieprzyjecia", ConditionOperator.Null);
+        notConfirmed.AddCondition("new_potwierdzenieprzyjecia", ConditionOperator.Equal, false);
+        competingCriteria.AddFilter(notConfirmed);
         var competing = service.RetrieveMultiple(new QueryExpression("new_z")
         {
             ColumnSet = new ColumnSet("new_zid"),
-            Criteria = new FilterExpression
-            {
-                Conditions =
-                {
-                    new ConditionExpression("new_informacjawysanadofirmid", ConditionOperator.Equal, orderId),
-                    new ConditionExpression("new_potwierdzenieprzyjecia", ConditionOperator.NotEqual, true),
-                    new ConditionExpression("statuscode", ConditionOperator.NotEqual, InactiveOrderInfoStatus)
-                }
-            }
+            Criteria = competingCriteria
         }).Entities;
 
         var requests = new OrganizationRequestCollection
