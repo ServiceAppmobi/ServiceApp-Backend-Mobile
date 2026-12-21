@@ -315,15 +315,17 @@ public class PaymentRepository : IPaymentRepository
             x.Metadata.TryGetValue("purpose", out var purpose) && purpose == "service_request_acceptance" &&
             x.Metadata.TryGetValue("order_id", out var oid) && oid == orderId.ToString() &&
             x.CustomerId == stripeCustomerId &&
-            x.Metadata.TryGetValue("provider_id", out var pid) && pid == providerContactId.ToString() &&
+            (!x.Metadata.TryGetValue("provider_id", out var pid) || string.IsNullOrWhiteSpace(pid) || pid == providerContactId.ToString()) &&
             x.Amount == price.AmountMinor && string.Equals(x.Currency, price.Currency, StringComparison.OrdinalIgnoreCase))
             .GroupBy(x => x.Id).Select(g => g.First()).ToList();
         var paid = matching.FirstOrDefault(x => string.Equals(x.Status, "succeeded", StringComparison.OrdinalIgnoreCase));
         if (paid != null) return new() { Outcome = "paid", PaymentIntentId = paid.Id };
         var pending = matching.FirstOrDefault(x => new[] { "requires_payment_method", "requires_confirmation", "requires_action", "processing" }.Contains(x.Status, StringComparer.OrdinalIgnoreCase));
-        return pending != null
-            ? new() { Outcome = "pending", PaymentIntentId = pending.Id, Message = "Payment not completed yet." }
-            : new() { Outcome = "invalid", Message = "No matching acceptance payment was found." };
+        if (pending != null)
+            return new() { Outcome = "pending", PaymentIntentId = pending.Id, Message = "Payment not completed yet." };
+        if (string.IsNullOrWhiteSpace(acceptanceId))
+            return new() { Outcome = "pending", Message = "Payment not completed yet." };
+        return new() { Outcome = "invalid", Message = "No matching acceptance payment was found." };
     }
 
     public async Task<AcceptancePaymentCancellation> CancelAcceptancePaymentAsync(string acceptanceId, string stripeCustomerId,
@@ -336,7 +338,7 @@ public class PaymentRepository : IPaymentRepository
             x.Metadata.TryGetValue("purpose", out var purpose) && purpose == "service_request_acceptance" &&
             x.Metadata.TryGetValue("order_id", out var oid) && oid == orderId.ToString() &&
             x.CustomerId == stripeCustomerId &&
-            x.Metadata.TryGetValue("provider_id", out var pid) && pid == providerContactId.ToString()).ToList();
+            (!x.Metadata.TryGetValue("provider_id", out var pid) || string.IsNullOrWhiteSpace(pid) || pid == providerContactId.ToString())).ToList();
         if (!string.IsNullOrWhiteSpace(acceptanceId) && !matches.Any(x => x.Id == acceptanceId))
             return new() { Success = false, Status = "invalid", Message = "The acceptance payment does not match this order." };
         var resultStatus = "canceled";
