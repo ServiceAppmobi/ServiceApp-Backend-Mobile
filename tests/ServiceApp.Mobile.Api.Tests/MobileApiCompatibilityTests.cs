@@ -402,6 +402,19 @@ public class MobileApiCompatibilityTests : IClassFixture<MobileApiCompatibilityT
     }
 
     [Fact]
+    public void ReceptionistStripeEvents_AllowSameSubscriptionToRecoverFromPastDue()
+    {
+        var tenant = new ReceptionistTenantRecord
+        {
+            PlanId = "free",
+            SubscriptionStatus = "past_due",
+            StripeSubscriptionId = "sub_recover"
+        };
+
+        Assert.True(tenant.CanApplyStripeSubscriptionEvent("sub_recover"));
+    }
+
+    [Fact]
     public void ReceptionistStripeEvents_AllowNewSubscriptionAfterOldPlanWasDeprovisioned()
     {
         var tenant = new ReceptionistTenantRecord
