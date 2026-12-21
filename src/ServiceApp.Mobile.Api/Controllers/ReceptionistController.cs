@@ -589,6 +589,9 @@ public class ReceptionistController : ApiControllerBase
                         && (string.IsNullOrWhiteSpace(tenant.StripeCustomerId)
                             || !string.Equals(subscription.CustomerId, tenant.StripeCustomerId, StringComparison.Ordinal))))
                     return Conflict(new { error = "stripe_subscription_tenant_mismatch" });
+                if (!string.IsNullOrWhiteSpace(tenant.StripeCustomerId)
+                    && !string.Equals(tenant.StripeCustomerId, subscription.CustomerId, StringComparison.Ordinal))
+                    return Conflict(new { error = "stripe_subscription_customer_mismatch" });
 
                 if (!tenant.CanApplyStripeSubscriptionEvent(subscription.Id))
                     return Conflict(new { error = "stale_stripe_subscription" });
