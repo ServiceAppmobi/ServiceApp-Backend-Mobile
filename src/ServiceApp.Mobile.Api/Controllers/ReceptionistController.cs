@@ -453,29 +453,39 @@ public class ReceptionistController : ApiControllerBase
     [ReceptionistTenantAuthorize]
     public async Task<IActionResult> CreateCheckout([FromRoute] string tenantId, [FromBody] ReceptionistCheckoutRequest req, CancellationToken ct)
     {
-        var plan = ReceptionistStore.FindPlan(req?.Plan ?? "starter", req?.Country)
-            ?? ReceptionistStore.PlansForCountry(req?.Country).First();
-        var client = CreateStripeClient();
+        var tenant = ReceptionistStore.Instance.GetTenant(tenantId);
+        if (tenant == null) return NotFound(new { error = "tenant_not_found" });
+        var plan = ReceptionistStore.FindPlan(req?.Plan ?? "starter", req?.Country);
+        if (plan == null) return BadRequest(new { error = "plan_not_available_for_country" });
 
-        var sessionService = new Stripe.Checkout.SessionService(client);
+        var country = req?.Country ?? plan.Country ?? tenant.Country ?? "BR";
+        var customer = await GetOrCreateTenantStripeCustomerAsync(tenant, req?.Email, ct);
+        tenant.Country = ReceptionistStore.NormalizeCountry(country) ?? tenant.Country;
+        tenant.StripePriceId = plan.StripePriceId;
+        ReceptionistStore.Instance.SaveTenant(tenant);
+
+        var metadata = new Dictionary<string, string>
+        {
+            ["tenant_id"] = tenantId,
+            ["plan_id"] = plan.Id,
+            ["country"] = country
+        };
+        var sessionService = new Stripe.Checkout.SessionService(CreateStripeClient());
         var session = await sessionService.CreateAsync(new Stripe.Checkout.SessionCreateOptions
         {
             Mode = "subscription",
-            CustomerEmail = string.IsNullOrWhiteSpace(req?.Email) ? null : req.Email.Trim(),
+            Customer = customer.Id,
+            ClientReferenceId = tenantId,
             SuccessUrl = "https://api-mobile-eu.propertiesplatform.com/health?checkout=success",
             CancelUrl = "https://api-mobile-eu.propertiesplatform.com/health?checkout=cancel",
             LineItems = new List<Stripe.Checkout.SessionLineItemOptions>
             {
-                new()
-                {
-                    Quantity = 1,
-                    Price = plan.StripePriceId
-                }
+                new() { Quantity = 1, Price = plan.StripePriceId }
             },
-            Metadata = new Dictionary<string, string>
+            Metadata = metadata,
+            SubscriptionData = new Stripe.Checkout.SessionSubscriptionDataOptions
             {
-                ["tenant_id"] = tenantId,
-                ["plan_id"] = plan.Id
+                Metadata = new Dictionary<string, string>(metadata)
             }
         }, cancellationToken: ct);
 
