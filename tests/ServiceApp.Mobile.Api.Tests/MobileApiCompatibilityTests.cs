@@ -370,6 +370,22 @@ public class MobileApiCompatibilityTests : IClassFixture<MobileApiCompatibilityT
     }
 
     [Fact]
+    public void ReceptionistEntitlement_ActiveSubscriptionRequiresPaidThroughDate()
+    {
+        var tenant = new ReceptionistTenantRecord
+        {
+            PlanId = "pro",
+            SubscriptionStatus = "active",
+            MinutesUsed = 0,
+            MinutesLimit = 300
+        };
+
+        Assert.False(tenant.HasActiveEntitlement(DateTime.UtcNow));
+        tenant.PaidUntilUtc = DateTime.UtcNow.AddHours(1);
+        Assert.True(tenant.HasActiveEntitlement(DateTime.UtcNow));
+    }
+
+    [Fact]
     public void ReceptionistEntitlement_PastDueRequiresUnexpiredPaidThroughDate()
     {
         var tenant = new ReceptionistTenantRecord
