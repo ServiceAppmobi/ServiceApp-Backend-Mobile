@@ -672,6 +672,21 @@ public class MobileApiCompatibilityTests : IClassFixture<MobileApiCompatibilityT
     }
 
     [Fact]
+    public void ReceptionistDeprovisioning_ExpiresNativeOneOffPlanWithoutExplicitCancellation()
+    {
+        var tenant = new ReceptionistTenantRecord
+        {
+            PlanId = "pro",
+            SubscriptionStatus = "active",
+            HasNativeOneOffPlan = true,
+            CancelAtPeriodEnd = false,
+            PaidUntilUtc = DateTime.UtcNow.AddSeconds(-1)
+        };
+
+        Assert.True(tenant.IsDeprovisioningDue(DateTime.UtcNow));
+    }
+
+    [Fact]
     public void ReceptionistCancellation_TerminalStripeStatusTriggersImmediateDeprovisioning()
     {
         var tenant = new ReceptionistTenantRecord
