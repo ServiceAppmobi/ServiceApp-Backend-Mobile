@@ -468,6 +468,7 @@ namespace RoyalApps.Areas.api.Receptionist
         public int MinutesLimit { get; set; }
         public string StripeCustomerId { get; set; }
         public string StripeSubscriptionId { get; set; }
+        [JsonIgnore]
         public List<string> ProcessedStripePaymentIntentIds { get; set; } = new List<string>();
         public string StripePriceId { get; set; }
         public string Country { get; set; }
