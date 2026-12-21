@@ -37,6 +37,7 @@ namespace RoyalApps.Areas.api.Receptionist
         private string _serviceName;
         private string _calendarNote;
         private string _callStatus = "answered";
+        private bool _callbackOwnerNotified;
         private DateTime _startedUtc = DateTime.UtcNow;
 
         public GeminiTwilioBridge(WebSocket twilioWs)
@@ -351,8 +352,14 @@ namespace RoyalApps.Areas.api.Receptionist
                     var notes = (string)args["notes"] ?? "";
                     _callStatus = "callback";
                     _calendarNote = "Callback requested: " + notes;
+                    var callbackTenant = ReceptionistStore.Instance.GetTenant(_tenantId);
+                    var ownerNotified = TrySendOwnerCallbackNotification(callbackTenant, notes);
+                    _callbackOwnerNotified = ownerNotified;
                     resultObj["ok"] = true;
-                    resultObj["message"] = "Callback request recorded.";
+                    resultObj["owner_notified"] = ownerNotified;
+                    resultObj["message"] = ownerNotified
+                        ? "Callback request recorded and the business owner was notified by SMS."
+                        : "Callback request recorded, but the owner could not be notified by SMS. The request remains in the call history.";
                 }
                 else if (name == "transfer_to_owner")
                 {
@@ -489,6 +496,51 @@ namespace RoyalApps.Areas.api.Receptionist
             catch (Exception ex)
             {
                 Log.Warn(ex, "GeminiTwilioBridge: Failed to terminate call after tenant access expired.");
+            }
+        }
+
+        private bool TrySendOwnerCallbackNotification(ReceptionistTenantRecord tenant, string notes)
+        {
+            try
+            {
+                if (!IsTenantEntitled(tenant) || tenant.Config == null) return false;
+                var ownerPhone = tenant.Config.TransferNumber;
+                if (string.IsNullOrWhiteSpace(ownerPhone)) return false;
+
+                var sid = Environment.GetEnvironmentVariable("Integrations__Twilio__AccountSid");
+                if (string.IsNullOrWhiteSpace(sid)) sid = Environment.GetEnvironmentVariable("TWILIO_ACCOUNT_SID");
+                if (string.IsNullOrWhiteSpace(sid)) sid = ConfigurationManager.AppSettings["Integrations:Twilio:AccountSid"];
+                if (string.IsNullOrWhiteSpace(sid)) sid = ConfigurationManager.AppSettings["TwilioAccountSid"];
+
+                var token = Environment.GetEnvironmentVariable("Integrations__Twilio__AuthToken");
+                if (string.IsNullOrWhiteSpace(token)) token = Environment.GetEnvironmentVariable("TWILIO_AUTH_TOKEN");
+                if (string.IsNullOrWhiteSpace(token)) token = ConfigurationManager.AppSettings["Integrations:Twilio:AuthToken"];
+                if (string.IsNullOrWhiteSpace(token)) token = ConfigurationManager.AppSettings["TwilioAuthToken"];
+
+                var from = tenant.TwilioNumber ?? ReceptionistStore.DefaultTwilioNumber();
+                if (string.IsNullOrWhiteSpace(sid) || string.IsNullOrWhiteSpace(token)
+                    || token.Contains("__TWILIO_AUTH_TOKEN__") || string.IsNullOrWhiteSpace(from))
+                    return false;
+
+                var caller = string.IsNullOrWhiteSpace(_callerPhone) ? "Unknown caller" : _callerPhone;
+                var callerName = string.IsNullOrWhiteSpace(_callerName) ? "Caller" : _callerName;
+                var details = string.IsNullOrWhiteSpace(notes) ? "" : " Details: " + notes.Trim();
+                var message = "ServiceApp AI Receptionist: " + callerName + " (" + caller
+                    + ") requested a callback for " + (_serviceName ?? "your business") + "."
+                    + details;
+
+                TwilioClient.Init(sid, token);
+                MessageResource.Create(
+                    to: new PhoneNumber(ownerPhone),
+                    from: new PhoneNumber(from),
+                    body: message
+                );
+                return true;
+            }
+            catch (Exception ex)
+            {
+                Log.Warn(ex, "GeminiTwilioBridge: Owner callback SMS notification failed.");
+                return false;
             }
         }
 
