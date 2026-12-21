@@ -28,11 +28,13 @@ public class AccountRepository : IAccountRepository
 {
     private readonly ICrmClientFactory _crmFactory;
     private readonly IConfiguration _configuration;
+    private readonly IUserDetailsRepository _userDetailsRepository;
 
-    public AccountRepository(ICrmClientFactory crmFactory, IConfiguration configuration)
+    public AccountRepository(ICrmClientFactory crmFactory, IConfiguration configuration, IUserDetailsRepository userDetailsRepository)
     {
         _crmFactory = crmFactory;
         _configuration = configuration;
+        _userDetailsRepository = userDetailsRepository;
     }
 
     public UserProfileExtend GetUserData(Guid contactId, CultureInfo culture)
@@ -224,20 +226,32 @@ public class AccountRepository : IAccountRepository
         }
 
         var profile = GetUserData(contactId, CultureInfo.InvariantCulture);
-        if (!string.IsNullOrWhiteSpace(profile.StripeCustomerId))
-        {
-            return profile.StripeCustomerId;
-        }
-
+        var storedCustomerId = _userDetailsRepository.GetStripeCustomerIdByCrmContact(contactId);
         var client = new StripeClient(stripeKey);
         var customerService = new CustomerService(client);
+        if (!string.IsNullOrWhiteSpace(storedCustomerId))
+        {
+            try
+            {
+                var existing = await customerService.GetAsync(storedCustomerId, cancellationToken: ct);
+                if (existing != null) return existing.Id;
+            }
+            catch (StripeException ex) when (ex.StripeError?.Code == "resource_missing")
+            {
+                // Stored Stripe customer was deleted; create a replacement and relink below.
+            }
+        }
+
         var customer = await customerService.CreateAsync(new CustomerCreateOptions
         {
             Email = profile.Email,
             Name = $"{profile.Name} {profile.LastName}".Trim(),
             Phone = profile.Phone
         }, cancellationToken: ct);
+        if (customer == null || string.IsNullOrWhiteSpace(customer.Id))
+            throw new InvalidOperationException("Stripe did not return a customer id.");
 
+        _userDetailsRepository.SaveStripeCustomerIdByCrmContact(contactId, customer.Id);
         return customer.Id;
     }
 
