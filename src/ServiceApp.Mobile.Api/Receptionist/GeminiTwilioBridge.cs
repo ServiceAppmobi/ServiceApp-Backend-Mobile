@@ -53,30 +53,37 @@ namespace RoyalApps.Areas.api.Receptionist
                 return;
             }
 
-            using (var geminiWs = new ClientWebSocket())
-            using (var cts = new CancellationTokenSource(TimeSpan.FromMinutes(14)))
+            try
             {
-                var geminiUri = new Uri(GeminiLiveHelper.LiveWebSocketBaseUrl + "?key=" + Uri.EscapeDataString(apiKey));
-                await geminiWs.ConnectAsync(geminiUri, cts.Token).ConfigureAwait(false);
-
-                var twilioReady = new TaskCompletionSource<bool>();
-                var twilioLoop = Task.Run(() => PumpTwilioToGeminiAsync(geminiWs, twilioReady, cts));
-                var geminiLoop = Task.Run(() => PumpGeminiToTwilioAsync(geminiWs, twilioReady, cts));
-
-                await Task.WhenAny(twilioLoop, geminiLoop).ConfigureAwait(false);
-                cts.Cancel();
-
-                try { await Task.WhenAll(twilioLoop, geminiLoop).ConfigureAwait(false); } catch { }
-
-                try
+                using (var geminiWs = new ClientWebSocket())
+                using (var cts = new CancellationTokenSource(TimeSpan.FromMinutes(14)))
                 {
-                    if (geminiWs.State == WebSocketState.Open)
-                        await geminiWs.CloseAsync(WebSocketCloseStatus.NormalClosure, "call ended", CancellationToken.None).ConfigureAwait(false);
-                }
-                catch { }
-            }
+                    var geminiUri = new Uri(GeminiLiveHelper.LiveWebSocketBaseUrl + "?key=" + Uri.EscapeDataString(apiKey));
+                    await geminiWs.ConnectAsync(geminiUri, cts.Token).ConfigureAwait(false);
 
-            PersistCompletedCall();
+                    var twilioReady = new TaskCompletionSource<bool>();
+                    var twilioLoop = Task.Run(() => PumpTwilioToGeminiAsync(geminiWs, twilioReady, cts));
+                    var geminiLoop = Task.Run(() => PumpGeminiToTwilioAsync(geminiWs, twilioReady, cts));
+
+                    await Task.WhenAny(twilioLoop, geminiLoop).ConfigureAwait(false);
+                    cts.Cancel();
+
+                    try { await Task.WhenAll(twilioLoop, geminiLoop).ConfigureAwait(false); } catch { }
+
+                    try
+                    {
+                        if (geminiWs.State == WebSocketState.Open)
+                            await geminiWs.CloseAsync(WebSocketCloseStatus.NormalClosure, "call ended", CancellationToken.None).ConfigureAwait(false);
+                    }
+                    catch { }
+                }
+            }
+            finally
+            {
+                // Persist the call and its usage even if the Gemini connection fails mid-call.
+                // SaveCall is idempotent by Twilio CallSid, so retries do not double-bill.
+                PersistCompletedCall();
+            }
         }
 
         private async Task PumpTwilioToGeminiAsync(ClientWebSocket geminiWs, TaskCompletionSource<bool> twilioReady, CancellationTokenSource cts)
