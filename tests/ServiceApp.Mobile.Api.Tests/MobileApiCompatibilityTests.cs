@@ -44,11 +44,12 @@ public class MobileApiCompatibilityTests : IClassFixture<MobileApiCompatibilityT
         Assert.StartsWith("%PDF-1.4", content);
         Assert.Contains("/Count 3", content);
         Assert.Contains("PRESUPUESTO", content);
-        Assert.Contains("GARANTIA DEL SERVICIO", content);
+        Assert.Contains("GARANTÍA DEL SERVICIO", content);
         Assert.Contains("MANUAL DE USO Y CUIDADO", content);
         Assert.Contains("Mariana Lopez", content);
         Assert.Contains("Instalacion de tablero", content);
         Assert.Contains("provider@example.com", content);
+        Assert.Contains("Firma del cliente", content);
     }
 
     [Fact]
