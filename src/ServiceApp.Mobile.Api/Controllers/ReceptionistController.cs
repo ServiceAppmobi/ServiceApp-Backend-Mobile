@@ -503,23 +503,110 @@ public class ReceptionistController : ApiControllerBase
     [HttpPost]
     [Route("/api/tenants/{tenantId}/billing/verify")]
     [ReceptionistTenantAuthorize]
-    public IActionResult VerifyPayment([FromRoute] string tenantId, [FromBody] ReceptionistVerifyPaymentRequest req)
+    public async Task<IActionResult> VerifyPayment([FromRoute] string tenantId,
+        [FromBody] ReceptionistVerifyPaymentRequest req, CancellationToken ct)
     {
         var tenant = ReceptionistStore.Instance.GetTenant(tenantId);
-        if (tenant != null && !string.IsNullOrWhiteSpace(req?.Plan))
+        if (tenant == null) return NotFound(new { error = "tenant_not_found" });
+        if (req == null || (string.IsNullOrWhiteSpace(req.PaymentIntentId)
+            && string.IsNullOrWhiteSpace(req.SubscriptionId)))
+            return BadRequest(new { error = "payment_reference_required" });
+
+        try
         {
-            var plan = ReceptionistStore.FindPlan(req.Plan, req.Country);
-            if (plan != null)
+            var stripe = CreateStripeClient();
+            if (!string.IsNullOrWhiteSpace(req.SubscriptionId))
             {
-                tenant.PlanId = plan.Id;
-                tenant.MinutesLimit = plan.Minutes;
-                tenant.SubscriptionStatus = "active";
-                tenant.PaymentFailed = false;
-                tenant.PaidUntilUtc = DateTime.UtcNow.AddMonths(1);
-                ReceptionistStore.Instance.SaveTenant(tenant);
+                var subscription = await new Stripe.SubscriptionService(stripe)
+                    .GetAsync(req.SubscriptionId.Trim(), cancellationToken: ct);
+                var subscriptionTenant = subscription.Metadata != null
+                    && subscription.Metadata.TryGetValue("tenant_id", out var linkedTenant)
+                    ? linkedTenant : null;
+                if ((!string.IsNullOrWhiteSpace(subscriptionTenant)
+                        && !string.Equals(subscriptionTenant, tenant.TenantId, StringComparison.Ordinal))
+                    || (string.IsNullOrWhiteSpace(subscriptionTenant)
+                        && (string.IsNullOrWhiteSpace(tenant.StripeCustomerId)
+                            || !string.Equals(subscription.CustomerId, tenant.StripeCustomerId, StringComparison.Ordinal))))
+                    return Conflict(new { error = "stripe_subscription_tenant_mismatch" });
+
+                if (!tenant.CanApplyStripeSubscriptionEvent(subscription.Id))
+                    return Conflict(new { error = "stale_stripe_subscription" });
+
+                var status = subscription.Status ?? "unknown";
+                if (status != "active" && status != "trialing")
+                    return StatusCode(StatusCodes.Status402PaymentRequired,
+                        new { tenantId, verified = false, status });
+
+                var item = subscription.Items?.Data?.FirstOrDefault();
+                var plan = ReceptionistStore.FindPlanByPriceId(item?.Price?.Id);
+                if (plan == null || (subscription.CurrentPeriodEnd <= DateTime.MinValue)
+                    || subscription.CurrentPeriodEnd.ToUniversalTime() <= DateTime.UtcNow)
+                    return BadRequest(new { error = "subscription_plan_or_paid_period_invalid" });
+                if (!string.IsNullOrWhiteSpace(req.Plan)
+                    && !string.Equals(req.Plan, plan.Id, StringComparison.OrdinalIgnoreCase))
+                    return Conflict(new { error = "subscription_plan_mismatch" });
+
+                var paidUntil = subscription.CurrentPeriodEnd.ToUniversalTime();
+                var isNewPeriod = !tenant.PaidUntilUtc.HasValue
+                    || paidUntil > tenant.PaidUntilUtc.Value.AddMinutes(1);
+                tenant.StripeCustomerId = subscription.CustomerId ?? tenant.StripeCustomerId;
+                tenant.StripeSubscriptionId = subscription.Id;
+                tenant.SubscriptionStatus = status;
+                tenant.CancelAtPeriodEnd = subscription.CancelAtPeriodEnd;
+                ActivatePlan(tenant, plan, paidUntil, isNewPeriod,
+                    (string)subscription.Metadata?["country"] ?? req.Country ?? tenant.Country);
+                return Ok(new { tenantId, verified = true, status, paidUntilUtc = paidUntil });
             }
+
+            var intent = await new Stripe.PaymentIntentService(stripe)
+                .GetAsync(req.PaymentIntentId.Trim(), cancellationToken: ct);
+            if (!string.Equals(intent.Status, "succeeded", StringComparison.OrdinalIgnoreCase))
+                return StatusCode(StatusCodes.Status402PaymentRequired,
+                    new { tenantId, verified = false, status = intent.Status });
+
+            var metadata = intent.Metadata;
+            if (metadata == null
+                || !metadata.TryGetValue("purpose", out var purpose)
+                || !string.Equals(purpose, "receptionist_subscription", StringComparison.OrdinalIgnoreCase)
+                || !metadata.TryGetValue("tenant_id", out var paymentTenantId)
+                || !string.Equals(paymentTenantId, tenant.TenantId, StringComparison.Ordinal))
+                return Conflict(new { error = "stripe_payment_tenant_or_purpose_mismatch" });
+
+            var planId = metadata.TryGetValue("plan_id", out var paymentPlanId) ? paymentPlanId : null;
+            var country = metadata.TryGetValue("country", out var paymentCountry)
+                ? paymentCountry : req.Country ?? tenant.Country ?? "BR";
+            var paymentPlan = ReceptionistStore.FindPlan(planId, country);
+            if (paymentPlan == null
+                || intent.Amount != paymentPlan.AmountMinor
+                || !string.Equals(intent.Currency, paymentPlan.Currency, StringComparison.OrdinalIgnoreCase)
+                || (!string.IsNullOrWhiteSpace(req.Plan)
+                    && !string.Equals(req.Plan, paymentPlan.Id, StringComparison.OrdinalIgnoreCase)))
+                return Conflict(new { error = "stripe_payment_amount_or_plan_mismatch" });
+
+            if (!string.IsNullOrWhiteSpace(tenant.StripeCustomerId)
+                && !string.Equals(tenant.StripeCustomerId, intent.CustomerId, StringComparison.Ordinal))
+                return Conflict(new { error = "stripe_payment_customer_mismatch" });
+
+            if (!tenant.TryMarkPaymentIntentApplied(intent.Id))
+                return Ok(new
+                {
+                    tenantId,
+                    verified = true,
+                    status = "already_processed",
+                    active = tenant.HasActiveEntitlement(DateTime.UtcNow)
+                });
+
+            tenant.StripeCustomerId = intent.CustomerId ?? tenant.StripeCustomerId;
+            tenant.Country = ReceptionistStore.NormalizeCountry(country) ?? tenant.Country;
+            tenant.StripePriceId = paymentPlan.StripePriceId;
+            ActivatePlan(tenant, paymentPlan, DateTime.UtcNow.AddMonths(1), true, country);
+            return Ok(new { tenantId, verified = true, status = "active", paidUntilUtc = tenant.PaidUntilUtc });
         }
-        return Ok(new { tenantId, verified = true });
+        catch (StripeException)
+        {
+            return StatusCode(StatusCodes.Status502BadGateway,
+                new { error = "stripe_payment_verification_failed" });
+        }
     }
 
     [HttpPost]
