@@ -25,6 +25,7 @@ public interface IPaymentRepository
     Task<Stripe.PaymentIntent> CancelPromotionPaymentIntentAsync(string paymentIntentId, CancellationToken ct = default);
     Task<object> CreatePromotionPixPaymentIntentAsync(string stripeCustomerId, Guid providerContactId, PromotionPixRequest request, CancellationToken ct = default);
     Task<Stripe.PaymentIntent> FindSucceededPromotionPixPaymentIntentAsync(string stripeCustomerId, string campaignId, CancellationToken ct = default);
+    Task<Stripe.PaymentIntent> CancelPromotionPixPaymentIntentAsync(string stripeCustomerId, string campaignId, CancellationToken ct = default);
     Task<object> ConfirmPaymentIntentAsync(string paymentIntentId, CancellationToken ct = default);
     Task<object> ListPaymentMethodsAsync(string stripeCustomerId, CancellationToken ct = default);
 }
@@ -292,6 +293,33 @@ public class PaymentRepository : IPaymentRepository
             string.Equals(purpose, "service_promotion", StringComparison.Ordinal) &&
             intent.Metadata.TryGetValue("promotion_campaign_id", out var originalId) &&
             string.Equals(originalId, campaignId, StringComparison.Ordinal));
+    }
+
+    public async Task<Stripe.PaymentIntent> CancelPromotionPixPaymentIntentAsync(
+        string stripeCustomerId, string campaignId, CancellationToken ct = default)
+    {
+        if (string.IsNullOrWhiteSpace(stripeCustomerId) || string.IsNullOrWhiteSpace(campaignId)) return null;
+        var service = new PaymentIntentService(CreateStripeClient());
+        var page = await service.ListAsync(new PaymentIntentListOptions
+        {
+            Customer = stripeCustomerId,
+            Limit = 100
+        }, cancellationToken: ct);
+        var pixIntent = page.Data.FirstOrDefault(intent =>
+            intent.Metadata != null &&
+            intent.Metadata.TryGetValue("purpose", out var purpose) &&
+            string.Equals(purpose, "service_promotion", StringComparison.Ordinal) &&
+            intent.Metadata.TryGetValue("promotion_campaign_id", out var originalId) &&
+            string.Equals(originalId, campaignId, StringComparison.Ordinal));
+        if (pixIntent == null ||
+            string.Equals(pixIntent.Status, "canceled", StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(pixIntent.Status, "succeeded", StringComparison.OrdinalIgnoreCase))
+            return pixIntent;
+
+        var cancelable = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+            { "requires_payment_method", "requires_confirmation", "requires_action", "requires_capture" };
+        if (!cancelable.Contains(pixIntent.Status ?? string.Empty)) return pixIntent;
+        return await service.CancelAsync(pixIntent.Id, cancellationToken: ct);
     }
 
     public async Task<Stripe.PaymentIntent> GetPromotionPaymentIntentAsync(string paymentIntentId, CancellationToken ct = default)
