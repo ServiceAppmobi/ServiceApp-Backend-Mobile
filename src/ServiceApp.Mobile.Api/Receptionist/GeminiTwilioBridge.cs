@@ -4,6 +4,7 @@ using System.Configuration;
 using System.Linq;
 using System.Net;
 using System.Net.WebSockets;
+using System.Net.Http.Headers;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
@@ -90,9 +91,22 @@ namespace RoyalApps.Areas.api.Receptionist
         {
             var buffer = new byte[32768];
             var setupSent = false;
+            var lastEntitlementCheckUtc = DateTime.MinValue;
 
             while (_twilioWs.State == WebSocketState.Open && !cts.IsCancellationRequested)
             {
+                if (!string.IsNullOrWhiteSpace(_tenantId)
+                    && DateTime.UtcNow - lastEntitlementCheckUtc >= TimeSpan.FromSeconds(10))
+                {
+                    lastEntitlementCheckUtc = DateTime.UtcNow;
+                    if (!IsTenantEntitled(_tenantId))
+                    {
+                        await EndTwilioCallAsync().ConfigureAwait(false);
+                        cts.Cancel();
+                        break;
+                    }
+                }
+
                 string raw;
                 try
                 {
@@ -122,7 +136,13 @@ namespace RoyalApps.Areas.api.Receptionist
                     }
 
                     var tenant = ReceptionistStore.Instance.GetTenant(_tenantId);
-                    var cfg = tenant != null ? tenant.Config : ReceptionistConfigDto.CreateDefault();
+                    if (!IsTenantEntitled(tenant))
+                    {
+                        await EndTwilioCallAsync().ConfigureAwait(false);
+                        cts.Cancel();
+                        break;
+                    }
+                    var cfg = tenant.Config;
 
                     if (!setupSent)
                     {
@@ -276,6 +296,11 @@ namespace RoyalApps.Areas.api.Receptionist
             var responses = new JArray();
             foreach (var fn in calls)
             {
+                if (!IsTenantEntitled(_tenantId))
+                {
+                    ct.ThrowIfCancellationRequested();
+                    break;
+                }
                 var id = (string)fn["id"];
                 var name = (string)fn["name"];
                 var args = fn["args"] as JObject ?? new JObject();
@@ -419,12 +444,65 @@ namespace RoyalApps.Areas.api.Receptionist
             }
         }
 
+        private static bool IsTenantEntitled(string tenantId)
+        {
+            return IsTenantEntitled(string.IsNullOrWhiteSpace(tenantId)
+                ? null : ReceptionistStore.Instance.GetTenant(tenantId));
+        }
+
+        private static bool IsTenantEntitled(ReceptionistTenantRecord tenant)
+        {
+            if (tenant == null || string.IsNullOrWhiteSpace(tenant.PlanId)
+                || string.Equals(tenant.PlanId, "free", StringComparison.OrdinalIgnoreCase)
+                || tenant.PaymentFailed || tenant.MinutesUsed >= tenant.MinutesLimit)
+                return false;
+            if (string.Equals(tenant.SubscriptionStatus, "canceled", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(tenant.SubscriptionStatus, "unpaid", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(tenant.SubscriptionStatus, "incomplete_expired", StringComparison.OrdinalIgnoreCase)
+                || (tenant.PaidUntilUtc.HasValue && tenant.PaidUntilUtc.Value <= DateTime.UtcNow))
+                return false;
+            return tenant.Config != null
+                && !string.Equals(tenant.Config.Mode, "manual", StringComparison.OrdinalIgnoreCase);
+        }
+
+        private async Task EndTwilioCallAsync()
+        {
+            if (string.IsNullOrWhiteSpace(_callSid)) return;
+            var sid = Environment.GetEnvironmentVariable("Integrations__Twilio__AccountSid");
+            if (string.IsNullOrWhiteSpace(sid)) sid = Environment.GetEnvironmentVariable("TWILIO_ACCOUNT_SID");
+            if (string.IsNullOrWhiteSpace(sid)) sid = System.Configuration.ConfigurationManager.AppSettings["TwilioAccountSid"];
+            var token = Environment.GetEnvironmentVariable("Integrations__Twilio__AuthToken");
+            if (string.IsNullOrWhiteSpace(token)) token = Environment.GetEnvironmentVariable("TWILIO_AUTH_TOKEN");
+            if (string.IsNullOrWhiteSpace(token)) token = System.Configuration.ConfigurationManager.AppSettings["TwilioAuthToken"];
+            if (string.IsNullOrWhiteSpace(sid) || string.IsNullOrWhiteSpace(token)) return;
+
+            try
+            {
+                using var client = new HttpClient { Timeout = TimeSpan.FromSeconds(5) };
+                var credentials = Convert.ToBase64String(Encoding.ASCII.GetBytes(sid + ":" + token));
+                client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Basic", credentials);
+                using var body = new FormUrlEncodedContent(new[]
+                {
+                    new KeyValuePair<string, string>("Status", "completed")
+                });
+                var response = await client.PostAsync(
+                    "https://api.twilio.com/2010-04-01/Accounts/" + Uri.EscapeDataString(sid)
+                    + "/Calls/" + Uri.EscapeDataString(_callSid) + ".json", body).ConfigureAwait(false);
+                if (!response.IsSuccessStatusCode)
+                    Log.Warn("GeminiTwilioBridge: Twilio call termination returned HTTP {0}.", (int)response.StatusCode);
+            }
+            catch (Exception ex)
+            {
+                Log.Warn(ex, "GeminiTwilioBridge: Failed to terminate call after tenant access expired.");
+            }
+        }
+
         private void TrySendSmsConfirmation(string toPhone, string body)
         {
             try
             {
                 var tenant = ReceptionistStore.Instance.GetTenant(_tenantId);
-                if (tenant == null || tenant.Config == null || !tenant.Config.SmsConfirmation) return;
+                if (!IsTenantEntitled(tenant) || tenant.Config == null || !tenant.Config.SmsConfirmation) return;
                 if (string.IsNullOrWhiteSpace(toPhone)) return;
 
                 var sid = Environment.GetEnvironmentVariable("Integrations__Twilio__AccountSid");
