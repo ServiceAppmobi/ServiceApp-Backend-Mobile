@@ -814,16 +814,25 @@ public class ReceptionistController : ApiControllerBase
         if (tenant == null)
             tenant = ReceptionistStore.Instance.ProvisionOrGetByOwner("default-twilio", "ServiceApp", "", toNumber, "pt-BR");
 
+        var subscriptionEnded = string.Equals(tenant.PlanId, "free", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(tenant.SubscriptionStatus, "canceled", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(tenant.SubscriptionStatus, "unpaid", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(tenant.SubscriptionStatus, "incomplete_expired", StringComparison.OrdinalIgnoreCase)
+            || (tenant.PaidUntilUtc.HasValue && tenant.PaidUntilUtc.Value <= DateTime.UtcNow);
         var aiAllowed = HasPaidSubscription(tenant) && tenant.Config != null
             && !string.Equals(tenant.Config.Mode, "manual", StringComparison.OrdinalIgnoreCase);
         if (!aiAllowed)
         {
-            if (tenant.Config != null && !string.IsNullOrWhiteSpace(tenant.Config.TransferNumber))
+            // After paid access expires, do not forward calls to a paid
+            // destination: that could continue generating Twilio charges.
+            // Manual forwarding remains available during an active paid period.
+            if (!subscriptionEnded && tenant.Config != null
+                && !string.IsNullOrWhiteSpace(tenant.Config.TransferNumber))
             {
                 var transfer = System.Security.SecurityElement.Escape(tenant.Config.TransferNumber);
-                return Content($"<?xml version=\"1.0\" encoding=\"UTF-8\"?><Response><Dial>{transfer}</Dial></Response>", "application/xml");
+                return Content($"<?xml version="1.0" encoding="UTF-8"?><Response><Dial>{transfer}</Dial></Response>", "application/xml");
             }
-            return Content("<?xml version=\"1.0\" encoding=\"UTF-8\"?><Response><Hangup/></Response>", "application/xml");
+            return Content("<?xml version="1.0" encoding="UTF-8"?><Response><Hangup/></Response>", "application/xml");
         }
 
         var host = Request.Headers["X-Forwarded-Host"].FirstOrDefault()?.Split(',')[0].Trim();
