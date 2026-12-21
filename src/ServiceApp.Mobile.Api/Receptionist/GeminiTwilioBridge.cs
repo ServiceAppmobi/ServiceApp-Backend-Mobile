@@ -471,12 +471,12 @@ namespace RoyalApps.Areas.api.Receptionist
             if (string.IsNullOrWhiteSpace(_callSid)) return;
             var sid = Environment.GetEnvironmentVariable("Integrations__Twilio__AccountSid");
             if (string.IsNullOrWhiteSpace(sid)) sid = Environment.GetEnvironmentVariable("TWILIO_ACCOUNT_SID");
-            if (string.IsNullOrWhiteSpace(sid)) sid = System.Configuration.ConfigurationManager.AppSettings["Integrations:Twilio:AccountSid"];
-            if (string.IsNullOrWhiteSpace(sid)) sid = System.Configuration.ConfigurationManager.AppSettings["TwilioAccountSid"];
+            if (string.IsNullOrWhiteSpace(sid)) sid = System.Configuration.System.Configuration.ConfigurationManager.AppSettings["Integrations:Twilio:AccountSid"];
+            if (string.IsNullOrWhiteSpace(sid)) sid = System.Configuration.System.Configuration.ConfigurationManager.AppSettings["TwilioAccountSid"];
             var token = Environment.GetEnvironmentVariable("Integrations__Twilio__AuthToken");
             if (string.IsNullOrWhiteSpace(token)) token = Environment.GetEnvironmentVariable("TWILIO_AUTH_TOKEN");
-            if (string.IsNullOrWhiteSpace(token)) token = System.Configuration.ConfigurationManager.AppSettings["Integrations:Twilio:AuthToken"];
-            if (string.IsNullOrWhiteSpace(token)) token = System.Configuration.ConfigurationManager.AppSettings["TwilioAuthToken"];
+            if (string.IsNullOrWhiteSpace(token)) token = System.Configuration.System.Configuration.ConfigurationManager.AppSettings["Integrations:Twilio:AuthToken"];
+            if (string.IsNullOrWhiteSpace(token)) token = System.Configuration.System.Configuration.ConfigurationManager.AppSettings["TwilioAuthToken"];
             if (string.IsNullOrWhiteSpace(sid) || string.IsNullOrWhiteSpace(token)) return;
 
             try
@@ -510,13 +510,13 @@ namespace RoyalApps.Areas.api.Receptionist
 
                 var sid = Environment.GetEnvironmentVariable("Integrations__Twilio__AccountSid");
                 if (string.IsNullOrWhiteSpace(sid)) sid = Environment.GetEnvironmentVariable("TWILIO_ACCOUNT_SID");
-                if (string.IsNullOrWhiteSpace(sid)) sid = ConfigurationManager.AppSettings["Integrations:Twilio:AccountSid"];
-                if (string.IsNullOrWhiteSpace(sid)) sid = ConfigurationManager.AppSettings["TwilioAccountSid"];
+                if (string.IsNullOrWhiteSpace(sid)) sid = System.Configuration.ConfigurationManager.AppSettings["Integrations:Twilio:AccountSid"];
+                if (string.IsNullOrWhiteSpace(sid)) sid = System.Configuration.ConfigurationManager.AppSettings["TwilioAccountSid"];
 
                 var token = Environment.GetEnvironmentVariable("Integrations__Twilio__AuthToken");
                 if (string.IsNullOrWhiteSpace(token)) token = Environment.GetEnvironmentVariable("TWILIO_AUTH_TOKEN");
-                if (string.IsNullOrWhiteSpace(token)) token = ConfigurationManager.AppSettings["Integrations:Twilio:AuthToken"];
-                if (string.IsNullOrWhiteSpace(token)) token = ConfigurationManager.AppSettings["TwilioAuthToken"];
+                if (string.IsNullOrWhiteSpace(token)) token = System.Configuration.ConfigurationManager.AppSettings["Integrations:Twilio:AuthToken"];
+                if (string.IsNullOrWhiteSpace(token)) token = System.Configuration.ConfigurationManager.AppSettings["TwilioAuthToken"];
 
                 var from = tenant.TwilioNumber ?? ReceptionistStore.DefaultTwilioNumber();
                 if (string.IsNullOrWhiteSpace(sid) || string.IsNullOrWhiteSpace(token)
@@ -555,13 +555,13 @@ namespace RoyalApps.Areas.api.Receptionist
 
                 var sid = Environment.GetEnvironmentVariable("Integrations__Twilio__AccountSid");
                 if (string.IsNullOrWhiteSpace(sid)) sid = Environment.GetEnvironmentVariable("TWILIO_ACCOUNT_SID");
-                if (string.IsNullOrWhiteSpace(sid)) sid = System.Configuration.ConfigurationManager.AppSettings["Integrations:Twilio:AccountSid"];
-                if (string.IsNullOrWhiteSpace(sid)) sid = System.Configuration.ConfigurationManager.AppSettings["TwilioAccountSid"];
+                if (string.IsNullOrWhiteSpace(sid)) sid = System.Configuration.System.Configuration.ConfigurationManager.AppSettings["Integrations:Twilio:AccountSid"];
+                if (string.IsNullOrWhiteSpace(sid)) sid = System.Configuration.System.Configuration.ConfigurationManager.AppSettings["TwilioAccountSid"];
 
                 var token = Environment.GetEnvironmentVariable("Integrations__Twilio__AuthToken");
                 if (string.IsNullOrWhiteSpace(token)) token = Environment.GetEnvironmentVariable("TWILIO_AUTH_TOKEN");
-                if (string.IsNullOrWhiteSpace(token)) token = System.Configuration.ConfigurationManager.AppSettings["Integrations:Twilio:AuthToken"];
-                if (string.IsNullOrWhiteSpace(token)) token = System.Configuration.ConfigurationManager.AppSettings["TwilioAuthToken"];
+                if (string.IsNullOrWhiteSpace(token)) token = System.Configuration.System.Configuration.ConfigurationManager.AppSettings["Integrations:Twilio:AuthToken"];
+                if (string.IsNullOrWhiteSpace(token)) token = System.Configuration.System.Configuration.ConfigurationManager.AppSettings["TwilioAuthToken"];
 
                 var from = tenant.TwilioNumber ?? ReceptionistStore.DefaultTwilioNumber();
                 if (string.IsNullOrWhiteSpace(sid) || string.IsNullOrWhiteSpace(token) || token.Contains("__TWILIO_AUTH_TOKEN__")) return;
