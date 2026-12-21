@@ -12,7 +12,7 @@ Branch: `migration/legacy-parity-audit`
 
 ## Deprovisioning controls in this branch
 
-- A hosted worker checks due tenant records once per minute using the existing ReceptionistTenants store.
+- A hosted worker checks due tenant records once per minute using the existing ReceptionistTenants store. It sweeps every expired paid-through period (including native one-off prepaid plans), terminal Stripe states, and scheduled/past-due records that have no verifiable paid-through date.
 - The Twilio voice webhook rejects calls for tenants without entitlement; after expiry it does not forward to a paid destination.
 - The live Gemini/Twilio bridge rechecks entitlement during a call, stops Gemini processing and attempts to complete the Twilio call when entitlement expires.
 - SMS confirmation checks the same entitlement immediately before sending.
@@ -26,7 +26,7 @@ Branch: `migration/legacy-parity-audit`
 - Brazil PIX checkout creates a real BRL PIX PaymentIntent with payer identity and QR payload; access is granted only after Stripe reports success.
 - Native one-off monthly plans are canceled locally at the already-paid period end; recurring Checkout subscriptions are canceled in Stripe at period end.
 - Stripe webhook signatures remain fully verified, while typed API-version compatibility rejection is disabled because event bodies are processed as raw JSON and must accept the legacy webhook API version.
-- Successful one-off Stripe PaymentIntent IDs are persisted in an additive column on the existing ReceptionistTenants table; redelivery cannot grant another free month even after a later subscription replaces the current Stripe subscription ID.
+- Successful one-off Stripe PaymentIntent IDs and the native-prepaid-plan marker are persisted in additive columns on the existing ReceptionistTenants table; redelivery cannot grant another free month even after a later subscription replaces the current Stripe subscription ID. Native prepaid plans cannot overlap a live recurring/prepaid plan, and old subscription events cannot cancel a newer prepaid plan.
 - Successful PaymentIntent recovery restores the tenant's active state and clears the scheduled-cancellation flag.
 - A failed payment no longer overwrites the customer's saved receptionist mode; access is controlled by entitlement instead.
 - Invoice-paid events do not clear a Stripe-scheduled cancellation flag.
