@@ -478,6 +478,7 @@ public class MobileApiCompatibilityTests : IClassFixture<MobileApiCompatibilityT
         Assert.False(tenant.TryMarkPaymentIntentApplied("pi_old_success"));
         Assert.Equal("sub_current", tenant.StripeSubscriptionId);
         Assert.True(tenant.TryMarkPaymentIntentApplied("pi_new_success"));
+        Assert.Equal("sub_current", tenant.StripeSubscriptionId);
         Assert.Contains("pi_new_success", tenant.ProcessedStripePaymentIntentIds);
     }
 
