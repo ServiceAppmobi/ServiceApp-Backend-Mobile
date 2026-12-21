@@ -521,6 +521,7 @@ WHERE ISNULL(PlanId, 'free') <> 'free'
   AND (
        SubscriptionStatus IN ('canceled', 'unpaid', 'incomplete_expired')
        OR (PaidUntilUtc IS NOT NULL AND PaidUntilUtc <= @now)
+       OR ((CancelAtPeriodEnd = 1 OR SubscriptionStatus = 'past_due') AND PaidUntilUtc IS NULL)
   );";
                 using (var cmd = new SqlCommand(sql, conn))
                 {
