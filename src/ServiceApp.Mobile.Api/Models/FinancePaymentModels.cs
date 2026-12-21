@@ -89,3 +89,27 @@ public class PromotionPixRequest
     public string PayerEmail { get; set; }
     public string TaxId { get; set; }
 }
+
+
+public class AcceptancePixRequest
+{
+    public Guid Id { get; set; }
+    public string AcceptanceId { get; set; }
+    public string PayerName { get; set; }
+    public string PayerEmail { get; set; }
+    public string TaxId { get; set; }
+}
+
+public class AcceptancePaymentVerification
+{
+    public string Outcome { get; set; }
+    public string PaymentIntentId { get; set; }
+    public string Message { get; set; }
+}
+
+public class AcceptancePaymentCancellation
+{
+    public bool Success { get; set; }
+    public string Status { get; set; }
+    public string Message { get; set; }
+}
