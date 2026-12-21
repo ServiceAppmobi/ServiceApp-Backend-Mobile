@@ -1,0 +1,36 @@
+name: .NET 10 mobile API build and tests
+
+on:
+  pull_request:
+    paths:
+      - "src/**"
+      - "tests/**"
+      - "*.slnx"
+      - ".github/workflows/dotnet-build.yml"
+  push:
+    branches:
+      - main
+      - feature/presupuesto-all-quotes-20261221
+    paths:
+      - "src/**"
+      - "tests/**"
+      - "*.slnx"
+      - ".github/workflows/dotnet-build.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  build-test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.0.x"
+      - name: Restore
+        run: dotnet restore ServiceApp.Mobile.slnx
+      - name: Build
+        run: dotnet build ServiceApp.Mobile.slnx --configuration Release --no-restore
+      - name: Test
+        run: dotnet test ServiceApp.Mobile.slnx --configuration Release --no-build --logger "trx;LogFileName=tests.trx"
