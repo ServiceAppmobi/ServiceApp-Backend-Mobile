@@ -923,10 +923,7 @@ public class ReceptionistController : ApiControllerBase
         }
 
         tenant.SubscriptionStatus = "past_due";
-        if (!tenant.PaidUntilUtc.HasValue || tenant.PaidUntilUtc.Value <= DateTime.UtcNow)
-        {
-            tenant.PaymentFailed = true;
-        }
+        tenant.ApplyPaymentFailure(DateTime.UtcNow);
         ReceptionistStore.Instance.SaveTenant(tenant);
     }
 
@@ -1010,7 +1007,7 @@ public class ReceptionistController : ApiControllerBase
             return;
         }
 
-        tenant.PaymentFailed = true;
+        tenant.ApplyPaymentFailure(DateTime.UtcNow);
         ReceptionistStore.Instance.SaveTenant(tenant);
     }
 
