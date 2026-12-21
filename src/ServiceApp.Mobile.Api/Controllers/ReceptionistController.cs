@@ -766,6 +766,12 @@ public class ReceptionistController : ApiControllerBase
         var country = (string)metadata["country"] ?? "BR";
         var plan = ReceptionistStore.FindPlan(planId, country);
         if (tenant == null || plan == null) return;
+        var paymentCustomerToken = paymentIntent["customer"];
+        var paymentCustomerId = paymentCustomerToken?.Type == JTokenType.Object
+            ? (string)paymentCustomerToken["id"] : (string)paymentCustomerToken;
+        if (!string.IsNullOrWhiteSpace(tenant.StripeCustomerId)
+            && !string.Equals(tenant.StripeCustomerId, paymentCustomerId, StringComparison.Ordinal))
+            return;
         var amount = paymentIntent["amount"]?.ToObject<long>() ?? 0;
         if (amount != plan.AmountMinor ||
             !string.Equals((string)paymentIntent["currency"], plan.Currency, StringComparison.OrdinalIgnoreCase)) return;
