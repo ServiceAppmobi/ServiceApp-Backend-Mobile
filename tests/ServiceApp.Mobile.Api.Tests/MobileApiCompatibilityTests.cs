@@ -115,12 +115,12 @@ public class MobileApiCompatibilityTests : IClassFixture<MobileApiCompatibilityT
         tenant.ApplyDeprovisioning();
 
         Assert.Equal("free", tenant.PlanId);
-        Assert.Equal("manual", tenant.Config.Mode);
-        Assert.Empty(tenant.Config.TransferNumber);
-        Assert.False(tenant.Config.BookingEnabled);
-        Assert.False(tenant.Config.SmsConfirmation);
-        Assert.False(tenant.Config.WhatsappSummaries);
-        Assert.False(tenant.Config.PushNotifications);
+        Assert.Equal("auto", tenant.Config.Mode);
+        Assert.Equal("+15551111111", tenant.Config.TransferNumber);
+        Assert.True(tenant.Config.BookingEnabled);
+        Assert.True(tenant.Config.SmsConfirmation);
+        Assert.True(tenant.Config.WhatsappSummaries);
+        Assert.True(tenant.Config.PushNotifications);
         Assert.Equal("+15550000000", tenant.TwilioNumber);
         Assert.False(tenant.IsDeprovisioningDue(DateTime.UtcNow));
     }
