@@ -490,15 +490,59 @@ public class ReceptionistController : ApiControllerBase
     [HttpPost]
     [Route("/api/tenants/{tenantId}/billing/cancel")]
     [ReceptionistTenantAuthorize]
-    public IActionResult CancelSubscription([FromRoute] string tenantId)
+    public async Task<IActionResult> CancelSubscription([FromRoute] string tenantId, CancellationToken ct)
     {
         var tenant = ReceptionistStore.Instance.GetTenant(tenantId);
-        if (tenant != null)
+        if (tenant == null) return NotFound(new { error = "tenant_not_found" });
+        if (string.IsNullOrWhiteSpace(tenant.StripeSubscriptionId))
+            return Conflict(new { error = "active_stripe_subscription_not_found" });
+
+        try
         {
-            tenant.CancelAtPeriodEnd = true;
+            var service = new Stripe.SubscriptionService(CreateStripeClient());
+            var current = await service.GetAsync(tenant.StripeSubscriptionId, cancellationToken: ct);
+            var tenantMetadata = current.Metadata != null && current.Metadata.TryGetValue("tenant_id", out var linkedTenant)
+                ? linkedTenant : null;
+            var customerId = current.CustomerId;
+            if ((!string.IsNullOrWhiteSpace(tenantMetadata) &&
+                    !string.Equals(tenantMetadata, tenant.TenantId, StringComparison.Ordinal))
+                || (string.IsNullOrWhiteSpace(tenantMetadata)
+                    && !string.IsNullOrWhiteSpace(tenant.StripeCustomerId)
+                    && !string.Equals(customerId, tenant.StripeCustomerId, StringComparison.Ordinal)))
+                return Conflict(new { error = "stripe_subscription_tenant_mismatch" });
+
+            if (current.Status == "canceled" || current.Status == "incomplete_expired")
+                return Conflict(new { error = "subscription_already_ended" });
+
+            var updated = current.CancelAtPeriodEnd
+                ? current
+                : await service.UpdateAsync(current.Id,
+                    new Stripe.SubscriptionUpdateOptions { CancelAtPeriodEnd = true },
+                    cancellationToken: ct);
+
+            tenant.CancelAtPeriodEnd = updated.CancelAtPeriodEnd;
+            tenant.SubscriptionStatus = updated.Status;
+            if (updated.CurrentPeriodEnd > 0)
+            {
+                var paidUntil = DateTimeOffset.FromUnixTimeSeconds(updated.CurrentPeriodEnd).UtcDateTime;
+                tenant.PaidUntilUtc = paidUntil;
+                tenant.CurrentPeriodEndUtc = paidUntil;
+            }
             ReceptionistStore.Instance.SaveTenant(tenant);
+
+            return Ok(new
+            {
+                tenantId,
+                cancelled = true,
+                cancelAtPeriodEnd = tenant.CancelAtPeriodEnd,
+                serviceActiveUntilUtc = tenant.PaidUntilUtc
+            });
         }
-        return Ok(new { tenantId, cancelled = true });
+        catch (Stripe.StripeException)
+        {
+            return StatusCode(StatusCodes.Status502BadGateway,
+                new { error = "stripe_subscription_cancellation_failed" });
+        }
     }
 
     [HttpPost]
