@@ -610,7 +610,9 @@ public class ReceptionistController : ApiControllerBase
 
     private static ReceptionistTenantRecord TenantFromStripeObject(JObject obj)
     {
-        var customerId = (string)obj["customer"] ?? (string)obj["customer"]?["id"];
+        var customerToken = obj["customer"];
+        var customerId = customerToken?.Type == JTokenType.Object
+            ? (string)customerToken["id"] : (string)customerToken;
         var tenantId = (string)obj["metadata"]?["tenant_id"];
         if (!string.IsNullOrWhiteSpace(tenantId))
         {
