@@ -5,24 +5,23 @@ using Microsoft.PowerPlatform.Dataverse.Client;
 using Microsoft.Xrm.Sdk;
 using Microsoft.Crm.Sdk.Messages;
 using RoyalApps.Infrastructure.Crm;
+using Xunit.Sdk;
 
 namespace ServiceApp.Mobile.Api.Tests;
 
 /// <summary>
-/// Opt-in, read-only integration probes. These tests never create, update, or delete
-/// records. They remain inert in ordinary CI unless explicit isolated test settings exist.
+/// Explicitly opt-in, read-only integration probes. Ordinary CI reports these as skipped,
+/// not passed. When enabled, incomplete or unsafe configuration is a hard failure.
 /// </summary>
+[Trait("Category", "Integration")]
 public sealed class SqlAndCrmIntegrationTests
 {
     [Fact]
     public async Task Sql_IsolatedDatabase_AllowsReadOnlyConnectionAndSelectOne()
     {
-        var connectionString = Environment.GetEnvironmentVariable("SERVICEAPP_TEST_SQL_CONNECTION_STRING");
-        var expectedDatabase = Environment.GetEnvironmentVariable("SERVICEAPP_TEST_SQL_DATABASE");
-
-        // No external SQL endpoint configured: leave the opt-in integration probe inactive.
-        if (string.IsNullOrWhiteSpace(connectionString) || string.IsNullOrWhiteSpace(expectedDatabase))
-            return;
+        RequireIntegrationOptIn();
+        var connectionString = Required("SERVICEAPP_TEST_SQL_CONNECTION_STRING");
+        var expectedDatabase = Required("SERVICEAPP_TEST_SQL_DATABASE");
 
         var builder = new SqlConnectionStringBuilder(connectionString);
         Assert.False(string.IsNullOrWhiteSpace(builder.DataSource), "An explicit isolated SQL server is required.");
@@ -44,13 +43,9 @@ public sealed class SqlAndCrmIntegrationTests
     [Fact]
     public void Dataverse_Sandbox_CanAuthenticateAndResolveWhoAmI_ReadOnly()
     {
-        var connectionString = Environment.GetEnvironmentVariable("SERVICEAPP_TEST_CRM_CONNECTION_STRING");
-        var environment = Environment.GetEnvironmentVariable("SERVICEAPP_TEST_CRM_ENVIRONMENT");
-
-        // Explicit sandbox marker is mandatory; no production CRM connection is accepted.
-        if (string.IsNullOrWhiteSpace(connectionString) || string.IsNullOrWhiteSpace(environment))
-            return;
-
+        RequireIntegrationOptIn();
+        var connectionString = Required("SERVICEAPP_TEST_CRM_CONNECTION_STRING");
+        var environment = Required("SERVICEAPP_TEST_CRM_ENVIRONMENT");
         Assert.Equal("sandbox", environment.Trim(), ignoreCase: true);
 
         var configuration = new ConfigurationBuilder().AddInMemoryCollection(
@@ -63,11 +58,31 @@ public sealed class SqlAndCrmIntegrationTests
         Assert.True(factory.IsConfigured);
 
         var service = factory.CreateOrganizationService();
-        var response = service.Execute(new WhoAmIRequest());
-        Assert.IsType<WhoAmIResponse>(response);
-        Assert.NotEqual(Guid.Empty, ((WhoAmIResponse)response).UserId);
+        try
+        {
+            var response = service.Execute(new WhoAmIRequest());
+            Assert.IsType<WhoAmIResponse>(response);
+            Assert.NotEqual(Guid.Empty, ((WhoAmIResponse)response).UserId);
+        }
+        finally
+        {
+            if (service is IDisposable disposable)
+                disposable.Dispose();
+        }
+    }
 
-        if (service is IDisposable disposable)
-            disposable.Dispose();
+    private static void RequireIntegrationOptIn()
+    {
+        var enabled = Environment.GetEnvironmentVariable("SERVICEAPP_RUN_ISOLATED_INTEGRATION_TESTS");
+        if (!string.Equals(enabled, "true", StringComparison.OrdinalIgnoreCase))
+            throw SkipException.ForSkip(
+                "Set SERVICEAPP_RUN_ISOLATED_INTEGRATION_TESTS=true in an isolated test job to run external integration probes.");
+    }
+
+    private static string Required(string name)
+    {
+        var value = Environment.GetEnvironmentVariable(name);
+        Assert.False(string.IsNullOrWhiteSpace(value), $"Required isolated integration setting {name} is missing.");
+        return value!;
     }
 }
