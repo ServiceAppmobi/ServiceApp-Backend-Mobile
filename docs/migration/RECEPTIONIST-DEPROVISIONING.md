@@ -21,6 +21,10 @@ Branch: `migration/legacy-parity-audit`
 
 ## Payment correctness fixes
 
+- Native card and Checkout subscription purchases now reuse a tenant-bound Stripe Customer; Checkout propagates tenant/plan/country metadata onto the actual Stripe Subscription so invoice and subscription webhooks can map back to the correct tenant.
+- The verification endpoint no longer activates a plan from a client-supplied plan name. It retrieves the supplied Stripe PaymentIntent or Subscription and checks status, tenant/customer binding, plan price, amount/currency, and paid-through date.
+- Brazil PIX checkout creates a real BRL PIX PaymentIntent with payer identity and QR payload; access is granted only after Stripe reports success.
+- Native one-off monthly plans are canceled locally at the already-paid period end; recurring Checkout subscriptions are canceled in Stripe at period end.
 - Stripe webhook signatures remain fully verified, while typed API-version compatibility rejection is disabled because event bodies are processed as raw JSON and must accept the legacy webhook API version.
 - Successful one-off Stripe PaymentIntent IDs are persisted in an additive column on the existing ReceptionistTenants table; redelivery cannot grant another free month even after a later subscription replaces the current Stripe subscription ID.
 - Successful PaymentIntent recovery restores the tenant's active state and clears the scheduled-cancellation flag.
