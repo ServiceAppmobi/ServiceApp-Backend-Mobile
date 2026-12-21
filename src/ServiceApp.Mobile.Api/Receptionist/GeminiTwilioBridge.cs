@@ -40,9 +40,12 @@ namespace RoyalApps.Areas.api.Receptionist
         private bool _callbackOwnerNotified;
         private DateTime _startedUtc = DateTime.UtcNow;
 
-        public GeminiTwilioBridge(WebSocket twilioWs)
+        private readonly IReceptionistSmsSender _smsSender;
+
+        public GeminiTwilioBridge(WebSocket twilioWs, IReceptionistSmsSender smsSender = null)
         {
             _twilioWs = twilioWs;
+            _smsSender = smsSender ?? new TwilioReceptionistSmsSender();
         }
 
         public async Task RunAsync()
@@ -530,12 +533,7 @@ namespace RoyalApps.Areas.api.Receptionist
                     + ") requested a callback for " + (_serviceName ?? "your business") + "."
                     + details;
 
-                TwilioClient.Init(sid, token);
-                MessageResource.Create(
-                    to: new PhoneNumber(ownerPhone),
-                    from: new PhoneNumber(from),
-                    body: message
-                );
+                _smsSender.Send(sid, token, ownerPhone, from, message);
                 return true;
             }
             catch (Exception ex)
@@ -566,12 +564,7 @@ namespace RoyalApps.Areas.api.Receptionist
                 var from = tenant.TwilioNumber ?? ReceptionistStore.DefaultTwilioNumber();
                 if (string.IsNullOrWhiteSpace(sid) || string.IsNullOrWhiteSpace(token) || token.Contains("__TWILIO_AUTH_TOKEN__")) return;
 
-                TwilioClient.Init(sid, token);
-                MessageResource.Create(
-                    to: new PhoneNumber(toPhone),
-                    from: new PhoneNumber(from),
-                    body: body
-                );
+                _smsSender.Send(sid, token, toPhone, from, body);
             }
             catch (Exception ex)
             {
