@@ -499,13 +499,15 @@ namespace RoyalApps.Areas.api.Receptionist
         public bool CanApplyStripeSubscriptionEvent(string incomingSubscriptionId)
         {
             if (string.IsNullOrWhiteSpace(incomingSubscriptionId)
-                || string.IsNullOrWhiteSpace(StripeSubscriptionId)
-                || string.Equals(StripeSubscriptionId, incomingSubscriptionId, StringComparison.Ordinal))
+                || string.IsNullOrWhiteSpace(StripeSubscriptionId))
                 return true;
 
             var status = (SubscriptionStatus ?? string.Empty).Trim().ToLowerInvariant();
             var subscriptionIsTerminal = string.Equals(PlanId, "free", StringComparison.OrdinalIgnoreCase)
                 || status == "canceled" || status == "unpaid" || status == "incomplete_expired";
+            if (string.Equals(StripeSubscriptionId, incomingSubscriptionId, StringComparison.Ordinal))
+                return !subscriptionIsTerminal;
+
             var currentMarkerIsOneOffPayment = StripeSubscriptionId.StartsWith("pi_", StringComparison.Ordinal);
             return subscriptionIsTerminal || currentMarkerIsOneOffPayment;
         }
