@@ -389,19 +389,18 @@ public class ReceptionistController : ApiControllerBase
     [ReceptionistTenantAuthorize]
     public async Task<IActionResult> SubscribeNative([FromRoute] string tenantId, [FromBody] ReceptionistCheckoutRequest req, CancellationToken ct)
     {
-        var plan = ReceptionistStore.FindPlan(req?.Plan ?? "starter", req?.Country)
-            ?? ReceptionistStore.PlansForCountry(req?.Country).First();
-        var client = CreateStripeClient();
+        var tenant = ReceptionistStore.Instance.GetTenant(tenantId);
+        if (tenant == null) return NotFound(new { error = "tenant_not_found" });
+        var plan = ReceptionistStore.FindPlan(req?.Plan ?? "starter", req?.Country);
+        if (plan == null) return BadRequest(new { error = "plan_not_available_for_country" });
 
-        var customerService = new Stripe.CustomerService(client);
-        var customer = await customerService.CreateAsync(new Stripe.CustomerCreateOptions
-        {
-            Email = string.IsNullOrWhiteSpace(req?.Email) ? null : req.Email.Trim(),
-            Name = $"Tenant {tenantId}",
-            Metadata = new Dictionary<string, string> { ["tenant_id"] = tenantId }
-        }, cancellationToken: ct);
+        var country = req?.Country ?? plan.Country ?? tenant.Country ?? "BR";
+        var customer = await GetOrCreateTenantStripeCustomerAsync(tenant, req?.Email, ct);
+        tenant.Country = ReceptionistStore.NormalizeCountry(country) ?? tenant.Country;
+        tenant.StripePriceId = plan.StripePriceId;
+        ReceptionistStore.Instance.SaveTenant(tenant);
 
-        var intentService = new Stripe.PaymentIntentService(client);
+        var intentService = new Stripe.PaymentIntentService(CreateStripeClient());
         var intent = await intentService.CreateAsync(new Stripe.PaymentIntentCreateOptions
         {
             Amount = plan.AmountMinor,
@@ -413,14 +412,16 @@ public class ReceptionistController : ApiControllerBase
             {
                 ["purpose"] = "receptionist_subscription",
                 ["tenant_id"] = tenantId,
-                ["plan_id"] = plan.Id
+                ["plan_id"] = plan.Id,
+                ["country"] = country,
+                ["price_id"] = plan.StripePriceId
             }
         }, cancellationToken: ct);
 
         var ephemeralKeySecret = string.Empty;
         try
         {
-            var ephService = new Stripe.EphemeralKeyService(client);
+            var ephService = new Stripe.EphemeralKeyService(CreateStripeClient());
             var eph = await ephService.CreateAsync(new Stripe.EphemeralKeyCreateOptions
             {
                 Customer = customer.Id,
