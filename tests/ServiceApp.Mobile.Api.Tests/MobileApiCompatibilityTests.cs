@@ -302,6 +302,33 @@ public class MobileApiCompatibilityTests : IClassFixture<MobileApiCompatibilityT
     }
 
     [Fact]
+    public void ReceptionistStripeEvents_IgnoreOldSubscriptionAfterNewSubscriptionIsActive()
+    {
+        var tenant = new ReceptionistTenantRecord
+        {
+            PlanId = "pro",
+            SubscriptionStatus = "active",
+            StripeSubscriptionId = "sub_new"
+        };
+
+        Assert.False(tenant.CanApplyStripeSubscriptionEvent("sub_old"));
+        Assert.True(tenant.CanApplyStripeSubscriptionEvent("sub_new"));
+    }
+
+    [Fact]
+    public void ReceptionistStripeEvents_AllowNewSubscriptionAfterOldPlanWasDeprovisioned()
+    {
+        var tenant = new ReceptionistTenantRecord
+        {
+            PlanId = "free",
+            SubscriptionStatus = "canceled",
+            StripeSubscriptionId = "sub_old"
+        };
+
+        Assert.True(tenant.CanApplyStripeSubscriptionEvent("sub_new"));
+    }
+
+    [Fact]
     public void ReceptionistPaymentIntentWebhook_IsIdempotentAfterOriginalPaidPeriodExpires()
     {
         var tenant = new ReceptionistTenantRecord
