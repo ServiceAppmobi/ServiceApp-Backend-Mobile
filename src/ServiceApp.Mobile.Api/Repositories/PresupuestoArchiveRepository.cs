@@ -71,6 +71,9 @@ public sealed class PresupuestoArchiveRepository : IPresupuestoArchiveRepository
                 ["notetext"] = JsonSerializer.Serialize(metadata),
                 ["filename"] = fileName,
                 ["mimetype"] = "application/pdf",
+                // Keep the PDF available in the provider contact's Dynamics timeline
+                // as a real annotation attachment, in addition to the SharePoint copy.
+                ["documentbody"] = Convert.ToBase64String(bytes),
                 ["objectid"] = new EntityReference("contact", ownerContactId)
             };
             service.Create(note);
