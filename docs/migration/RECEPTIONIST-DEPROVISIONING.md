@@ -22,7 +22,7 @@ Branch: `migration/legacy-parity-audit`
 ## Payment correctness fixes
 
 - Stripe webhook signatures remain fully verified, while typed API-version compatibility rejection is disabled because event bodies are processed as raw JSON and must accept the legacy webhook API version.
-- A one-off Stripe PaymentIntent ID remains the persisted idempotency marker after expiry; redelivery of an old successful event cannot grant another free month.
+- Successful one-off Stripe PaymentIntent IDs are persisted in an additive column on the existing ReceptionistTenants table; redelivery cannot grant another free month even after a later subscription replaces the current Stripe subscription ID.
 - Successful PaymentIntent recovery restores the tenant's active state and clears the scheduled-cancellation flag.
 - A failed payment no longer overwrites the customer's saved receptionist mode; access is controlled by entitlement instead.
 - Invoice-paid events do not clear a Stripe-scheduled cancellation flag.
