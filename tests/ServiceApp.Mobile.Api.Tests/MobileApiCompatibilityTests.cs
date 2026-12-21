@@ -282,6 +282,29 @@ public class MobileApiCompatibilityTests : IClassFixture<MobileApiCompatibilityT
     }
 
     [Fact]
+    public async Task ReceptionistBilling_RejectsOverlappingPurchaseWhilePrepaidPlanIsActive()
+    {
+        var tenant = ReceptionistStore.Instance.ProvisionOrGetByOwner(
+            "overlap-plan-test-" + Guid.NewGuid().ToString("N"), "Test business", "Owner", "+34600111227", "en");
+        tenant.PlanId = "pro";
+        tenant.SubscriptionStatus = "active";
+        tenant.HasNativeOneOffPlan = true;
+        tenant.PaidUntilUtc = DateTime.UtcNow.AddDays(10);
+        tenant.MinutesUsed = 0;
+        tenant.MinutesLimit = 300;
+        ReceptionistStore.Instance.SaveTenant(tenant);
+
+        var client = _factory.CreateClient();
+        using var request = new HttpRequestMessage(HttpMethod.Post, $"/api/tenants/{tenant.TenantId}/billing/subscribe-native");
+        request.Headers.Add("x-api-key", tenant.ApiKey);
+        request.Content = new StringContent("""{"plan":"pro","country":"BR"}""", Encoding.UTF8, "application/json");
+
+        var response = await client.SendAsync(request);
+
+        Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
+    }
+
+    [Fact]
     public async Task ReceptionistPixCheckout_RejectsMissingPayerDetailsBeforeCallingStripe()
     {
         var tenant = ReceptionistStore.Instance.ProvisionOrGetByOwner(
