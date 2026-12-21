@@ -222,43 +222,216 @@ public sealed class PresupuestoArchiveRepository : IPresupuestoArchiveRepository
     }
 }
 
-/// <summary>Small self-contained PDF writer; no native Linux dependency.</summary>
+/// <summary>
+/// Creates a self-contained, multi-page PDF bundle with three clearly separated
+/// sections: commercial quote, warranty information and safe-use guide.
+/// No platform-specific PDF or native Linux dependency is required.
+/// </summary>
 internal static class QuotePdf
 {
+    private sealed record PdfLine(string Text, int Size = 10, bool Bold = false);
+    private static readonly System.Text.Encoding PdfEncoding = System.Text.Encoding.Latin1;
+
     public static byte[] Create(PresupuestoArchiveRequest r)
     {
-        var lines = new[] { "PRESUPUESTO", $"Documento: {r.DocumentNumber}", $"Fecha: {(r.DocumentDate ?? DateTime.UtcNow):yyyy-MM-dd}",
-            $"Proveedor: {r.ProviderName}", $"Cliente: {r.CustomerName}", $"Email: {r.CustomerEmail}", $"Direccion: {r.Address}",
-            $"Servicio: {r.ServiceName}", r.Description, $"TOTAL: {r.Amount:0.00} {r.Currency.ToUpperInvariant()}" };
-        var y = 790;
-        var stream = new StringBuilder("BT /F1 12 Tf 50 800 Td ");
-        foreach (var line in lines)
+        var pages = new List<List<PdfLine>>
         {
-            stream.Append($"0 -{(y == 790 ? 0 : 24)} Td ({Escape(line)}) Tj ");
-            y -= 24;
-        }
-        stream.Append("ET");
-        var content = Encoding.ASCII.GetBytes(stream.ToString());
-        var objects = new List<byte[]>
-        {
-            Encoding.ASCII.GetBytes("<< /Type /Catalog /Pages 2 0 R >>"),
-            Encoding.ASCII.GetBytes("<< /Type /Pages /Kids [3 0 R] /Count 1 >>"),
-            Encoding.ASCII.GetBytes("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>"),
-            Encoding.ASCII.GetBytes("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>"),
-            Join(Encoding.ASCII.GetBytes($"<< /Length {content.Length} >>\nstream\n"), content, Encoding.ASCII.GetBytes("\nendstream"))
+            BuildQuotePage(r),
+            BuildWarrantyPage(r),
+            BuildUsagePage(r)
         };
+        return BuildPdf(pages);
+    }
+
+    private static List<PdfLine> BuildQuotePage(PresupuestoArchiveRequest r)
+    {
+        var p = NewPage("PRESUPUESTO");
+        Add(p, "Documento: " + Value(r.DocumentNumber));
+        Add(p, "Fecha de emision: " + (r.DocumentDate ?? DateTime.UtcNow).ToString("dd/MM/yyyy"));
+        Add(p, "Paquete: " + (r.PackageName.Equals("completo", StringComparison.OrdinalIgnoreCase) ? "COMPLETO" : "INICIO"));
+        Add(p, "");
+        Add(p, "DATOS DEL PRESTADOR", 12, true);
+        Add(p, "Empresa / profesional: " + Value(r.ProviderName));
+        Add(p, "Identificacion fiscal: " + Value(r.TaxId));
+        Add(p, "Telefono / WhatsApp: " + Value(r.ProviderPhone));
+        Add(p, "Correo: " + Value(r.ProviderEmail));
+        Add(p, "");
+        Add(p, "DATOS DEL CLIENTE", 12, true);
+        Add(p, "Nombre: " + Value(r.CustomerName));
+        Add(p, "Correo: " + Value(r.CustomerEmail));
+        Add(p, "Direccion del servicio: " + Value(r.Address));
+        Add(p, "Pais: " + Value(r.Country));
+        Add(p, "Oficio: " + Value(r.ServiceName));
+        Add(p, "Fecha prevista de instalacion / trabajo: " + Value(r.InstallationDate));
+        Add(p, "");
+        Add(p, "ALCANCE Y DETALLE ECONOMICO", 12, true);
+        if (r.Services is { Count: > 0 })
+        {
+            foreach (var item in r.Services)
+                Add(p, "- " + Value(item.Name) + ": " + Money(item.Price, r.Currency));
+        }
+        else
+        {
+            Add(p, Value(r.Description));
+        }
+        Add(p, "Mano de obra: " + Money(r.Labor, r.Currency));
+        Add(p, "Materiales: " + Money(r.Materials, r.Currency));
+        Add(p, "Descuento: -" + Money(r.Discount, r.Currency));
+        Add(p, "TOTAL: " + Money(r.Amount, r.Currency), 15, true);
+        Add(p, "Forma de pago acordada: " + Value(r.PaymentMethod));
+        Add(p, "");
+        Add(p, "El alcance, los importes y las fechas anteriores describen la oferta aceptada. Cualquier trabajo adicional o cambio de alcance requiere acuerdo previo del cliente y del prestador.");
+        Add(p, "");
+        Add(p, "Referencia normativa indicada para el pais: " + Value(r.CountryLaw));
+        Add(p, Value(r.CountryDescription));
+        return p;
+    }
+
+    private static List<PdfLine> BuildWarrantyPage(PresupuestoArchiveRequest r)
+    {
+        var p = NewPage("GARANTIA DEL SERVICIO");
+        Add(p, "Documento: " + Value(r.DocumentNumber));
+        Add(p, "Prestador: " + Value(r.ProviderName));
+        Add(p, "Cliente: " + Value(r.CustomerName));
+        Add(p, "Servicio: " + Value(r.ServiceName));
+        Add(p, "Direccion: " + Value(r.Address));
+        Add(p, "");
+        Add(p, "1. Objeto de la garantia", 12, true);
+        Add(p, "La garantia se refiere a la correcta ejecucion de los trabajos descritos en el Presupuesto y a los defectos directamente atribuibles a la mano de obra del prestador, dentro del alcance contratado.");
+        Add(p, "");
+        Add(p, "2. Cobertura y solicitud de revision", 12, true);
+        Add(p, "Si el cliente detecta un defecto relacionado con el trabajo realizado, debe comunicarlo al prestador indicando el numero de documento, la direccion del servicio y una descripcion del problema. El prestador coordinara una revision razonable y, cuando corresponda, la correccion del defecto.");
+        Add(p, "");
+        Add(p, "3. Limites y exclusiones", 12, true);
+        Add(p, "Salvo que la ley aplicable disponga otra cosa, esta garantia no cubre danos por uso indebido, falta de mantenimiento, intervenciones de terceros no autorizadas, desgaste normal, accidentes, fuerza mayor ni fallos de instalaciones o equipos ajenos al trabajo contratado.");
+        Add(p, "");
+        Add(p, "4. Plazo y derechos legales", 12, true);
+        Add(p, "El plazo concreto y cualquier condicion particular deben constar en el acuerdo escrito entre cliente y prestador. Si no se especifican, se aplicaran los plazos y remedios previstos por la normativa obligatoria del pais. Nada en este documento limita derechos irrenunciables del consumidor.");
+        Add(p, "");
+        Add(p, "Marco normativo indicado: " + Value(r.CountryLaw));
+        Add(p, Value(r.CountryDescription));
+        Add(p, "");
+        Add(p, "Este texto es una plantilla informativa general. El prestador debe completar por escrito las condiciones particulares que correspondan al servicio y verificar la normativa local aplicable antes de entregar el documento.");
+        return p;
+    }
+
+    private static List<PdfLine> BuildUsagePage(PresupuestoArchiveRequest r)
+    {
+        var p = NewPage("MANUAL DE USO Y CUIDADO");
+        Add(p, "Documento: " + Value(r.DocumentNumber));
+        Add(p, "Servicio / oficio: " + Value(r.ServiceName));
+        Add(p, "Prestador: " + Value(r.ProviderName));
+        Add(p, "Cliente: " + Value(r.CustomerName));
+        Add(p, "");
+        Add(p, "1. Antes de utilizar el servicio o instalacion", 12, true);
+        Add(p, "Revise junto con el prestador el trabajo terminado, los controles y las instrucciones especificas del fabricante cuando existan. Solicite que le expliquen el funcionamiento, los limites de uso y el mantenimiento recomendado.");
+        Add(p, "");
+        Add(p, "2. Uso seguro", 12, true);
+        Add(p, "Utilice la instalacion o el equipo solo para la finalidad prevista. No retire protecciones ni altere conexiones, componentes o ajustes. Mantenga a ninos y personas no autorizadas alejados de zonas tecnicas. No intente reparar por su cuenta instalaciones electricas, de gas, refrigeracion, agua a presion u otros sistemas que requieran personal cualificado.");
+        Add(p, "");
+        Add(p, "3. Mantenimiento", 12, true);
+        Add(p, "Siga las instrucciones del fabricante y las recomendaciones especificas entregadas por el prestador. Mantenga el area limpia y ventilada cuando corresponda. Conserve facturas, este documento, manuales del fabricante y comprobantes de mantenimiento.");
+        Add(p, "");
+        Add(p, "4. Si observa una anomalia", 12, true);
+        Add(p, "Si detecta olor a gas, humo, chispas, sobrecalentamiento, fugas, ruidos anormales o cualquier riesgo, deje de utilizar el equipo si puede hacerlo sin peligro, aisle la zona y contacte con un profesional cualificado o con los servicios de emergencia cuando exista riesgo inmediato.");
+        Add(p, "");
+        Add(p, "5. Contacto de asistencia", 12, true);
+        Add(p, "Empresa / profesional: " + Value(r.ProviderName));
+        Add(p, "Telefono / WhatsApp: " + Value(r.ProviderPhone));
+        Add(p, "Correo: " + Value(r.ProviderEmail));
+        Add(p, "");
+        Add(p, "Este manual contiene recomendaciones generales. Las instrucciones especificas del equipo, fabricante, instalacion y oficio prevalecen cuando sean mas exigentes. Solicite al prestador cualquier instruccion particular que no figure aqui.");
+        return p;
+    }
+
+    private static List<PdfLine> NewPage(string title) =>
+        new() { new PdfLine("SERVICEAPP", 9, true), new PdfLine(title, 18, true), new PdfLine(new string('-', 76), 9) };
+
+    private static void Add(List<PdfLine> page, string text, int size = 10, bool bold = false)
+    {
+        if (string.IsNullOrWhiteSpace(text)) { page.Add(new PdfLine("")); return; }
+        const int max = 88;
+        var remaining = text.Trim();
+        while (remaining.Length > max)
+        {
+            var split = remaining.LastIndexOf(' ', max);
+            if (split < 1) split = max;
+            page.Add(new PdfLine(remaining[..split], size, bold));
+            remaining = remaining[(split + 1)..].TrimStart();
+        }
+        page.Add(new PdfLine(remaining, size, bold));
+    }
+
+    private static string Value(string? value) =>
+        string.IsNullOrWhiteSpace(value) ? "No indicado" : value.Trim();
+
+    private static string Money(decimal amount, string currency) =>
+        amount.ToString("N2", System.Globalization.CultureInfo.InvariantCulture) + " " + Value(currency).ToUpperInvariant();
+
+    private static byte[] BuildPdf(IReadOnlyList<List<PdfLine>> pages)
+    {
+        var objects = new List<byte[]>();
+        objects.Add(PdfEncoding.GetBytes("<< /Type /Catalog /Pages 2 0 R >>"));
+        var pageIds = Enumerable.Range(0, pages.Count).Select(i => 3 + i * 2).ToArray();
+        objects.Add(PdfEncoding.GetBytes("<< /Type /Pages /Kids [" +
+            string.Join(" ", pageIds.Select(id => $"{id} 0 R")) + $"] /Count {pages.Count} >>"));
+        foreach (var page in pages)
+        {
+            var stream = new StringBuilder("BT ");
+            var y = 790;
+            foreach (var line in page)
+            {
+                if (y < 48) break;
+                stream.Append($"/F1 {line.Size} Tf 50 {y} Td ({Escape(line.Text)}) Tj 0 0 Td ");
+                y -= line.Size >= 15 ? 30 : line.Size >= 12 ? 22 : 16;
+            }
+            stream.Append("ET");
+            var content = PdfEncoding.GetBytes(stream.ToString());
+            var pageId = objects.Count + 1;
+            var contentId = pageId + 1;
+            objects.Add(PdfEncoding.GetBytes(
+                $"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] " +
+                $"/Resources << /Font << /F1 {3 + pages.Count * 2} 0 R >> >> /Contents {contentId} 0 R >>"));
+            objects.Add(Join(PdfEncoding.GetBytes($"<< /Length {content.Length} >>\nstream\n"),
+                content, PdfEncoding.GetBytes("\nendstream")));
+        }
+        objects.Add(PdfEncoding.GetBytes("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>"));
+
         using var ms = new MemoryStream();
-        void Write(string s) => ms.Write(Encoding.ASCII.GetBytes(s));
-        Write("%PDF-1.4\n");
+        void Write(string value) => ms.Write(PdfEncoding.GetBytes(value));
+        Write("%PDF-1.4\n%ServiceApp Presupuesto bundle\n");
         var offsets = new List<long> { 0 };
-        for (var i = 0; i < objects.Count; i++) { offsets.Add(ms.Position); Write($"{i + 1} 0 obj\n"); ms.Write(objects[i]); Write("\nendobj\n"); }
-        var xref = ms.Position; Write($"xref\n0 {objects.Count + 1}\n0000000000 65535 f \n");
+        for (var i = 0; i < objects.Count; i++)
+        {
+            offsets.Add(ms.Position);
+            Write($"{i + 1} 0 obj\n");
+            ms.Write(objects[i]);
+            Write("\nendobj\n");
+        }
+        var xref = ms.Position;
+        Write($"xref\n0 {objects.Count + 1}\n0000000000 65535 f \n");
         foreach (var offset in offsets.Skip(1)) Write($"{offset:0000000000} 00000 n \n");
         Write($"trailer << /Size {objects.Count + 1} /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF");
         return ms.ToArray();
     }
-    private static string Escape(string s) => (s ?? "").Normalize(NormalizationForm.FormD)
-        .Where(c => c <= 255 && c != '(' && c != ')' && c != '\\').Aggregate(new StringBuilder(), (b,c) => b.Append(c)).ToString()
-        .Replace("\\", "\\\\").Replace("(", "\\(").Replace(")", "\\)");
-    private static byte[] Join(params byte[][] arrays) { using var ms = new MemoryStream(); foreach (var a in arrays) ms.Write(a); return ms.ToArray(); }
+
+    private static string Escape(string value)
+    {
+        var safe = new string((value ?? "").Select(c => c switch
+        {
+            '\u2013' or '\u2014' => '-',
+            '\u2018' or '\u2019' => '\'',
+            '\u201C' or '\u201D' => '"',
+            '\u2022' => '-',
+            _ => c
+        }).Where(c => c <= 255 && c != '\r' && c != '\n').ToArray());
+        return safe.Replace("\\", "\\\\").Replace("(", "\\(").Replace(")", "\\)");
+    }
+
+    private static byte[] Join(params byte[][] arrays)
+    {
+        using var ms = new MemoryStream();
+        foreach (var array in arrays) ms.Write(array);
+        return ms.ToArray();
+    }
 }
