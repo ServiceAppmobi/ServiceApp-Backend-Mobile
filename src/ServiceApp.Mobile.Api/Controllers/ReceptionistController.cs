@@ -16,10 +16,15 @@ public class ReceptionistController : ApiControllerBase
         => tenant != null && tenant.HasActiveEntitlement(DateTime.UtcNow);
 
     private static bool HasActiveRecurringSubscription(ReceptionistTenantRecord tenant)
-        => tenant != null && !tenant.HasNativeOneOffPlan
-            && !string.IsNullOrWhiteSpace(tenant.StripeSubscriptionId)
-            && tenant.StripeSubscriptionId.StartsWith("sub_", StringComparison.Ordinal)
-            && tenant.HasActiveEntitlement(DateTime.UtcNow);
+    {
+        if (tenant == null || tenant.HasNativeOneOffPlan
+            || string.IsNullOrWhiteSpace(tenant.StripeSubscriptionId)
+            || !tenant.StripeSubscriptionId.StartsWith("sub_", StringComparison.Ordinal)
+            || !tenant.PaidUntilUtc.HasValue || tenant.PaidUntilUtc.Value <= DateTime.UtcNow)
+            return false;
+        var status = (tenant.SubscriptionStatus ?? string.Empty).ToLowerInvariant();
+        return status == "active" || status == "trialing" || status == "past_due";
+    }
 
     private Stripe.StripeClient CreateStripeClient()
     {
@@ -508,6 +513,8 @@ public class ReceptionistController : ApiControllerBase
     {
         var tenant = ReceptionistStore.Instance.GetTenant(tenantId);
         if (tenant == null) return NotFound(new { error = "tenant_not_found" });
+        if (HasActiveRecurringSubscription(tenant))
+            return Conflict(new { error = "recurring_subscription_already_active" });
         var country = req?.Country ?? tenant.Country ?? "BR";
         var plan = ReceptionistStore.FindPlan(req?.Plan ?? "starter", country);
         var taxId = new string((req?.TaxId ?? string.Empty).Where(char.IsDigit).ToArray());
