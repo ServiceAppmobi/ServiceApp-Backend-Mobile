@@ -539,6 +539,14 @@ namespace RoyalApps.Areas.api.Receptionist
             return true;
         }
 
+        public void ApplyPaymentFailure(DateTime utcNow)
+        {
+            // A failed renewal does not remove already-paid access. Only mark
+            // the tenant as payment-failed after the paid-through date expires.
+            if (!PaidUntilUtc.HasValue || PaidUntilUtc.Value <= utcNow)
+                PaymentFailed = true;
+        }
+
         public bool IsDeprovisioningDue(DateTime utcNow)
         {
             if (string.Equals(PlanId, "free", StringComparison.OrdinalIgnoreCase)) return false;
