@@ -308,6 +308,28 @@ public class MobileApiCompatibilityTests : IClassFixture<MobileApiCompatibilityT
     }
 
     [Fact]
+    public void ReceptionistPaymentRecovery_RestoresEntitlementWithoutLosingAutoMode()
+    {
+        var tenant = new ReceptionistTenantRecord
+        {
+            StripeSubscriptionId = "pi_old",
+            PlanId = "pro",
+            SubscriptionStatus = "past_due",
+            PaymentFailed = true,
+            MinutesUsed = 20,
+            MinutesLimit = 300,
+            PaidUntilUtc = DateTime.UtcNow.AddMinutes(-1),
+            Config = new ReceptionistConfigDto { Mode = "auto", SmsConfirmation = true }
+        };
+
+        Assert.True(tenant.TryMarkPaymentIntentApplied("pi_new"));
+        tenant.PaidUntilUtc = DateTime.UtcNow.AddMonths(1);
+        Assert.Equal("auto", tenant.Config.Mode);
+        Assert.True(tenant.Config.SmsConfirmation);
+        Assert.True(tenant.HasActiveEntitlement(DateTime.UtcNow));
+    }
+
+    [Fact]
     public void ReceptionistEntitlement_AllowsReactivatedPaidSubscription()
     {
         var tenant = new ReceptionistTenantRecord
