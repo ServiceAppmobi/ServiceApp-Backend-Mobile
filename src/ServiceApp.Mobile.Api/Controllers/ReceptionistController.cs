@@ -364,9 +364,7 @@ public class ReceptionistController : ApiControllerBase
         var tenant = ReceptionistStore.Instance.GetTenant(tenantId);
         if (tenant == null) return NotFound(new { error = "Tenant not found." });
         var minutesLeft = Math.Max(0, tenant.MinutesLimit - tenant.MinutesUsed);
-        var allowed = !string.Equals(tenant.PlanId, "free", StringComparison.OrdinalIgnoreCase)
-            && !tenant.PaymentFailed
-            && minutesLeft > 0;
+        var allowed = tenant.HasActiveEntitlement(DateTime.UtcNow);
         return Ok(new ReceptionistUsageDto
         {
             Allowed = allowed,
