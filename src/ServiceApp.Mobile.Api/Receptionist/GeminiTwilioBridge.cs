@@ -502,6 +502,7 @@ namespace RoyalApps.Areas.api.Receptionist
 
                 var sid = Environment.GetEnvironmentVariable("Integrations__Twilio__AccountSid");
                 if (string.IsNullOrWhiteSpace(sid)) sid = Environment.GetEnvironmentVariable("TWILIO_ACCOUNT_SID");
+                if (string.IsNullOrWhiteSpace(sid)) sid = System.Configuration.ConfigurationManager.AppSettings["Integrations:Twilio:AccountSid"];
                 if (string.IsNullOrWhiteSpace(sid)) sid = System.Configuration.ConfigurationManager.AppSettings["TwilioAccountSid"];
 
                 var token = Environment.GetEnvironmentVariable("Integrations__Twilio__AuthToken");
