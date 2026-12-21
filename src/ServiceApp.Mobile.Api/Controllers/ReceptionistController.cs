@@ -15,6 +15,12 @@ public class ReceptionistController : ApiControllerBase
     private static bool HasPaidSubscription(ReceptionistTenantRecord tenant)
         => tenant != null && tenant.HasActiveEntitlement(DateTime.UtcNow);
 
+    private static bool HasActiveRecurringSubscription(ReceptionistTenantRecord tenant)
+        => tenant != null && !tenant.HasNativeOneOffPlan
+            && !string.IsNullOrWhiteSpace(tenant.StripeSubscriptionId)
+            && tenant.StripeSubscriptionId.StartsWith("sub_", StringComparison.Ordinal)
+            && tenant.HasActiveEntitlement(DateTime.UtcNow);
+
     private Stripe.StripeClient CreateStripeClient()
     {
         var cfg = HttpContext.RequestServices.GetRequiredService<IConfiguration>();
@@ -389,6 +395,10 @@ public class ReceptionistController : ApiControllerBase
     {
         var tenant = ReceptionistStore.Instance.GetTenant(tenantId);
         if (tenant == null) return NotFound(new { error = "tenant_not_found" });
+        if (HasActiveRecurringSubscription(tenant))
+            return Conflict(new { error = "recurring_subscription_already_active" });
+        if (HasActiveRecurringSubscription(tenant))
+            return Conflict(new { error = "recurring_subscription_already_active" });
         var plan = ReceptionistStore.FindPlan(req?.Plan ?? "starter", req?.Country);
         if (plan == null) return BadRequest(new { error = "plan_not_available_for_country" });
 
@@ -615,6 +625,7 @@ public class ReceptionistController : ApiControllerBase
                     || paidUntil > tenant.PaidUntilUtc.Value.AddMinutes(1);
                 tenant.StripeCustomerId = subscription.CustomerId ?? tenant.StripeCustomerId;
                 tenant.StripeSubscriptionId = subscription.Id;
+                tenant.HasNativeOneOffPlan = false;
                 tenant.SubscriptionStatus = status;
                 tenant.CancelAtPeriodEnd = subscription.CancelAtPeriodEnd;
                 ActivatePlan(tenant, plan, paidUntil, isNewPeriod,
@@ -685,7 +696,7 @@ public class ReceptionistController : ApiControllerBase
             && tenant.PaidUntilUtc.HasValue && tenant.PaidUntilUtc.Value > DateTime.UtcNow;
         var isOneOffPayment = !string.IsNullOrWhiteSpace(tenant.StripeSubscriptionId)
             && tenant.StripeSubscriptionId.StartsWith("pi_", StringComparison.Ordinal);
-        var isNativeOneOffPlan = isOneOffPayment
+        var isNativeOneOffPlan = tenant.HasNativeOneOffPlan || isOneOffPayment
             || (string.IsNullOrWhiteSpace(tenant.StripeSubscriptionId)
                 && tenant.ProcessedStripePaymentIntentIds != null
                 && tenant.ProcessedStripePaymentIntentIds.Count > 0);
@@ -922,6 +933,7 @@ public class ReceptionistController : ApiControllerBase
             var isNewPeriod = !tenant.PaidUntilUtc.HasValue ||
                 periodEnd.Value > tenant.PaidUntilUtc.Value.AddMinutes(1);
             tenant.StripeSubscriptionId = (string)invoice["subscription"] ?? tenant.StripeSubscriptionId;
+            tenant.HasNativeOneOffPlan = false;
             tenant.StripeCustomerId = (string)invoice["customer"] ?? tenant.StripeCustomerId;
             tenant.SubscriptionStatus = "active";
             var invoiceCountry = (string)invoice["metadata"]?["country"] ?? tenant.Country;
@@ -947,6 +959,7 @@ public class ReceptionistController : ApiControllerBase
         var status = (string)subscription["status"] ?? "unknown";
         var periodEnd = UnixToUtc(subscription["current_period_end"]);
         tenant.StripeSubscriptionId = (string)subscription["id"] ?? tenant.StripeSubscriptionId;
+        tenant.HasNativeOneOffPlan = false;
         tenant.StripeCustomerId = (string)subscription["customer"] ?? tenant.StripeCustomerId;
         tenant.SubscriptionStatus = status;
         tenant.CancelAtPeriodEnd = subscription["cancel_at_period_end"]?.ToObject<bool>() ?? false;
