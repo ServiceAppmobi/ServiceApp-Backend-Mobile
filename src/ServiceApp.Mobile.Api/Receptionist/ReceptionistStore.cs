@@ -499,6 +499,37 @@ END";
             }
         }
 
+        public List<ReceptionistTenantRecord> GetTenantsDueForDeprovisioning(DateTime utcNow)
+        {
+            EnsureSchema();
+            ThrowIfSqlUnavailable();
+            if (!_sqlAvailable)
+                return _memTenants.Values.Where(t => t != null && t.IsDeprovisioningDue(utcNow)).ToList();
+
+            var tenants = new List<ReceptionistTenantRecord>();
+            using (var conn = new SqlConnection(GetConnectionStringWithTimeout()))
+            {
+                conn.Open();
+                const string sql = @"
+SELECT *
+FROM dbo.ReceptionistTenants
+WHERE ISNULL(PlanId, 'free') <> 'free'
+  AND (
+       SubscriptionStatus IN ('canceled', 'unpaid', 'incomplete_expired')
+       OR ((CancelAtPeriodEnd = 1 OR SubscriptionStatus = 'past_due')
+           AND PaidUntilUtc IS NOT NULL AND PaidUntilUtc <= @now)
+  );";
+                using (var cmd = new SqlCommand(sql, conn))
+                {
+                    cmd.CommandTimeout = SqlCommandTimeoutSeconds;
+                    cmd.Parameters.AddWithValue("@now", utcNow);
+                    using (var reader = cmd.ExecuteReader())
+                        while (reader.Read()) tenants.Add(ReadTenant(reader));
+                }
+            }
+            return tenants;
+        }
+
         public ReceptionistTenantRecord GetTenantByOwner(string ownerUserId)
         {
             if (string.IsNullOrWhiteSpace(ownerUserId)) return null;
