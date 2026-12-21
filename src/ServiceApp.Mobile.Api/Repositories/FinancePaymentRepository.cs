@@ -194,11 +194,15 @@ public class PaymentRepository : IPaymentRepository
         do
         {
             var prices = pricesApi.List(priceOptions);
-            price = prices.Data.FirstOrDefault(x => x.Active == true && x.Type == "one_time" && x.UnitAmount.HasValue);
+            price = prices.Data.FirstOrDefault(x => x.Active == true && x.Type == "one_time" &&
+                (x.UnitAmountDecimal.HasValue || x.UnitAmount.HasValue));
             if (price != null || prices.Data.Count == 0) break;
             priceOptions.StartingAfter = prices.Data.Last().Id;
         } while (true);
-        return price == null ? null : new AcceptancePrice(price.UnitAmount.Value, price.Currency, product.Id, price.Id);
+        var amountMinor = price == null ? 0L : price.UnitAmountDecimal.HasValue
+            ? (long)decimal.Truncate(price.UnitAmountDecimal.Value)
+            : price.UnitAmount.GetValueOrDefault();
+        return price == null ? null : new AcceptancePrice(amountMinor, price.Currency, product.Id, price.Id);
     }
 
     private static Dictionary<string, string> AcceptanceMetadata(Guid providerContactId, Guid orderId, string countryName, string method)
