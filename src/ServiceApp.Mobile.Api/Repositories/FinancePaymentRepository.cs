@@ -270,7 +270,7 @@ public class PaymentRepository : IPaymentRepository
             status = pixIntent.Status,
             pixCode = display?["data"]?.ToString() ?? string.Empty,
             qrImageUrl = display?["image_url_png"]?.ToString() ?? display?["image_url_svg"]?.ToString(),
-            expiresAt = display?["expires_at"]?.Value<long?>(),
+            expiresAt = display?["expires_at"]?.ToObject<long?>(),
             amount = pixIntent.Amount,
             currency = pixIntent.Currency
         };
