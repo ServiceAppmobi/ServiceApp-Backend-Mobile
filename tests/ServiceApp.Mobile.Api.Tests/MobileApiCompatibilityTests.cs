@@ -66,7 +66,7 @@ public class MobileApiCompatibilityTests : IClassFixture<MobileApiCompatibilityT
         var pdfType = typeof(Program).Assembly.GetType("RoyalApps.Repositories.QuotePdf", throwOnError: true)!;
         var create = pdfType.GetMethod("Create", System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)!;
         var content = System.Text.Encoding.Latin1.GetString((byte[])create.Invoke(null, new object[] { request })!);
-        var pageCount = System.Text.RegularExpressions.Regex.Match(content, @"/Count (\\d+)");
+        var pageCount = System.Text.RegularExpressions.Regex.Match(content, @"/Count (\d+)");
 
         Assert.True(pageCount.Success);
         Assert.True(int.Parse(pageCount.Groups[1].Value) > 3);
