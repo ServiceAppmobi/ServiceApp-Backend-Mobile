@@ -1,3 +1,5 @@
+using Newtonsoft.Json;
+
 namespace RoyalApps.Areas.api.Models.AccountModel;
 
 public class UserProfileExtend
@@ -56,6 +58,7 @@ public class UploadUserPhoto
 public class ServiceEnabledResponse
 {
     // Android and iOS legacy clients deserialize this field as "value".
+    [JsonProperty("value")]
     public bool Value { get; set; }
 }
 
