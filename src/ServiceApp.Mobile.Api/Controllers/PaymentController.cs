@@ -271,7 +271,7 @@ public class PaymentController : ApiControllerBase
         {
             var intent = await _paymentRepository.CreatePromotionPaymentIntentAsync(
                 customerId, providerId, campaignId, request.ServiceId, request.RecipientCount,
-                radiusKm, totalMinor, currency, price.PriceId, validUntil, campaignId, ct);
+                radiusKm, totalMinor, currency, price.PriceId, validUntil, campaignId, null, ct);
             var ephemeralKey = await _paymentRepository.CreateEphemeralKeyAsync(customerId, ct);
             return Ok(new
             {
