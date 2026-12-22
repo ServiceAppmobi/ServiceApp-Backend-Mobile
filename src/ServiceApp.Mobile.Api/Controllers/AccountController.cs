@@ -289,7 +289,14 @@ public class AccountController : ApiControllerBase
         if (userDetail == null || !Guid.TryParse(userDetail.UserIdCrm, out var contactId))
             return ErrorResponse(CommonConsts.E501, HttpStatusCode.Unauthorized);
 
+        if (!string.IsNullOrWhiteSpace(userDetail.StripeCustomerId))
+            return Ok(new { stripeCustomerId = userDetail.StripeCustomerId });
+
         var customerId = await _accountRepository.AddUserToStripeAsync(contactId, ct);
+        if (string.IsNullOrWhiteSpace(customerId))
+            return ErrorResponse(CommonConsts.E556, HttpStatusCode.BadGateway);
+
+        _userDetailsRepository.SetStripeCustomerId(UserId, customerId);
         return Ok(new { stripeCustomerId = customerId });
     }
 
