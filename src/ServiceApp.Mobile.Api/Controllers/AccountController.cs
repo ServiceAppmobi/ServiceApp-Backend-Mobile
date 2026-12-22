@@ -269,6 +269,33 @@ public class AccountController : ApiControllerBase
     }
 
     [HttpGet]
+    [ApiAuthorize(AccountType.ServiceProvider)]
+    [Route("/api/Account/service-area")]
+    public IActionResult GetServiceArea()
+    {
+        var details = _userDetailsRepository.GetByUserId(UserId);
+        if (details == null || !Guid.TryParse(details.UserIdCrm, out var contactId))
+            return ErrorResponse(CommonConsts.E501, HttpStatusCode.Unauthorized);
+        return Ok(_accountRepository.GetServiceArea(contactId));
+    }
+
+    [HttpPut]
+    [ApiAuthorize(AccountType.ServiceProvider)]
+    [Route("/api/Account/service-area")]
+    public IActionResult UpdateServiceArea([FromBody] ServiceAreaUpdateRequest request)
+    {
+        var details = _userDetailsRepository.GetByUserId(UserId);
+        if (details == null || !Guid.TryParse(details.UserIdCrm, out var contactId))
+            return ErrorResponse(CommonConsts.E501, HttpStatusCode.Unauthorized);
+
+        var result = _accountRepository.UpdateServiceArea(contactId, request);
+        if (result == null || !result.IsSuccess)
+            return BadRequest(result?.ErrorMessage ?? new ErrorMessage { Code = CommonConsts.E502, Message = "Service area could not be updated." });
+
+        return Ok(_accountRepository.GetServiceArea(contactId));
+    }
+
+    [HttpGet]
     [ApiAuthorize]
     [Route("/api/Account/contact/serviceEnabled")]
     public IActionResult GetServiceEnabled()
