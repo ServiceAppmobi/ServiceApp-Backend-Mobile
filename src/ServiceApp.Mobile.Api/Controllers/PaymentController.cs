@@ -182,6 +182,122 @@ public class PaymentController : ApiControllerBase
 
     [HttpPost]
     [ApiAuthorize(AccountType.ServiceProvider)]
+    [Route("/api/Payment/promotion-checkout")]
+    public async Task<IActionResult> CreatePromotionCheckout([FromBody] PromotionCheckoutRequest request, CancellationToken ct)
+    {
+        if (request == null || request.ServiceId == Guid.Empty || request.RecipientCount < 10 ||
+            request.RecipientCount > 1000 || request.ExpectedTotalAmountMinor <= 0 ||
+            string.IsNullOrWhiteSpace(request.ExpectedCurrency) ||
+            string.IsNullOrWhiteSpace(request.IdempotencyKey) ||
+            !Guid.TryParse(request.IdempotencyKey, out var campaignGuid) ||
+            !request.ExpectedPaymentRequired)
+            return ErrorResponse(CommonConsts.E502, HttpStatusCode.BadRequest);
+
+        if (!TryGetProviderContact(out var providerId))
+            return ErrorResponse(CommonConsts.E501, HttpStatusCode.Unauthorized);
+
+        var profile = _accountRepository.GetUserData(providerId, Culture);
+        if (profile == null || string.IsNullOrWhiteSpace(profile.Country))
+            return ErrorResponse(CommonConsts.E560, HttpStatusCode.BadRequest);
+
+        var area = _accountRepository.GetServiceArea(providerId);
+        var radiusKm = area?.radiusKm ?? area?.distance ?? 10d;
+        if (!double.IsFinite(radiusKm) || radiusKm <= 0 || radiusKm > 1000)
+            return ErrorResponse(CommonConsts.E502, HttpStatusCode.BadRequest);
+
+        var eligible = _serviceRepository.GetPromotionRecipients(providerId, radiusKm, request.RecipientCount);
+        if (eligible.Count < request.RecipientCount)
+            return Conflict(new
+            {
+                status = "quote_conflict",
+                campaignId = (string)null,
+                recipientCount = eligible.Count,
+                message = "The eligible audience changed. Refresh the promotion quote before checkout."
+            });
+
+        var price = await _paymentRepository.GetPromotionPriceInfoAsync(profile.Country, ct);
+        if (price == null || price.AmountMinor <= 0 || string.IsNullOrWhiteSpace(price.CurrencyCode))
+            return StatusCode(StatusCodes.Status503ServiceUnavailable, new
+            {
+                status = "payment_unavailable",
+                paymentAvailable = false,
+                message = "No active Service Promotion price is configured for this country."
+            });
+
+        var currency = price.CurrencyCode.ToUpperInvariant();
+        var totalMinor = checked(price.AmountMinor * request.RecipientCount);
+        var minimumTotal = price.AmountMinor * 10L;
+        var configuredMinimum = _configuration[$"Promotion:MinimumTotalAmountMinor:{currency}"];
+        if (long.TryParse(configuredMinimum, NumberStyles.Integer, CultureInfo.InvariantCulture, out var configuredMinor) && configuredMinor > minimumTotal)
+            minimumTotal = configuredMinor;
+        if (currency is "EUR" or "USD" or "CAD" or "GBP")
+            minimumTotal = Math.Max(minimumTotal, 250L);
+        else if (currency == "PLN")
+            minimumTotal = Math.Max(minimumTotal, 1000L);
+        else if (currency == "MXN")
+            minimumTotal = Math.Max(minimumTotal, 5000L);
+
+        var minRecipients = (int)Math.Max(10L, (minimumTotal + price.AmountMinor - 1L) / price.AmountMinor);
+        if (request.RecipientCount < minRecipients ||
+            totalMinor != request.ExpectedTotalAmountMinor ||
+            !string.Equals(currency, request.ExpectedCurrency, StringComparison.OrdinalIgnoreCase) ||
+            (!string.IsNullOrWhiteSpace(request.ExpectedPriceId) &&
+             !string.Equals(price.PriceId, request.ExpectedPriceId, StringComparison.Ordinal)))
+        {
+            return Conflict(new
+            {
+                status = "quote_conflict",
+                recipientCount = eligible.Count,
+                unitAmountMinor = price.AmountMinor,
+                totalAmountMinor = totalMinor,
+                minimumTotalAmountMinor = minimumTotal,
+                minRecipients,
+                currency = currency.ToLowerInvariant(),
+                priceId = price.PriceId,
+                message = "The promotion price or minimum audience changed. Refresh the quote before checkout."
+            });
+        }
+
+        var customerId = await EnsureStripeCustomerAsync(providerId, ct);
+        if (string.IsNullOrWhiteSpace(customerId))
+            return StatusCode(StatusCodes.Status502BadGateway,
+                new { status = "error", message = "Could not create a Stripe customer for this account." });
+
+        var campaignId = campaignGuid.ToString();
+        var validUntil = DateTime.UtcNow.AddDays(5);
+        try
+        {
+            var intent = await _paymentRepository.CreatePromotionPaymentIntentAsync(
+                customerId, providerId, campaignId, request.ServiceId, request.RecipientCount,
+                radiusKm, totalMinor, currency, price.PriceId, validUntil, campaignId, ct);
+            var ephemeralKey = await _paymentRepository.CreateEphemeralKeyAsync(customerId, ct);
+            return Ok(new
+            {
+                campaignId,
+                id = campaignId,
+                status = intent.Status,
+                paymentRequired = true,
+                clientSecret = intent.ClientSecret,
+                paymentIntentClientSecret = intent.ClientSecret,
+                publishableKey = _configuration["AppSettings:StripePublishableKey"] ?? _configuration["Stripe:PublishableKey"],
+                currency = currency,
+                totalAmountMinor = totalMinor,
+                amountMinor = totalMinor,
+                customer = new { id = customerId, ephemeralKeySecret = ephemeralKey },
+                customerId,
+                ephemeralKeySecret = ephemeralKey,
+                validUntil
+            });
+        }
+        catch (StripeException ex)
+        {
+            return StatusCode(StatusCodes.Status502BadGateway,
+                new { status = "error", message = ex.Message });
+        }
+    }
+
+    [HttpPost]
+    [ApiAuthorize(AccountType.ServiceProvider)]
     [Route("/api/Payment/create-promotion-payment-intent")]
     public async Task<IActionResult> CreatePromotionPaymentIntent([FromBody] SendServicePromotionRequest request, CancellationToken ct)
     {
