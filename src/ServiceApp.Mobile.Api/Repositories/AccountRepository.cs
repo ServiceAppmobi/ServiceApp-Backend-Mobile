@@ -135,7 +135,68 @@ public class AccountRepository : IAccountRepository
 
     public ServiceEnabledResponse GetServiceEnabled(Guid contactId)
     {
-        return new ServiceEnabledResponse { Value = true };
+        var service = _crmFactory.CreateOrganizationService();
+        var contact = service.Retrieve("contact", contactId, new ColumnSet("new_orderacceptingfee", "new_kraj"));
+        var response = new ServiceEnabledResponse
+        {
+            Value = contact.GetAttributeValue<bool?>("new_orderacceptingfee") == true
+        };
+
+        var countryRef = contact.GetAttributeValue<EntityReference>("new_kraj");
+        if (countryRef == null)
+            return response;
+
+        var stripeKey = _configuration["AppSettings:StripeSecretKey"] ?? _configuration["Stripe:SecretKey"];
+        if (string.IsNullOrWhiteSpace(stripeKey) || stripeKey.Contains("REPLACE_ON_SERVER", StringComparison.OrdinalIgnoreCase))
+            return response;
+
+        var country = service.Retrieve("new_panstwo", countryRef.Id, new ColumnSet("new_name"));
+        var countryName = country.GetAttributeValue<string>("new_name");
+        if (string.IsNullOrWhiteSpace(countryName))
+            return response;
+
+        var stripe = new StripeClient(stripeKey);
+        var products = new ProductService(stripe).List(new ProductListOptions { Limit = 50 });
+        var product = products.Data.FirstOrDefault(p =>
+            !string.IsNullOrWhiteSpace(p.Name) && p.Name.Length >= 3 &&
+            p.Name.Substring(0, 3) == "ASR" &&
+            string.Equals(p.UnitLabel, countryName, StringComparison.OrdinalIgnoreCase));
+        if (product == null)
+            return response;
+
+        var prices = new PriceService(stripe).List(new PriceListOptions
+        {
+            Product = product.Id,
+            Active = true,
+            Limit = 20
+        });
+        var price = prices.Data.OrderByDescending(p => p.Created).FirstOrDefault();
+        if (price?.UnitAmountDecimal == null)
+            return response;
+
+        var currency = price.Currency?.ToUpperInvariant();
+        response.Currency = CurrencySymbol(currency);
+        var amount = price.UnitAmountDecimal.Value;
+        response.Price = ZeroDecimalCurrencies.Contains(currency ?? string.Empty)
+            ? amount.ToString(CultureInfo.InvariantCulture)
+            : (amount / 100m).ToString(CultureInfo.InvariantCulture);
+        return response;
+    }
+
+    private static readonly HashSet<string> ZeroDecimalCurrencies = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "BIF", "CLP", "DJF", "GNF", "JPY", "KMF", "KRW", "MGA", "PYG", "RWF",
+        "UGX", "VND", "VUV", "XAF", "XOF", "XPF"
+    };
+
+    private static string CurrencySymbol(string currencyCode)
+    {
+        if (string.IsNullOrWhiteSpace(currencyCode)) return null;
+        return CultureInfo.GetCultures(CultureTypes.SpecificCultures)
+            .Select(c => { try { return new RegionInfo(c.Name); } catch { return null; } })
+            .Where(r => r != null && string.Equals(r.ISOCurrencySymbol, currencyCode, StringComparison.OrdinalIgnoreCase))
+            .Select(r => r.CurrencySymbol)
+            .FirstOrDefault();
     }
 
     public BaseOperationResult SendPasswordResetSms(Guid contactId, string login, string email, string newPassword, CultureInfo culture)
