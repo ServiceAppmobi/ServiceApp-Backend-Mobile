@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Net;
 using Stripe;
 using AccountType = RoyalApps.Areas.api.Models.AccountModel.AccountType;
@@ -591,20 +592,56 @@ public class PaymentController : ApiControllerBase
     }
 
     [HttpGet]
-    [ApiAuthorize]
+    [ApiAuthorize(AccountType.ServiceProvider)]
     [Route("/api/Payment/promotion-policy")]
-    public IActionResult GetPromotionPolicy()
+    public async Task<IActionResult> GetPromotionPolicy(CancellationToken ct)
     {
-        // Promotion campaign quote/checkout/webhook persistence is not yet
-        // implemented in this parallel API. Do not advertise a payable feature.
+        if (!TryGetProviderContact(out var contactId))
+            return ErrorResponse(CommonConsts.E501, HttpStatusCode.Unauthorized);
+
+        var profile = _accountRepository.GetUserData(contactId, Culture);
+        var price = string.IsNullOrWhiteSpace(profile?.Country)
+            ? null
+            : await _paymentRepository.GetPromotionPriceInfoAsync(profile.Country, ct);
+        if (price == null || price.AmountMinor <= 0 || string.IsNullOrWhiteSpace(price.CurrencyCode))
+        {
+            return Ok(new
+            {
+                enabled = false,
+                minRecipients = 10,
+                minimumTotalAmountMinor = 0,
+                unitAmountMinor = 0,
+                paymentRequired = true,
+                paymentAvailable = false,
+                currency = (string)null,
+                currencyDecimals = 2
+            });
+        }
+
+        var currency = price.CurrencyCode.ToUpperInvariant();
+        var minimumTotal = price.AmountMinor * 10L;
+        var configuredMinimum = _configuration[$"Promotion:MinimumTotalAmountMinor:{currency}"];
+        if (long.TryParse(configuredMinimum, NumberStyles.Integer, CultureInfo.InvariantCulture, out var configuredMinor) && configuredMinor > minimumTotal)
+            minimumTotal = configuredMinor;
+        if (currency is "EUR" or "USD" or "CAD" or "GBP")
+            minimumTotal = Math.Max(minimumTotal, 250L);
+        else if (currency == "PLN")
+            minimumTotal = Math.Max(minimumTotal, 1000L);
+        else if (currency == "MXN")
+            minimumTotal = Math.Max(minimumTotal, 5000L);
+
+        var decimals = currency is "BIF" or "CLP" or "DJF" or "GNF" or "HUF" or "JPY" or "KMF" or "KRW" or
+            "MGA" or "PYG" or "RWF" or "UGX" or "VND" or "VUV" or "XAF" or "XOF" or "XPF" ? 0 : 2;
         return Ok(new
         {
-            enabled = false,
-            reason = "promotion_checkout_not_configured",
-            minRadiusKm = 1,
-            maxRadiusKm = 50,
-            defaultRadiusKm = 10,
-            currency = (string)null
+            enabled = true,
+            minRecipients = 10,
+            minimumTotalAmountMinor = minimumTotal,
+            unitAmountMinor = price.AmountMinor,
+            paymentRequired = true,
+            paymentAvailable = true,
+            currency = currency.ToLowerInvariant(),
+            currencyDecimals = decimals
         });
     }
 
