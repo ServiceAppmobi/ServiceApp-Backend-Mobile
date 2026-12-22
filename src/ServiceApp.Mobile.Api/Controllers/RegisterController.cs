@@ -6,6 +6,8 @@ using RoyalApps.Areas.api.Consts;
 using RoyalApps.Areas.api.Filters;
 using RoyalApps.Areas.API.Models;
 using RoyalApps.Repositories;
+using RoyalApps.Infrastructure.Identity;
+using RoyalApps.Infrastructure.Auth;
 
 namespace RoyalApps.Areas.API;
 
@@ -13,35 +15,61 @@ namespace RoyalApps.Areas.API;
 public class RegisterController : ApiControllerBase
 {
     private readonly IRegisterRepository _registerRepository;
+    private readonly ILegacyIdentityService _identityService;
+    private readonly IUserDetailsRepository _userDetailsRepository;
+    private readonly IHomeAccountLookupRepository _homeRepository;
+    private readonly IOAuthTokenService _tokenService;
 
-    public RegisterController(IRegisterRepository registerRepository)
+    public RegisterController(
+        IRegisterRepository registerRepository,
+        ILegacyIdentityService identityService,
+        IUserDetailsRepository userDetailsRepository,
+        IHomeAccountLookupRepository homeRepository,
+        IOAuthTokenService tokenService)
     {
         _registerRepository = registerRepository;
+        _identityService = identityService;
+        _userDetailsRepository = userDetailsRepository;
+        _homeRepository = homeRepository;
+        _tokenService = tokenService;
+    }
+
+    private async Task<IActionResult> IssueRegistrationToken(string login, CancellationToken ct)
+    {
+        var user = await _identityService.FindByNameAsync(login, ct);
+        if (user == null) return StatusCode(500, new { message = "Registration completed but the account could not be loaded." });
+        var details = _userDetailsRepository.GetByUserId(user.Id);
+        if (details == null) return StatusCode(500, new { message = "Registration completed but the CRM account mapping is missing." });
+        var account = _homeRepository.GetUserCrmAccountType(user.UserName);
+        return Ok(_tokenService.CreateToken(user.Id, user.UserName, account.id));
     }
 
     [HttpPost]
     public async Task<IActionResult> RegisterCustomerInSql([FromBody] RegisterModel request, CancellationToken ct)
     {
+        if (request == null) return ErrorResponse(CommonConsts.E502, HttpStatusCode.BadRequest);
         var result = await _registerRepository.RegisterCustomerAsync(request, Culture, ct);
-        return result.IsSuccess ? NoContent() : BadRequest(result.ErrorMessage);
+        return result.IsSuccess ? await IssueRegistrationToken(request.login, ct) : BadRequest(result.ErrorMessage);
     }
 
     [HttpPost]
     public async Task<IActionResult> RegisterCustomer([FromBody] RegisterModel request, CancellationToken ct)
     {
+        if (request == null) return ErrorResponse(CommonConsts.E502, HttpStatusCode.BadRequest);
         var result = await _registerRepository.RegisterCustomerAsync(request, Culture, ct);
-        return result.IsSuccess ? NoContent() : BadRequest(result.ErrorMessage);
+        return result.IsSuccess ? await IssueRegistrationToken(request.login, ct) : BadRequest(result.ErrorMessage);
     }
 
     [HttpPost]
     public async Task<IActionResult> RegisterServiceProvider([FromBody] RegisterServiceProviderModel request, CancellationToken ct)
     {
+        if (request == null) return ErrorResponse(CommonConsts.E502, HttpStatusCode.BadRequest);
         var result = await _registerRepository.RegisterServiceProviderAsync(request, Culture, ct);
-        return result.IsSuccess ? NoContent() : BadRequest(result.ErrorMessage);
+        return result.IsSuccess ? await IssueRegistrationToken(request.login, ct) : BadRequest(result.ErrorMessage);
     }
 
     [HttpPost]
-    public IActionResult AccountVerification([FromBody] SMSVerification request)
+    public async Task<IActionResult> AccountVerification([FromBody] SMSVerification request, CancellationToken ct)
     {
         if (request == null || string.IsNullOrWhiteSpace(request.phone))
         {
@@ -49,7 +77,7 @@ public class RegisterController : ApiControllerBase
         }
 
         var code = RandomNumberGenerator.GetInt32(1000, 9999).ToString();
-        var result = _registerRepository.SaveSmsVerificationCode(request.phone, code, Culture);
+        var result = await _registerRepository.SaveSmsVerificationCodeAsync(request.phone, code, Culture, ct);
         return result.IsSuccess ? NoContent() : BadRequest(result.ErrorMessage);
     }
 
