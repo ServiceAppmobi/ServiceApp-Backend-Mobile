@@ -498,8 +498,23 @@ public class ServiceRepository : IServiceRepository
                     new ConditionExpression("new_lnggeo", ConditionOperator.NotNull)
                 }
             },
-            TopCount = 5000
-        }).Entities;
+            PageInfo = new PagingInfo { Count = 5000, PageNumber = 1 }
+        };
+
+        // The legacy implementation evaluates every contact with coordinates.
+        // Use Dataverse paging instead of silently truncating the audience at 5,000.
+        var contacts = new List<Entity>();
+        EntityCollection contactPage;
+        do
+        {
+            contactPage = service.RetrieveMultiple(contactQuery);
+            contacts.AddRange(contactPage.Entities);
+            if (contactPage.MoreRecords)
+            {
+                contactQuery.PageInfo.PageNumber++;
+                contactQuery.PageInfo.PagingCookie = contactPage.PagingCookie;
+            }
+        } while (contactPage.MoreRecords);
 
         var recipients = new List<PromotionRecipientModel>();
         foreach (var contact in contacts)
