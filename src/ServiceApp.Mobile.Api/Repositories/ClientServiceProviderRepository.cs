@@ -893,7 +893,7 @@ public class ServiceRepository : IServiceRepository
             results.Add(new ProviderOpinionModel
             {
                 name = providerName ?? string.Empty,
-                rating = order.GetAttributeValue<OptionSetValue>("new_zadowoleniezuslugi")?.Value ?? 0,
+                rating = CrmValueHelpers.FromCrmRating(order.GetAttributeValue<OptionSetValue>("new_zadowoleniezuslugi")),
                 opinion = annotation?.GetAttributeValue<string>("notetext") ?? string.Empty
             });
         }
