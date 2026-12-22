@@ -24,6 +24,7 @@ public interface IPaymentRepository
     Task<object> ListPaymentMethodsAsync(string stripeCustomerId, CancellationToken ct = default);
     Task<bool> DeleteFirstPaymentMethodAsync(string stripeCustomerId, CancellationToken ct = default);
     Task<StripePriceInfo> GetPriceInfoAsync(string countryName, string stripeCustomerId, CancellationToken ct = default);
+    Task<StripePriceInfo> GetPromotionPriceInfoAsync(string countryName, CancellationToken ct = default);
     Task<PaymentIntent> CreateAcceptancePaymentIntentAsync(string stripeCustomerId, Guid providerId, Guid orderId, string countryName, CancellationToken ct = default);
     Task<string> CreateEphemeralKeyAsync(string stripeCustomerId, CancellationToken ct = default);
     Task<SetupIntent> CreateSetupIntentAsync(string stripeCustomerId, CancellationToken ct = default);
@@ -168,6 +169,62 @@ public class PaymentRepository : IPaymentRepository
             Last4 = card?.Last4,
             CurrencyCode = currency,
             AmountMinor = (long)minorAmount
+        };
+    }
+
+    public async Task<StripePriceInfo> GetPromotionPriceInfoAsync(string countryName, CancellationToken ct = default)
+    {
+        if (string.IsNullOrWhiteSpace(countryName))
+            return null;
+
+        var client = CreateStripeClient();
+        var productService = new ProductService(client);
+        var productOptions = new ProductListOptions { Limit = 100 };
+        Stripe.Product product = null;
+        do
+        {
+            var products = await productService.ListAsync(productOptions, cancellationToken: ct);
+            product = products.Data.FirstOrDefault(x =>
+                x.Active == true &&
+                string.Equals(x.Description, "Service Promotion", StringComparison.OrdinalIgnoreCase) &&
+                string.Equals(x.UnitLabel, countryName, StringComparison.OrdinalIgnoreCase));
+            if (product == null && products.HasMore && products.Data.Count > 0)
+                productOptions.StartingAfter = products.Data[^1].Id;
+            else
+                break;
+        } while (true);
+
+        if (product == null)
+            return null;
+
+        var priceService = new PriceService(client);
+        var prices = await priceService.ListAsync(new PriceListOptions
+        {
+            Product = product.Id,
+            Active = true,
+            Limit = 100
+        }, cancellationToken: ct);
+        var price = prices.Data.Where(x => x.Active == true).OrderByDescending(x => x.Created).FirstOrDefault();
+        if (price == null || string.IsNullOrWhiteSpace(price.Currency))
+            return null;
+
+        var currency = price.Currency.ToUpperInvariant();
+        var amountMinor = price.UnitAmountDecimal ?? (price.UnitAmount.HasValue ? price.UnitAmount.Value : 0m);
+        var zeroDecimalCurrencies = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        {
+            "BIF", "CLP", "DJF", "GNF", "HUF", "JPY", "KMF", "KRW",
+            "MGA", "PYG", "RWF", "UGX", "VND", "VUV", "XAF", "XOF", "XPF"
+        };
+        var decimals = zeroDecimalCurrencies.Contains(currency) ? 0 : 2;
+        var divisor = decimals == 0 ? 1m : 100m;
+        return new StripePriceInfo
+        {
+            Amount = amountMinor / divisor,
+            Currency = currency,
+            CurrencyCode = currency,
+            ProductId = product.Id,
+            PriceId = price.Id,
+            AmountMinor = (long)amountMinor
         };
     }
 
