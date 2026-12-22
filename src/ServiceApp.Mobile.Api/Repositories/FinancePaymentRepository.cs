@@ -26,6 +26,7 @@ public interface ICheckoutRepository
 {
     Task<string> GenerateClientTokenAsync(string customerId = null);
     Task<object> CreateTransactionAsync(BraintreePaymentRequest request);
+    object SearchTransactions(string customerId);
 }
 
 public class FinanceRepository : IFinanceRepository
@@ -165,6 +166,16 @@ public class CheckoutRepository : ICheckoutRepository
             ? new ClientTokenRequest()
             : new ClientTokenRequest { CustomerId = customerId };
         return await gateway.ClientToken.GenerateAsync(req);
+    }
+
+    public object SearchTransactions(string customerId)
+    {
+        if (string.IsNullOrWhiteSpace(customerId))
+            throw new ArgumentException("A Braintree customer ID is required.", nameof(customerId));
+
+        var gateway = CreateGateway();
+        var request = new TransactionSearchRequest().CustomerId.Is(customerId);
+        return gateway.Transaction.Search(request);
     }
 
     public async Task<object> CreateTransactionAsync(BraintreePaymentRequest request)
