@@ -8,6 +8,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Newtonsoft.Json.Linq;
+using Stripe;
 using RoyalApps.Areas.API.Models;
 using RoyalApps.Areas.api.Models.AccountModel;
 using RoyalApps.Areas.api.Models.NotificationsModel;
@@ -75,6 +76,20 @@ public class MobileApiCompatibilityTests : IClassFixture<MobileApiCompatibilityT
         Assert.Equal("Nearby Provider", json["items"]?[0]?["name"]?.ToString());
         Assert.Equal(0, json["items"]?[0]?["openFrom"]?.Value<int>());
         Assert.Equal(24, json["items"]?[0]?["openTo"]?.Value<int>());
+    }
+
+    [Theory]
+    [InlineData("Brasil", "Brazil - Divulgue meus serviços", true)]
+    [InlineData("México", "Mexico - Promociona mis servicios", true)]
+    [InlineData("Poland", "Polska - Promocja usługi", true)]
+    [InlineData("United States", "USA - Service Promotion", true)]
+    [InlineData("Philippines", "Brazil - Divulgue meus serviços", false)]
+    public void PromotionProductLookup_MatchesLocalizedStripeCountryProducts(
+        string countryName, string productName, bool expected)
+    {
+        var product = new Stripe.Product { Active = true, Name = productName };
+
+        Assert.Equal(expected, PaymentRepository.IsPromotionProductForCountry(product, countryName));
     }
 
     [Fact]
