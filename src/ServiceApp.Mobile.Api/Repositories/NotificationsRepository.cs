@@ -152,13 +152,24 @@ public class NotificationsRepository : INotificationsRepository
             return 0;
 
         var service = _crmFactory.CreateOrganizationService();
-        var provider = service.Retrieve("contact", providerContactId, new ColumnSet("firstname", "lastname"));
+        var provider = service.Retrieve("contact", providerContactId, new ColumnSet("firstname", "lastname", "parentcustomerid"));
         var subject = service.Retrieve("subject", serviceId, new ColumnSet("title"));
         var providerName = string.Join(" ", new[]
         {
             provider.GetAttributeValue<string>("firstname"),
             provider.GetAttributeValue<string>("lastname")
         }.Where(x => !string.IsNullOrWhiteSpace(x)));
+        var parent = provider.GetAttributeValue<EntityReference>("parentcustomerid");
+        if (parent?.LogicalName == "account")
+        {
+            try
+            {
+                var accountName = service.Retrieve("account", parent.Id, new ColumnSet("name")).GetAttributeValue<string>("name");
+                if (!string.IsNullOrWhiteSpace(accountName))
+                    providerName = accountName;
+            }
+            catch { }
+        }
         var serviceName = subject.GetAttributeValue<string>("title") ?? string.Empty;
 
         try
@@ -257,7 +268,9 @@ public class NotificationsRepository : INotificationsRepository
             if (!File.Exists(fullPath))
                 throw new FileNotFoundException("Firebase service-account credentials file was not found.", fullPath);
 
-            var app = FirebaseApp.DefaultInstance;
+            FirebaseApp app;
+            try { app = FirebaseApp.DefaultInstance; }
+            catch (InvalidOperationException) { app = null; }
             if (app == null)
                 app = FirebaseApp.Create(new AppOptions { Credential = GoogleCredential.FromFile(fullPath) });
             _firebaseMessaging = FirebaseMessaging.GetMessaging(app);
