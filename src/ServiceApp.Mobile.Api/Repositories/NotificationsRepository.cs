@@ -267,7 +267,8 @@ public class NotificationsRepository : INotificationsRepository
                 return _firebaseMessaging;
 
             var path = _configuration["AppSettings:FirebaseCredentialsPath"]
-                ?? _configuration["Firebase:CredentialsPath"];
+                ?? _configuration["Firebase:CredentialsPath"]
+                ?? _configuration["FirebaseCredentialsPath"];
             if (string.IsNullOrWhiteSpace(path) || path.Contains("REPLACE_ON_SERVER", StringComparison.OrdinalIgnoreCase))
                 throw new InvalidOperationException("FirebaseCredentialsPath is not configured.");
 
