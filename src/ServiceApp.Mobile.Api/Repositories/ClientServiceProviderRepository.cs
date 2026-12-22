@@ -34,7 +34,7 @@ public interface IProviderOrderRepository
     BaseOperationResult AcceptOrder(Guid accountId, Guid orderId);
     BaseOperationResult RejectOrder(Guid accountId, Guid orderId);
     BaseOperationResult MarkOrderAsPaid(Guid contactId, Guid orderId);
-    decimal GetOrderAcceptCost(Guid accountId);
+    OrderAcceptCost GetOrderAcceptCost(Guid contactId);
 }
 
 public class ClientOrderRepository : IClientOrderRepository
@@ -492,5 +492,57 @@ public class ProviderOrderRepository : IProviderOrderRepository
         return new BaseOperationResult(true);
     }
 
-    public decimal GetOrderAcceptCost(Guid accountId) => 0m;
+    public OrderAcceptCost GetOrderAcceptCost(Guid contactId)
+    {
+        var service = _crmFactory.CreateOrganizationService();
+        var accountId = ResolveProviderAccountId(service, contactId);
+        if (!accountId.HasValue)
+            return null;
+
+        var account = service.Retrieve("account", accountId.Value, new ColumnSet("new_cennik"));
+        var priceList = account.GetAttributeValue<EntityReference>("new_cennik");
+        if (priceList == null)
+            return null;
+
+        var priceLevels = service.RetrieveMultiple(new QueryExpression("productpricelevel")
+        {
+            ColumnSet = new ColumnSet("amount", "productid", "transactioncurrencyid"),
+            Criteria = new FilterExpression
+            {
+                Conditions =
+                {
+                    new ConditionExpression("pricelevelid", ConditionOperator.Equal, priceList.Id),
+                    new ConditionExpression("productid", ConditionOperator.NotNull)
+                }
+            },
+            TopCount = 100
+        }).Entities;
+
+        foreach (var level in priceLevels)
+        {
+            var productRef = level.GetAttributeValue<EntityReference>("productid");
+            if (productRef == null) continue;
+            var product = service.Retrieve("product", productRef.Id, new ColumnSet("name"));
+            if (!string.Equals(product.GetAttributeValue<string>("name"), "Akceptacja zlecenia usługi", StringComparison.Ordinal))
+                continue;
+
+            var amount = level.GetAttributeValue<Money>("amount")?.Value;
+            var currencyRef = level.GetAttributeValue<EntityReference>("transactioncurrencyid");
+            if (!amount.HasValue || currencyRef == null)
+                return null;
+
+            var currency = service.Retrieve("transactioncurrency", currencyRef.Id, new ColumnSet("isocurrencycode"))
+                .GetAttributeValue<string>("isocurrencycode");
+            if (string.IsNullOrWhiteSpace(currency))
+                return null;
+
+            return new OrderAcceptCost
+            {
+                Price = Math.Round(amount.Value, 2, MidpointRounding.AwayFromZero) * 100m,
+                Currency = currency
+            };
+        }
+
+        return null;
+    }
 }
