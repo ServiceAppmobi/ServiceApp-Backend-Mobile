@@ -273,7 +273,7 @@ public class AccountRepository : IAccountRepository
 
         var account = service.Retrieve("account", accountId.Value, new ColumnSet("new_obszardzialalnosci"));
         var selectedValue = account.GetAttributeValue<OptionSetValue>("new_obszardzialalnosci")?.Value;
-        var options = GetServiceAreaOptions(service);
+        var options = GetServiceAreaOptions(service).Options;
         var selected = options.Options.FirstOrDefault(x => x.Value == selectedValue);
         var label = selected?.Label?.UserLocalizedLabel?.Label ??
             selected?.Label?.LocalizedLabels?.FirstOrDefault()?.Label;
