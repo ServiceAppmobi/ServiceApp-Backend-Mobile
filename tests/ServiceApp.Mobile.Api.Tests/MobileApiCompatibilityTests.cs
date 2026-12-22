@@ -8,6 +8,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Newtonsoft.Json.Linq;
 using RoyalApps.Areas.API.Models;
+using RoyalApps.Areas.api.Models.AccountModel;
 using RoyalApps.Infrastructure.Identity;
 using RoyalApps.Repositories;
 
@@ -20,6 +21,15 @@ public class MobileApiCompatibilityTests : IClassFixture<MobileApiCompatibilityT
     public MobileApiCompatibilityTests(TestWebAppFactory factory)
     {
         _factory = factory;
+    }
+
+    [Fact]
+    public void ServiceEnabledResponse_UsesLegacyValueJsonProperty()
+    {
+        var json = Newtonsoft.Json.JsonConvert.SerializeObject(new ServiceEnabledResponse { Value = true });
+        var parsed = JObject.Parse(json);
+        Assert.True(parsed["value"]?.Value<bool>());
+        Assert.Null(parsed["serviceEnabled"]);
     }
 
     [Fact]
