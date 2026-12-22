@@ -656,6 +656,10 @@ public class ProviderOrderRepository : IProviderOrderRepository
         if (!accountId.HasValue)
             return new List<OrderSummaryModel>();
 
+        var providerContact = service.Retrieve("contact", contactId,
+            new ColumnSet("new_latgeo", "new_lnggeo", "new_oplatazaprzyjeciezlecenia"));
+        var contactPaymentRequired = providerContact.GetAttributeValue<bool?>("new_oplatazaprzyjeciezlecenia") == true;
+
         if (statusCode == 1 && accepted == false)
         {
             // Legacy pending requests are not plain unassigned orders. Each
@@ -694,7 +698,11 @@ public class ProviderOrderRepository : IProviderOrderRepository
                     && (infoAccepted == false || (infoAccepted == true && paymentStarted == true));
 
                 if (stillPending)
-                    pending.Add(ClientOrderRepository.MapOrder(service, order));
+                {
+                    var model = ClientOrderRepository.MapOrder(service, order);
+                    EnrichProviderOrder(service, order, model, providerContact, contactPaymentRequired);
+                    pending.Add(model);
+                }
             }
 
             return pending.OrderByDescending(x => x.CreatedOn).ToList();
@@ -720,7 +728,45 @@ public class ProviderOrderRepository : IProviderOrderRepository
             query.Criteria.AddCondition("new_panstwo", ConditionOperator.NotNull);
 
         query.AddOrder("new_datarozpoczeciazlecenia", OrderType.Descending);
-        return service.RetrieveMultiple(query).Entities.Select(e => ClientOrderRepository.MapOrder(service, e)).ToList();
+        return service.RetrieveMultiple(query).Entities.Select(e =>
+        {
+            var model = ClientOrderRepository.MapOrder(service, e);
+            EnrichProviderOrder(service, e, model, providerContact, contactPaymentRequired);
+            return model;
+        }).ToList();
+    }
+
+    private static void EnrichProviderOrder(
+        IOrganizationService service, Entity order, OrderSummaryModel model,
+        Entity providerContact, bool contactPaymentRequired)
+    {
+        model.distanceToCustomer = GetDistanceString(
+            order.GetAttributeValue<string>("new_latgeo"),
+            order.GetAttributeValue<string>("new_lnggeo"),
+            providerContact.GetAttributeValue<string>("new_latgeo"),
+            providerContact.GetAttributeValue<string>("new_lnggeo"));
+
+        var country = order.GetAttributeValue<EntityReference>("new_panstwo");
+        if (!contactPaymentRequired || country == null)
+        {
+            model.isPaymentRequired = false;
+            return;
+        }
+
+        var countryEntity = service.Retrieve("new_panstwo", country.Id, new ColumnSet("new_servicefee"));
+        model.isPaymentRequired = countryEntity.GetAttributeValue<bool?>("new_servicefee") == true;
+    }
+
+    private static string GetDistanceString(string customerLat, string customerLng, string providerLat, string providerLng)
+    {
+        var cLat = ParseCoordinate(customerLat);
+        var cLng = ParseCoordinate(customerLng);
+        var pLat = ParseCoordinate(providerLat);
+        var pLng = ParseCoordinate(providerLng);
+        if (!cLat.HasValue || !cLng.HasValue || !pLat.HasValue || !pLng.HasValue)
+            return string.Empty;
+
+        return $"{DistanceKm(cLat.Value, cLng.Value, pLat.Value, pLng.Value).ToString("0.#", CultureInfo.InvariantCulture)} km";
     }
 
     public OrderSummaryModel GetOrderDetails(Guid orderId)
