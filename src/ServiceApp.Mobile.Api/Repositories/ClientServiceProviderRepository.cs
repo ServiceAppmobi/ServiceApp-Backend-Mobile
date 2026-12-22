@@ -1117,7 +1117,7 @@ public class ProviderOrderRepository : IProviderOrderRepository
                 }
             }
 
-            return pending.OrderByDescending(x => x.CreatedOn).ToList();
+            return pending.OrderByDescending(x => x.RealizationDate ?? DateTime.MinValue).ToList();
         }
 
         var query = new QueryExpression("new_zlecenieuslugi")
