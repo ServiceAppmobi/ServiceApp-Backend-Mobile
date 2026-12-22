@@ -38,6 +38,7 @@ public class PaymentController : ApiControllerBase
 
     private bool TryGetProviderContact(out Guid contactId)
     {
+        contactId = Guid.Empty;
         var details = _userDetailsRepository.GetByUserId(UserId);
         return details != null && Guid.TryParse(details.UserIdCrm, out contactId) && contactId != Guid.Empty;
     }
