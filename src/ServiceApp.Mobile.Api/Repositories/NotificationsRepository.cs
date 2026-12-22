@@ -276,7 +276,10 @@ public class NotificationsRepository : INotificationsRepository
         try
         {
             var fullPath = Path.IsPathRooted(path) ? path : Path.Combine(AppContext.BaseDirectory, path);
-            return File.Exists(fullPath);
+            if (!File.Exists(fullPath))
+                return false;
+            _ = GoogleCredential.FromFile(fullPath);
+            return true;
         }
         catch
         {
