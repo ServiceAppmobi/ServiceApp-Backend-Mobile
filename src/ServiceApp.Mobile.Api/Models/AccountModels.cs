@@ -60,6 +60,8 @@ public class ServiceEnabledResponse
     // Android and iOS legacy clients deserialize this field as "value".
     [JsonProperty("value")]
     public bool Value { get; set; }
+    public string Price { get; set; }
+    public string Currency { get; set; }
 }
 
 public class CreditCard
