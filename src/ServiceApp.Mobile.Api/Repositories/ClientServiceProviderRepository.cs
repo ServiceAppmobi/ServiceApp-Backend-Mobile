@@ -833,49 +833,75 @@ public class ServiceRepository : IServiceRepository
         };
     }
 
-    public List<ProviderOpinionModel> GetServiceProviderOpinions(Guid providerId)
+    public List<ProviderOpinionModel> GetServiceProviderOpinions(Guid clientContactId)
     {
+        if (clientContactId == Guid.Empty)
+            return new List<ProviderOpinionModel>();
+
         var service = _crmFactory.CreateOrganizationService();
-        var accountId = CrmValueHelpers.ResolveProviderAccountId(service, providerId);
-        if (!accountId.HasValue) return new List<ProviderOpinionModel>();
-        var account = service.Retrieve("account", accountId.Value, new ColumnSet("name"));
-        return ReadProviderOpinions(service, accountId.Value, account.GetAttributeValue<string>("name"));
-    }
-
-    private static List<ProviderOpinionModel> ReadProviderOpinions(
-        IOrganizationService service, Guid accountId, string accountName)
-    {
-        var query = new QueryExpression("new_opiniaklienta")
+        var query = new QueryExpression("new_zlecenieuslugi")
         {
-            ColumnSet = new ColumnSet("new_poziomzadowolenia", "new_zlecenieuslugi"),
+            ColumnSet = new ColumnSet("new_firmaprzyjmujacazlecenie", "new_zadowoleniezuslugi"),
+            Criteria = new FilterExpression
+            {
+                Conditions =
+                {
+                    new ConditionExpression("new_uslugazleconaprzez", ConditionOperator.Equal, clientContactId),
+                    new ConditionExpression("new_firmaprzyjmujacazlecenie", ConditionOperator.NotNull),
+                    new ConditionExpression("new_potwierdzenieprzyjeciazlecenia", ConditionOperator.Equal, true),
+                    new ConditionExpression("new_zadowoleniezuslugi", ConditionOperator.NotNull)
+                }
+            },
+            Orders = { new OrderExpression("createdon", OrderType.Descending) }
         };
-        var orderLink = query.AddLink("new_zlecenieuslugi", "new_zlecenieuslugi", "new_zlecenieuslugiid", JoinOperator.Inner);
-        orderLink.LinkCriteria.AddCondition("new_firmaprzyjmujacazlecenie", ConditionOperator.Equal, accountId);
-        orderLink.LinkCriteria.AddCondition("new_potwierdzenieprzyjeciazlecenia", ConditionOperator.Equal, true);
-        orderLink.LinkCriteria.AddCondition("statuscode", ConditionOperator.Equal, 100000000);
-        query.AddOrder("createdon", OrderType.Descending);
 
-        return CrmValueHelpers.RetrieveAll(service, query).Select(opinion =>
+        var results = new List<ProviderOpinionModel>();
+        foreach (var order in CrmValueHelpers.RetrieveAll(service, query))
         {
-            var note = service.RetrieveMultiple(new QueryExpression("annotation")
+            var provider = order.GetAttributeValue<EntityReference>("new_firmaprzyjmujacazlecenie");
+            if (provider == null)
+                continue;
+
+            var providerName = provider.Name;
+            if (string.IsNullOrWhiteSpace(providerName))
+            {
+                try
+                {
+                    providerName = service.Retrieve("account", provider.Id, new ColumnSet("name"))
+                        .GetAttributeValue<string>("name");
+                }
+                catch
+                {
+                    providerName = string.Empty;
+                }
+            }
+
+            var annotation = service.RetrieveMultiple(new QueryExpression("annotation")
             {
                 ColumnSet = new ColumnSet("notetext"),
                 TopCount = 1,
                 Criteria = new FilterExpression
                 {
-                    Conditions = { new ConditionExpression("objectid", ConditionOperator.Equal, opinion.Id) }
+                    Conditions =
+                    {
+                        new ConditionExpression("objectid", ConditionOperator.Equal, order.Id),
+                        new ConditionExpression("objecttypecode", ConditionOperator.Equal, "new_zlecenieuslugi")
+                    }
                 }
             }).Entities.FirstOrDefault();
-            return new ProviderOpinionModel
+
+            results.Add(new ProviderOpinionModel
             {
-                name = accountName ?? string.Empty,
-                rating = CrmValueHelpers.FromCrmRating(opinion.GetAttributeValue<OptionSetValue>("new_poziomzadowolenia")),
-                opinion = note?.GetAttributeValue<string>("notetext") ?? string.Empty
-            };
-        }).ToList();
+                name = providerName ?? string.Empty,
+                rating = order.GetAttributeValue<OptionSetValue>("new_zadowoleniezuslugi")?.Value ?? 0,
+                opinion = annotation?.GetAttributeValue<string>("notetext") ?? string.Empty
+            });
+        }
+
+        return results;
     }
 
-        private static List<int> ReadProviderRatings(IOrganizationService service, Guid accountId)
+    private static List<int> ReadProviderRatings(IOrganizationService service, Guid accountId)
     {
         var query = new QueryExpression("new_opiniaklienta")
         {
