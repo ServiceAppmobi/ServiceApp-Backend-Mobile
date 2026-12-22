@@ -18,6 +18,7 @@ public interface IAccountRepository
     BaseOperationResult UploadUserPhoto(Guid contactId, string imageBase64);
     BaseOperationResult DeleteUserPhoto(Guid contactId);
     ServiceEnabledResponse GetServiceEnabled(Guid contactId);
+    List<EmailMessageModel> GetEmails(Guid contactId);
     Task<string> AddUserToStripeAsync(Guid contactId, CancellationToken ct = default);
 }
 
@@ -133,6 +134,89 @@ public class AccountRepository : IAccountRepository
     {
         return new ServiceEnabledResponse { Value = true };
     }
+
+    public List<EmailMessageModel> GetEmails(Guid contactId)
+    {
+        var service = _crmFactory.CreateOrganizationService();
+
+        // Dynamics email participants are stored in activityparty, not as plain
+        // strings on the email activity. First find activities involving this contact.
+        var contactParties = new QueryExpression("activityparty")
+        {
+            ColumnSet = new ColumnSet("activityid"),
+            Criteria = new FilterExpression
+            {
+                Conditions =
+                {
+                    new ConditionExpression("partyid", ConditionOperator.Equal, contactId),
+                    new ConditionExpression("activityid", ConditionOperator.NotNull)
+                }
+            },
+            TopCount = 500
+        };
+        var activityIds = service.RetrieveMultiple(contactParties).Entities
+            .Select(x => x.GetAttributeValue<EntityReference>("activityid"))
+            .Where(x => x != null && x.LogicalName == "email")
+            .Select(x => x.Id)
+            .Distinct()
+            .ToArray();
+
+        if (activityIds.Length == 0)
+            return new List<EmailMessageModel>();
+
+        var emails = service.RetrieveMultiple(new QueryExpression("email")
+        {
+            ColumnSet = new ColumnSet("activityid", "subject", "description", "createdon"),
+            Criteria = new FilterExpression
+            {
+                Conditions = { new ConditionExpression("activityid", ConditionOperator.In, activityIds.Cast<object>().ToArray()) }
+            },
+            TopCount = 500
+        }).Entities;
+
+        var parties = service.RetrieveMultiple(new QueryExpression("activityparty")
+        {
+            ColumnSet = new ColumnSet("activityid", "addressused", "participationtypemask"),
+            Criteria = new FilterExpression
+            {
+                Conditions = { new ConditionExpression("activityid", ConditionOperator.In, activityIds.Cast<object>().ToArray()) }
+            },
+            TopCount = 2000
+        }).Entities;
+
+        var addresses = parties
+            .Select(p => new
+            {
+                ActivityId = p.GetAttributeValue<EntityReference>("activityid")?.Id,
+                Address = p.GetAttributeValue<string>("addressused"),
+                Role = p.GetAttributeValue<OptionSetValue>("participationtypemask")?.Value
+            })
+            .Where(p => p.ActivityId.HasValue && !string.IsNullOrWhiteSpace(p.Address))
+            .GroupBy(p => p.ActivityId.Value)
+            .ToDictionary(
+                g => g.Key,
+                g => new
+                {
+                    From = string.Join("; ", g.Where(p => p.Role == 1).Select(p => p.Address).Distinct()),
+                    To = string.Join("; ", g.Where(p => p.Role is 2 or 3 or 4).Select(p => p.Address).Distinct())
+                });
+
+        return emails.Select(email =>
+        {
+            addresses.TryGetValue(email.Id, out var participants);
+            return new EmailMessageModel
+            {
+                createAt = email.GetAttributeValue<DateTime?>("createdon"),
+                emailFrom = participants?.From ?? string.Empty,
+                emailTo = participants?.To ?? string.Empty,
+                topic = email.GetAttributeValue<string>("subject") ?? string.Empty,
+                messageBody = email.GetAttributeValue<string>("description") ?? string.Empty
+            };
+        })
+        .OrderByDescending(x => x.createAt)
+        .ToList();
+    }
+
 
     public async Task<string> AddUserToStripeAsync(Guid contactId, CancellationToken ct = default)
     {
