@@ -28,7 +28,7 @@ public sealed class AppleIdentityTokenValidator : IAppleIdentityTokenValidator
         if (string.IsNullOrWhiteSpace(identityToken))
             return null;
 
-        var clientId = _configuration["Apple:ClientId"] ?? "com.izarzadca.bepro-dev";
+        var clientId = _configuration["Apple:ClientId"] ?? _configuration["AppleAudience"] ?? "com.izarzadca.bepro";
         if (string.IsNullOrWhiteSpace(clientId))
             throw new InvalidOperationException("Apple:ClientId must be configured with the Sign in with Apple client identifier.");
 
