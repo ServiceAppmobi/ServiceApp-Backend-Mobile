@@ -130,14 +130,24 @@ public class AccountController : ApiControllerBase
             return Unauthorized(new { code = "401", message = "Apple identity token validation failed." });
         }
 
-        var email = principal?.FindFirst("email")?.Value;
+        var emailVerified = principal?.FindFirst("email_verified")?.Value;
+        if (string.Equals(emailVerified, "false", StringComparison.OrdinalIgnoreCase))
+            return BadRequest(new { code = "608", message = "Apple did not verify the e-mail address." });
+
+        var email = principal?.FindFirst("email")?.Value
+            ?? principal?.FindFirst(System.Security.Claims.ClaimTypes.Email)?.Value;
         if (string.IsNullOrWhiteSpace(email))
             return BadRequest(new { code = "608", message = "Apple identity token does not contain an email claim." });
 
-        var user = await _identityService.FindByEmailAsync(email, ct);
-        if (user == null)
+        var userDetails = _userDetailsRepository.GetByLoginOrEmail(null, email);
+        if (userDetails == null || string.IsNullOrWhiteSpace(userDetails.UserName))
             return StatusCode((int)HttpStatusCode.InternalServerError,
                 new { code = "500", message = "No ServiceApp account is linked to this Apple email. Registration is required." });
+
+        var user = await _identityService.FindByNameAsync(userDetails.UserName, ct);
+        if (user == null)
+            return StatusCode((int)HttpStatusCode.InternalServerError,
+                new { code = "500", message = "The ServiceApp account could not be loaded." });
 
         var accountModel = _homeRepository.GetUserCrmAccountType(user.UserName);
         return Ok(_tokenService.CreateToken(user.Id, user.UserName, accountModel.id));
