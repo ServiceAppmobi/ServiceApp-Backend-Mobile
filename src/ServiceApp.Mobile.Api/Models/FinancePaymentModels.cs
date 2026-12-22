@@ -99,3 +99,8 @@ public class SendServicePromotionRequest
     public long Amount { get; set; }
     public string Currency { get; set; } = "eur";
 }
+
+public class PromotionQuoteRequest
+{
+    public int RecipientCount { get; set; }
+}
