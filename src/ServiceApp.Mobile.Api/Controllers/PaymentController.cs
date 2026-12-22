@@ -1019,6 +1019,13 @@ public class PaymentController : ApiControllerBase
             return ErrorResponse(CommonConsts.E502, HttpStatusCode.BadRequest);
         if (!TryGetProviderContact(out var contactId))
             return ErrorResponse(CommonConsts.E501, HttpStatusCode.Unauthorized);
+        if (!_notificationsRepository.IsServicePromotionPushConfigured())
+            return StatusCode(StatusCodes.Status503ServiceUnavailable, new
+            {
+                status = "delivery_unavailable",
+                paymentAvailable = false,
+                message = "Promotion notifications are not configured."
+            });
 
         var profile = _accountRepository.GetUserData(contactId, Culture);
         if (profile == null || string.IsNullOrWhiteSpace(profile.Country))
@@ -1089,6 +1096,20 @@ public class PaymentController : ApiControllerBase
     {
         if (!TryGetProviderContact(out var contactId))
             return ErrorResponse(CommonConsts.E501, HttpStatusCode.Unauthorized);
+        if (!_notificationsRepository.IsServicePromotionPushConfigured())
+        {
+            return Ok(new
+            {
+                enabled = false,
+                minRecipients = 10,
+                minimumTotalAmountMinor = 0,
+                unitAmountMinor = 0,
+                paymentRequired = true,
+                paymentAvailable = false,
+                currency = (string)null,
+                currencyDecimals = 2
+            });
+        }
 
         var profile = _accountRepository.GetUserData(contactId, Culture);
         var price = string.IsNullOrWhiteSpace(profile?.Country)
@@ -1125,7 +1146,7 @@ public class PaymentController : ApiControllerBase
             "MGA" or "PYG" or "RWF" or "UGX" or "VND" or "VUV" or "XAF" or "XOF" or "XPF" ? 0 : 2;
         return Ok(new
         {
-            enabled = false,
+            enabled = true,
             minRecipients = 10,
             minimumTotalAmountMinor = minimumTotal,
             unitAmountMinor = price.AmountMinor,
