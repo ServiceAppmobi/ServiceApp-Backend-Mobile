@@ -204,53 +204,43 @@ public class AccountRepository : IAccountRepository
     public List<EmailMessageModel> GetEmails(Guid contactId)
     {
         var service = _crmFactory.CreateOrganizationService();
+        var contact = service.Retrieve("contact", contactId, new ColumnSet("emailaddress1"));
+        var contactEmail = contact.GetAttributeValue<string>("emailaddress1")?.ToLowerInvariant();
+        if (string.IsNullOrWhiteSpace(contactEmail))
+            return new List<EmailMessageModel>();
 
-        // Dynamics email participants are stored in activityparty, not as plain
-        // strings on the email activity. First find activities involving this contact.
-        var contactParties = new QueryExpression("activityparty")
+        // Match the legacy WebService contract: messages addressed to the
+        // contact's e-mail address, or messages regarding the contact.
+        var query = new QueryExpression("email")
         {
-            ColumnSet = new ColumnSet("activityid"),
-            Criteria = new FilterExpression
+            ColumnSet = new ColumnSet("activityid", "createdon", "sender", "torecipients", "subject", "description"),
+            Criteria = new FilterExpression(LogicalOperator.Or)
             {
                 Conditions =
                 {
-                    new ConditionExpression("partyid", ConditionOperator.Equal, contactId),
-                    new ConditionExpression("activityid", ConditionOperator.NotNull)
+                    new ConditionExpression("torecipients", ConditionOperator.Like, $"%{contactEmail}%"),
+                    new ConditionExpression("regardingobjectid", ConditionOperator.Equal, contactId)
                 }
             },
             TopCount = 500
         };
-        var activityIds = service.RetrieveMultiple(contactParties).Entities
-            .Select(x => x.GetAttributeValue<EntityReference>("activityid"))
-            .Where(x => x != null && x.LogicalName == "email")
-            .Select(x => x.Id)
-            .Distinct()
-            .ToArray();
-
-        if (activityIds.Length == 0)
+        query.AddOrder("createdon", OrderType.Descending);
+        var emails = service.RetrieveMultiple(query).Entities;
+        if (emails.Count == 0)
             return new List<EmailMessageModel>();
 
-        var emails = service.RetrieveMultiple(new QueryExpression("email")
-        {
-            ColumnSet = new ColumnSet("activityid", "subject", "description", "createdon"),
-            Criteria = new FilterExpression
-            {
-                Conditions = { new ConditionExpression("activityid", ConditionOperator.In, activityIds.Cast<object>().ToArray()) }
-            },
-            TopCount = 500
-        }).Entities;
-
+        var emailIds = emails.Select(x => x.Id).Distinct().ToArray();
         var parties = service.RetrieveMultiple(new QueryExpression("activityparty")
         {
             ColumnSet = new ColumnSet("activityid", "addressused", "participationtypemask"),
             Criteria = new FilterExpression
             {
-                Conditions = { new ConditionExpression("activityid", ConditionOperator.In, activityIds.Cast<object>().ToArray()) }
+                Conditions = { new ConditionExpression("activityid", ConditionOperator.In, emailIds.Cast<object>().ToArray()) }
             },
             TopCount = 2000
         }).Entities;
 
-        var addresses = parties
+        var partyAddresses = parties
             .Select(p => new
             {
                 ActivityId = p.GetAttributeValue<EntityReference>("activityid")?.Id,
@@ -263,26 +253,41 @@ public class AccountRepository : IAccountRepository
                 g => g.Key,
                 g => new
                 {
-                    From = string.Join("; ", g.Where(p => p.Role == 1).Select(p => p.Address).Distinct()),
-                    To = string.Join("; ", g.Where(p => p.Role is 2 or 3 or 4).Select(p => p.Address).Distinct())
+                    From = string.Join(";", g.Where(p => p.Role == 1).Select(p => p.Address).Distinct()),
+                    To = string.Join(";", g.Where(p => p.Role is 2 or 3 or 4).Select(p => p.Address).Distinct())
                 });
+
+        static string ReadPartyText(Entity email, string attribute, string fallback)
+        {
+            if (email.Attributes.TryGetValue(attribute, out var value))
+            {
+                if (value is string text && !string.IsNullOrWhiteSpace(text))
+                    return text;
+                if (value is EntityCollection collection)
+                {
+                    var values = collection.Entities
+                        .Select(p => p.GetAttributeValue<string>("addressused"))
+                        .Where(x => !string.IsNullOrWhiteSpace(x));
+                    var joined = string.Join(";", values);
+                    if (!string.IsNullOrWhiteSpace(joined)) return joined;
+                }
+            }
+            return fallback ?? string.Empty;
+        }
 
         return emails.Select(email =>
         {
-            addresses.TryGetValue(email.Id, out var participants);
+            partyAddresses.TryGetValue(email.Id, out var addresses);
             return new EmailMessageModel
             {
                 createAt = email.GetAttributeValue<DateTime?>("createdon"),
-                emailFrom = participants?.From ?? string.Empty,
-                emailTo = participants?.To ?? string.Empty,
+                emailFrom = ReadPartyText(email, "sender", addresses?.From),
+                emailTo = ReadPartyText(email, "torecipients", addresses?.To),
                 topic = email.GetAttributeValue<string>("subject") ?? string.Empty,
                 messageBody = email.GetAttributeValue<string>("description") ?? string.Empty
             };
-        })
-        .OrderByDescending(x => x.createAt)
-        .ToList();
+        }).ToList();
     }
-
 
     public async Task<string> AddUserToStripeAsync(Guid contactId, CancellationToken ct = default)
     {
