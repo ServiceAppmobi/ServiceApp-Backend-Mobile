@@ -640,9 +640,29 @@ public class ServiceRepository : IServiceRepository
                 providerRadiusKm = Math.Min(providerRadiusKm, requestedRadius);
 
             var contactRef = account.GetAttributeValue<EntityReference>("primarycontactid");
-            if (contactRef == null) continue;
-            var contact = service.Retrieve("contact", contactRef.Id,
-                new ColumnSet("new_latgeo", "new_lnggeo", "mobilephone", "emailaddress1"));
+            Entity contact;
+            if (contactRef != null)
+            {
+                contact = service.Retrieve("contact", contactRef.Id,
+                    new ColumnSet("new_latgeo", "new_lnggeo", "mobilephone", "emailaddress1"));
+            }
+            else
+            {
+                contact = service.RetrieveMultiple(new QueryExpression("contact")
+                {
+                    ColumnSet = new ColumnSet("new_latgeo", "new_lnggeo", "mobilephone", "emailaddress1"),
+                    TopCount = 1,
+                    Criteria = new FilterExpression
+                    {
+                        Conditions =
+                        {
+                            new ConditionExpression("parentcustomerid", ConditionOperator.Equal, account.Id),
+                            new ConditionExpression("new_stanowisko", ConditionOperator.Equal, 100000006)
+                        }
+                    }
+                }).Entities.FirstOrDefault();
+            }
+            if (contact == null) continue;
             var providerLatitude = ParseCoordinate(contact.GetAttributeValue<string>("new_latgeo"));
             var providerLongitude = ParseCoordinate(contact.GetAttributeValue<string>("new_lnggeo"));
             if (!providerLatitude.HasValue || !providerLongitude.HasValue)
