@@ -674,8 +674,8 @@ public class AccountRepository : IAccountRepository
             }
             catch { }
         }
-        var balance = apartment.GetAttributeValue<Money>("new_saldo")?.Value ?? 0m;
-        var rent = apartment.GetAttributeValue<Money>("new_sumalaczna")?.Value ?? 0m;
+        var balance = apartment.GetAttributeValue<decimal?>("new_saldo") ?? 0m;
+        var rent = apartment.GetAttributeValue<decimal?>("new_sumalaczna") ?? 0m;
         var paymentDay = apartment.GetAttributeValue<OptionSetValue>("new_terminplatnosci")?.Value ?? -1;
         var day = paymentDay switch
         {
@@ -703,7 +703,7 @@ public class AccountRepository : IAccountRepository
         }).Entities.Select(payment => new ApartmentPayment
         {
             Date = payment.GetAttributeValue<DateTime?>("createdon")?.Date.ToString() ?? string.Empty,
-            Amount = $"{(payment.GetAttributeValue<Money>("new_kwotawplaty")?.Value ?? 0m):N2} {currency}"
+            Amount = $"{(payment.GetAttributeValue<decimal?>("new_kwotawplaty") ?? 0m):N2} {currency}"
         }).ToList();
 
         string meetingDate = null;
