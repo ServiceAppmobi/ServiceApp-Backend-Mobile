@@ -193,16 +193,87 @@ public class ServiceRepository : IServiceRepository
     public Guid RegisterServiceRequest(Guid contactId, RegisterServiceModel request)
     {
         var service = _crmFactory.CreateOrganizationService();
+        var subject = service.Retrieve("subject", request.ServiceTypeId, new ColumnSet("title"));
         var order = new Entity("new_zlecenieuslugi")
         {
-            ["new_klient"] = new EntityReference("contact", contactId),
-            ["new_typuslugi"] = new EntityReference("new_typuslugi", request.ServiceTypeId),
-            ["new_opis"] = request.Description ?? string.Empty,
-            ["new_adres"] = request.Address ?? string.Empty,
+            ["new_rodzajuslugi"] = new EntityReference("subject", request.ServiceTypeId),
+            ["new_name"] = subject.GetAttributeValue<string>("title") ?? string.Empty,
+            ["new_uslugazleconaprzez"] = new EntityReference("contact", contactId),
+            ["new_usugaprzyjetaprzez"] = new EntityReference("contact", contactId),
+            ["new_potwierdzenieprzyjeciazlecenia"] = false,
             ["statuscode"] = new OptionSetValue(1)
         };
-        if (request.RealizationDate.HasValue) order["new_datarealizacji"] = request.RealizationDate.Value;
-        return service.Create(order);
+
+        if (!string.IsNullOrWhiteSpace(request.Address))
+            order["new_lokalizacjazgps"] = request.Address;
+        if (request.Latitude is double latitude && double.IsFinite(latitude) && latitude is >= -90 and <= 90)
+            order["new_latgeo"] = latitude.ToString(CultureInfo.InvariantCulture);
+        if (request.Longitude is double longitude && double.IsFinite(longitude) && longitude is >= -180 and <= 180)
+            order["new_lnggeo"] = longitude.ToString(CultureInfo.InvariantCulture);
+        if (request.Latitude.HasValue && request.Longitude.HasValue)
+            order["new_typlokalicacji"] = new OptionSetValue(100000002);
+        if (request.RealizationDate.HasValue)
+            order["new_datarozpoczeciazlecenia"] = request.RealizationDate.Value;
+
+        var orderId = service.Create(order);
+
+        if (!string.IsNullOrWhiteSpace(request.Description))
+        {
+            service.Create(new Entity("annotation")
+            {
+                ["objectid"] = new EntityReference("new_zlecenieuslugi", orderId),
+                ["subject"] = "Issue Description",
+                ["notetext"] = request.Description
+            });
+        }
+
+        // Each selected provider receives an active new_z offer record. This
+        // is the legacy CRM relation used by Provider/GetPendingOrders.
+        foreach (var providerContactId in request.ProviderIds.Where(x => x != Guid.Empty).Distinct())
+        {
+            var accountQuery = new QueryExpression("account")
+            {
+                ColumnSet = new ColumnSet("accountid"),
+                TopCount = 1,
+                Criteria = new FilterExpression
+                {
+                    Conditions =
+                    {
+                        new ConditionExpression("primarycontactid", ConditionOperator.Equal, providerContactId),
+                        new ConditionExpression("accountcategorycode", ConditionOperator.Equal, 100000001)
+                    }
+                }
+            };
+            var providerAccount = service.RetrieveMultiple(accountQuery).Entities.FirstOrDefault();
+            if (providerAccount == null) continue;
+
+            var serviceLinkQuery = new QueryExpression("new_swiadczona_usuga")
+            {
+                ColumnSet = new ColumnSet(false),
+                TopCount = 1,
+                Criteria = new FilterExpression
+                {
+                    Conditions =
+                    {
+                        new ConditionExpression("new_klient", ConditionOperator.Equal, providerAccount.Id),
+                        new ConditionExpression("new_swiadczona_usluga", ConditionOperator.Equal, request.ServiceTypeId)
+                    }
+                }
+            };
+            if (service.RetrieveMultiple(serviceLinkQuery).Entities.Count == 0)
+                continue;
+
+            service.Create(new Entity("new_z")
+            {
+                ["new_name"] = "Informacja o zgłoszeniu",
+                ["new_osobazglaszajaca"] = new EntityReference("contact", contactId),
+                ["new_informacjawysanadofirmid"] = new EntityReference("new_zlecenieuslugi", orderId),
+                ["statuscode"] = new OptionSetValue(1),
+                ["new_informacjawysanado"] = new EntityReference("account", providerAccount.Id)
+            });
+        }
+
+        return orderId;
     }
 
     public OrderSummaryModel GetServiceRequest(Guid orderId)
