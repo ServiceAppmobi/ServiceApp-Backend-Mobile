@@ -53,7 +53,7 @@ public class ClientOrderRepository : IClientOrderRepository
             {
                 Conditions =
                 {
-                    new ConditionExpression("new_uslugazleconaprzez", ConditionOperator.Equal, contactId),
+                    new ConditionExpression("new_klient", ConditionOperator.Equal, contactId),
                     new ConditionExpression("statuscode", ConditionOperator.Equal, statusCode)
                 }
             },
@@ -109,13 +109,14 @@ public class ClientOrderRepository : IClientOrderRepository
 
     internal static OrderSummaryModel MapOrder(Entity e)
     {
-        var serviceRef = e.GetAttributeValue<EntityReference>("new_rodzajuslugi");
+        var serviceRef = e.GetAttributeValue<EntityReference>("new_rodzajuslugi") ?? e.GetAttributeValue<EntityReference>("new_typuslugi");
         var providerRef = e.GetAttributeValue<EntityReference>("new_uslugodawca");
         var countryRef = e.GetAttributeValue<EntityReference>("new_panstwo");
-        var startDt = e.GetAttributeValue<DateTime?>("new_datarozpoczeciazlecenia");
+        var startDt = e.GetAttributeValue<DateTime?>("new_datarozpoczeciazlecenia") ?? e.GetAttributeValue<DateTime?>("new_datarealizacji");
         var endDt = e.GetAttributeValue<DateTime?>("new_datazakonczeniazlecenia");
         var closedDt = e.GetAttributeValue<DateTime?>("new_datazamknieciazlecenia");
         var street = e.GetAttributeValue<string>("new_ulica");
+        var fullAddress = e.GetAttributeValue<string>("new_adres");
         var number = e.GetAttributeValue<string>("new_numer");
         var city = e.GetAttributeValue<string>("new_miejscowosc");
         var postal = e.GetAttributeValue<string>("new_kodpocztowy");
@@ -136,7 +137,9 @@ public class ClientOrderRepository : IClientOrderRepository
             country = countryRef?.Name,
             countryId = countryRef?.Id.ToString(),
             Subject = e.GetAttributeValue<string>("new_name"),
-            Address = $"{street} {number}, {city}".Trim(' ', ','),
+            Address = !string.IsNullOrWhiteSpace(fullAddress) ? fullAddress : $"{street} {number}, {city}".Trim(' ', ','),
+            Description = e.GetAttributeValue<string>("new_opis"),
+            IsPaid = e.GetAttributeValue<bool?>("new_oplacone") == true,
             CreatedOn = e.GetAttributeValue<DateTime?>("createdon"),
             RealizationDate = startDt,
             StatusCode = e.GetAttributeValue<OptionSetValue>("statuscode")?.Value,
