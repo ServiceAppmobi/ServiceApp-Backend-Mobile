@@ -1,6 +1,9 @@
 using System.Globalization;
+using System.Text.RegularExpressions;
 using Microsoft.Xrm.Sdk;
 using Microsoft.Xrm.Sdk.Query;
+using Microsoft.Xrm.Sdk.Messages;
+using Microsoft.Xrm.Sdk.Metadata;
 using RoyalApps.Areas.api.Models.NotificationsModel;
 using RoyalApps.Areas.API.Models;
 using RoyalApps.Areas.api.Consts;
@@ -23,7 +26,7 @@ public interface IServiceRepository
     OrderSummaryModel GetServiceRequest(Guid orderId);
     ServiceProviderSummaryModel GetServiceProvider(Guid providerId);
     List<OrderSummaryModel> GetServiceProviderOpinions(Guid providerId);
-    List<ServiceProviderSummaryModel> GetServiceProviders(GetCompaniesModel request);
+    List<ServiceProviderSummaryModel> GetServiceProviders(Guid contactId, GetCompaniesModel request);
     List<ServiceGroupModel> GetServicesGroups(CultureInfo culture);
     List<ServiceIdModel> GetServices(Guid? groupId, CultureInfo culture);
 }
@@ -237,42 +240,147 @@ public class ServiceRepository : IServiceRepository
         return service.RetrieveMultiple(query).Entities.Select(ClientOrderRepository.MapOrder).ToList();
     }
 
-    public List<ServiceProviderSummaryModel> GetServiceProviders(GetCompaniesModel request)
+    public List<ServiceProviderSummaryModel> GetServiceProviders(Guid contactId, GetCompaniesModel request)
     {
+        if (request?.ServiceTypeId is not Guid serviceTypeId || serviceTypeId == Guid.Empty)
+            return new List<ServiceProviderSummaryModel>();
+
         var service = _crmFactory.CreateOrganizationService();
+        var userLatitude = request.Latitude;
+        var userLongitude = request.Longitude;
+        if (!userLatitude.HasValue || !userLongitude.HasValue)
+        {
+            var user = service.Retrieve("contact", contactId, new ColumnSet("new_latgeo", "new_lnggeo"));
+            userLatitude = ParseCoordinate(user.GetAttributeValue<string>("new_latgeo"));
+            userLongitude = ParseCoordinate(user.GetAttributeValue<string>("new_lnggeo"));
+        }
+        if (!userLatitude.HasValue || !userLongitude.HasValue ||
+            !double.IsFinite(userLatitude.Value) || !double.IsFinite(userLongitude.Value) ||
+            userLatitude.Value is < -90 or > 90 || userLongitude.Value is < -180 or > 180)
+            return new List<ServiceProviderSummaryModel>();
+
         var query = new QueryExpression("account")
         {
-            ColumnSet = new ColumnSet("accountid", "name", "description", "telephone1", "emailaddress1", "address1_line1", "address1_city", "address1_latitude", "address1_longitude"),
-            TopCount = 100
+            ColumnSet = new ColumnSet(
+                "accountid", "name", "description", "primarycontactid",
+                "new_ulica", "new_numerbudynku", "new_kodpocztowy", "new_miejscowosc",
+                "new_panstwo", "new_obszardzialalnosci"),
+            Criteria = new FilterExpression
+            {
+                Conditions = { new ConditionExpression("accountcategorycode", ConditionOperator.Equal, 100000001) }
+            },
+            Distinct = true,
+            TopCount = 500
         };
-        var providers = service.RetrieveMultiple(query).Entities.Select(MapProvider).ToList();
+        var serviceLink = query.AddLink("new_swiadczona_usuga", "accountid", "new_klient", JoinOperator.Inner);
+        serviceLink.Columns = new ColumnSet(false);
+        serviceLink.LinkCriteria.AddCondition("new_swiadczona_usluga", ConditionOperator.Equal, serviceTypeId);
 
-        // The Android/iOS request supplies coordinates and an optional radius.
-        // Apply the radius only when the caller supplied a complete location.
-        if (request?.Latitude is double latitude && double.IsFinite(latitude) && latitude is >= -90 and <= 90 &&
-            request.Longitude is double longitude && double.IsFinite(longitude) && longitude is >= -180 and <= 180 &&
-            request.RadiusKm is double radiusKm && double.IsFinite(radiusKm) && radiusKm > 0 && radiusKm <= 1000)
+        var accounts = service.RetrieveMultiple(query).Entities;
+        if (accounts.Count == 0)
+            return new List<ServiceProviderSummaryModel>();
+
+        var metadata = (RetrieveAttributeResponse)service.Execute(new RetrieveAttributeRequest
         {
-            providers = providers
-                .Where(p => p.Latitude.HasValue && p.Longitude.HasValue &&
-                    DistanceKm(latitude, longitude, p.Latitude.Value, p.Longitude.Value) <= radiusKm)
+            EntityLogicalName = "account",
+            LogicalName = "new_obszardzialalnosci",
+            RetrieveAsIfPublished = true
+        });
+        var options = ((EnumAttributeMetadata)metadata.AttributeMetadata).OptionSet.Options;
+        var radiusByValue = options
+            .Where(o => o.Value.HasValue)
+            .Select(o => new
+            {
+                Value = o.Value.Value,
+                Radius = ParseRadiusKm(o.Label?.UserLocalizedLabel?.Label ??
+                    o.Label?.LocalizedLabels?.FirstOrDefault()?.Label)
+            })
+            .Where(o => o.Radius.HasValue)
+            .ToDictionary(o => o.Value, o => o.Radius.Value);
+
+        var results = new List<ServiceProviderSummaryModel>();
+        foreach (var account in accounts)
+        {
+            var areaValue = account.GetAttributeValue<OptionSetValue>("new_obszardzialalnosci")?.Value;
+            if (!areaValue.HasValue || !radiusByValue.TryGetValue(areaValue.Value, out var providerRadiusKm))
+                continue;
+
+            if (request.RadiusKm is double requestedRadius && double.IsFinite(requestedRadius) &&
+                requestedRadius > 0 && requestedRadius <= 1000)
+                providerRadiusKm = Math.Min(providerRadiusKm, requestedRadius);
+
+            var contactRef = account.GetAttributeValue<EntityReference>("primarycontactid");
+            if (contactRef == null) continue;
+            var contact = service.Retrieve("contact", contactRef.Id,
+                new ColumnSet("new_latgeo", "new_lnggeo", "mobilephone", "emailaddress1"));
+            var providerLatitude = ParseCoordinate(contact.GetAttributeValue<string>("new_latgeo"));
+            var providerLongitude = ParseCoordinate(contact.GetAttributeValue<string>("new_lnggeo"));
+            if (!providerLatitude.HasValue || !providerLongitude.HasValue)
+                continue;
+
+            var distanceKm = DistanceKm(userLatitude.Value, userLongitude.Value,
+                providerLatitude.Value, providerLongitude.Value);
+            if (distanceKm > providerRadiusKm)
+                continue;
+
+            var ratingRows = service.RetrieveMultiple(new QueryExpression("new_zlecenieuslugi")
+            {
+                ColumnSet = new ColumnSet("new_zadowoleniezuslugi"),
+                Criteria = new FilterExpression
+                {
+                    Conditions =
+                    {
+                        new ConditionExpression("new_firmaprzyjmujacazlecenie", ConditionOperator.Equal, account.Id),
+                        new ConditionExpression("new_zadowoleniezuslugi", ConditionOperator.NotNull)
+                    }
+                },
+                TopCount = 500
+            }).Entities;
+            var ratings = ratingRows
+                .Select(x => FromCrmRating(x.GetAttributeValue<OptionSetValue>("new_zadowoleniezuslugi")))
+                .Where(x => x >= 0)
                 .ToList();
+
+            var street = account.GetAttributeValue<EntityReference>("new_ulica")?.Name;
+            var number = account.GetAttributeValue<EntityReference>("new_numerbudynku")?.Name;
+            var postal = account.GetAttributeValue<EntityReference>("new_kodpocztowy")?.Name;
+            var city = account.GetAttributeValue<EntityReference>("new_miejscowosc")?.Name;
+            results.Add(new ServiceProviderSummaryModel
+            {
+                Id = contact.Id,
+                Name = account.GetAttributeValue<string>("name"),
+                Description = account.GetAttributeValue<string>("description"),
+                Phone = contact.GetAttributeValue<string>("mobilephone"),
+                Email = contact.GetAttributeValue<string>("emailaddress1"),
+                Address = $"{street} {number}".Trim(),
+                City = city,
+                Latitude = providerLatitude,
+                Longitude = providerLongitude,
+                AverageRating = ratings.Count == 0 ? 0 : Math.Round(ratings.Average(), 2),
+                RatingsNumber = ratings.Count,
+                Distance = Math.Round(distanceKm * 1000, 0)
+            });
         }
 
-        return providers;
+        return results.OrderBy(x => x.Distance).ToList();
     }
 
-    private static double DistanceKm(double lat1, double lon1, double lat2, double lon2)
+    private static double? ParseCoordinate(string value)
     {
-        const double earthRadiusKm = 6371.0088;
-        static double ToRadians(double degrees) => degrees * Math.PI / 180d;
-        var dLat = ToRadians(lat2 - lat1);
-        var dLon = ToRadians(lon2 - lon1);
-        var a = Math.Pow(Math.Sin(dLat / 2), 2) +
-                Math.Cos(ToRadians(lat1)) * Math.Cos(ToRadians(lat2)) *
-                Math.Pow(Math.Sin(dLon / 2), 2);
-        var boundedA = Math.Clamp(a, 0d, 1d);
-        return earthRadiusKm * 2 * Math.Atan2(Math.Sqrt(boundedA), Math.Sqrt(1 - boundedA));
+        if (string.IsNullOrWhiteSpace(value)) return null;
+        var normalized = value.Trim().Replace(',', '.');
+        return double.TryParse(normalized, NumberStyles.Float, CultureInfo.InvariantCulture, out var parsed)
+            ? parsed : null;
+    }
+
+    private static double? ParseRadiusKm(string label)
+    {
+        if (string.IsNullOrWhiteSpace(label)) return null;
+        var match = Regex.Match(label, @"([0-9]+(?:[.,][0-9]+)?)\\s*km", RegexOptions.IgnoreCase);
+        if (!match.Success) return null;
+        var value = match.Groups[1].Value.Replace(',', '.');
+        return double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out var radius)
+            ? radius : null;
     }
 
     public List<ServiceGroupModel> GetServicesGroups(CultureInfo culture)
