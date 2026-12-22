@@ -893,7 +893,7 @@ public class ServiceRepository : IServiceRepository
             results.Add(new ProviderOpinionModel
             {
                 name = providerName ?? string.Empty,
-                rating = CrmValueHelpers.FromCrmRating(order.GetAttributeValue<OptionSetValue>("new_zadowoleniezuslugi")),
+                rating = Math.Max(0, CrmValueHelpers.FromCrmRating(order.GetAttributeValue<OptionSetValue>("new_zadowoleniezuslugi")),
                 opinion = annotation?.GetAttributeValue<string>("notetext") ?? string.Empty
             });
         }
@@ -921,7 +921,7 @@ public class ServiceRepository : IServiceRepository
             .Select(order =>
             {
                 var value = order.GetAttributeValue<OptionSetValue>("new_zadowoleniezuslugi");
-                return value == null ? 0 : CrmValueHelpers.FromCrmRating(value);
+                return value == null ? 0 : Math.Max(0, CrmValueHelpers.FromCrmRating(value));
             })
             .ToList();
     }
