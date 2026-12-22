@@ -338,13 +338,22 @@ public class MobileApiCompatibilityTests : IClassFixture<MobileApiCompatibilityT
                     }
                 }
                 : new List<OrderSummaryModel>();
-        public OrderSummaryModel GetOrderDetails(Guid orderId) => null!;
+        public OrderSummaryModel GetOrderDetails(Guid orderId) =>
+            orderId == Guid.Parse("11111111-1111-1111-1111-111111111111")
+                ? new OrderSummaryModel
+                {
+                    id = orderId,
+                    lat = 52.2297,
+                    lng = 21.0122,
+                    StatusCode = 1
+                }
+                : null!;
         public BaseOperationResult AcceptOrder(Guid accountId, Guid orderId) => new(true);
         public BaseOperationResult RejectOrder(Guid accountId, Guid orderId) => new(true);
         public BaseOperationResult MarkOrderAsPaid(Guid contactId, Guid orderId) => new(true);
         public OrderAcceptCost GetOrderAcceptCost(Guid contactId) => new();
         public AcceptanceOrderState GetAcceptanceState(Guid contactId, Guid orderId) =>
-            new() { Found = true, BelongsToProvider = true, PaymentRequired = false };
+            new() { Found = true, BelongsToProvider = true, AlreadyAccepted = true, PaymentRequired = false };
         public List<OpenRequestMapPin> GetOpenRequestsMap(Guid providerContactId) => new();
     }
 
