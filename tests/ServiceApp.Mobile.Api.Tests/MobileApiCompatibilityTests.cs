@@ -55,6 +55,68 @@ public class MobileApiCompatibilityTests : IClassFixture<MobileApiCompatibilityT
     }
 
     [Fact]
+    public async Task ArrivalLocation_AuthenticatedProvider_PersistsFixAndStopsInside200Meters()
+    {
+        var client = _factory.CreateClient();
+        var login = new FormUrlEncodedContent(new Dictionary<string, string>
+        {
+            ["grant_type"] = "password",
+            ["username"] = "provider",
+            ["password"] = "ValidPass123!"
+        });
+        var tokenResponse = await client.PostAsync("/Token", login);
+        var token = JObject.Parse(await tokenResponse.Content.ReadAsStringAsync())["access_token"]!.ToString();
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
+
+        var response = await client.PostAsJsonAsync(
+            "/api/Provider/Arrival/11111111-1111-1111-1111-111111111111/Location",
+            new
+            {
+                latitude = 52.2297,
+                longitude = 21.0122,
+                accuracy = 8.0,
+                capturedUtc = DateTimeOffset.UtcNow,
+                mock = false
+            });
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var json = JObject.Parse(await response.Content.ReadAsStringAsync());
+        Assert.Equal("arrived", json["status"]?.ToString());
+        Assert.True(json["stop"]?.Value<bool>());
+        Assert.NotNull(json["distanceMeters"]);
+    }
+
+    [Fact]
+    public async Task ArrivalLocation_RejectsMockedGpsFixes()
+    {
+        var client = _factory.CreateClient();
+        var login = new FormUrlEncodedContent(new Dictionary<string, string>
+        {
+            ["grant_type"] = "password",
+            ["username"] = "provider",
+            ["password"] = "ValidPass123!"
+        });
+        var tokenResponse = await client.PostAsync("/Token", login);
+        var token = JObject.Parse(await tokenResponse.Content.ReadAsStringAsync())["access_token"]!.ToString();
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
+
+        var response = await client.PostAsJsonAsync(
+            "/api/Provider/Arrival/11111111-1111-1111-1111-111111111111/Location",
+            new
+            {
+                latitude = 52.2297,
+                longitude = 21.0122,
+                accuracy = 8.0,
+                capturedUtc = DateTimeOffset.UtcNow,
+                mock = true
+            });
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        var json = JObject.Parse(await response.Content.ReadAsStringAsync());
+        Assert.Equal("mock_location_rejected", json["status"]?.ToString());
+    }
+
+    [Fact]
     public async Task HealthEndpoint_ReturnsHealthyOnDotNet10Linux()
     {
         var client = _factory.CreateClient();
@@ -250,18 +312,32 @@ public class MobileApiCompatibilityTests : IClassFixture<MobileApiCompatibilityT
                 services.RemoveAll<IAppleIdentityTokenValidator>();
                 services.RemoveAll<IUserDetailsRepository>();
                 services.RemoveAll<IProviderOrderRepository>();
+                services.RemoveAll<IProviderArrivalRepository>();
                 services.AddScoped<IUserDetailsRepository, FakeUserDetailsRepository>();
                 services.AddScoped<ILegacyIdentityService, FakeIdentityService>();
                 services.AddScoped<IHomeAccountLookupRepository, FakeHomeAccountLookupRepository>();
                 services.AddScoped<IAppleIdentityTokenValidator, FakeAppleIdentityTokenValidator>();
                 services.AddScoped<IProviderOrderRepository, FakeProviderOrderRepository>();
+                services.AddScoped<IProviderArrivalRepository, FakeProviderArrivalRepository>();
             });
         }
     }
 
     private sealed class FakeProviderOrderRepository : IProviderOrderRepository
     {
-        public List<OrderSummaryModel> GetProviderOrders(Guid accountId, int infoStatusCode, bool? accepted = null) => new();
+        public List<OrderSummaryModel> GetProviderOrders(Guid accountId, int infoStatusCode, bool? accepted = null) =>
+            accepted == true
+                ? new List<OrderSummaryModel>
+                {
+                    new()
+                    {
+                        id = Guid.Parse("11111111-1111-1111-1111-111111111111"),
+                        lat = 52.2297,
+                        lng = 21.0122,
+                        StatusCode = 1
+                    }
+                }
+                : new List<OrderSummaryModel>();
         public OrderSummaryModel GetOrderDetails(Guid orderId) => null!;
         public BaseOperationResult AcceptOrder(Guid accountId, Guid orderId) => new(true);
         public BaseOperationResult RejectOrder(Guid accountId, Guid orderId) => new(true);
@@ -270,6 +346,19 @@ public class MobileApiCompatibilityTests : IClassFixture<MobileApiCompatibilityT
         public AcceptanceOrderState GetAcceptanceState(Guid contactId, Guid orderId) =>
             new() { Found = true, BelongsToProvider = true, PaymentRequired = false };
         public List<OpenRequestMapPin> GetOpenRequestsMap(Guid providerContactId) => new();
+    }
+
+    private sealed class FakeProviderArrivalRepository : IProviderArrivalRepository
+    {
+        public Task<bool> SaveLocationAsync(
+            Guid orderId,
+            Guid providerContactId,
+            ArrivalLocationRequest request,
+            bool outerInside,
+            bool innerInside,
+            DateTimeOffset receivedUtc,
+            CancellationToken ct = default) =>
+            Task.FromResult(innerInside);
     }
 
     private sealed class FakeIdentityService : ILegacyIdentityService
