@@ -162,7 +162,8 @@ public class NotificationsRepository : INotificationsRepository
                 {
                     new ConditionExpression("new_kontakt", ConditionOperator.In, ids.Cast<object>().ToArray()),
                     new ConditionExpression("statuscode", ConditionOperator.Equal, StatusActive),
-                    new ConditionExpression("new_handle", ConditionOperator.NotNull)
+                    new ConditionExpression("new_handle", ConditionOperator.NotNull),
+                    new ConditionExpression("new_handle", ConditionOperator.NotEqual, string.Empty)
                 }
             }
         };
