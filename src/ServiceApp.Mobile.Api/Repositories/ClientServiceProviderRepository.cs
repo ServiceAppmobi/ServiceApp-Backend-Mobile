@@ -25,7 +25,7 @@ public interface IServiceRepository
     Task<Guid> RegisterServiceRequestAsync(Guid contactId, RegisterServiceModel request, CancellationToken ct = default);
     OrderSummaryModel GetServiceRequest(Guid orderId);
     ServiceProviderSummaryModel GetServiceProvider(Guid providerId);
-    List<OrderSummaryModel> GetServiceProviderOpinions(Guid providerId);
+    List<ProviderOpinionModel> GetServiceProviderOpinions(Guid providerId);
     Task<List<ServiceProviderSummaryModel>> GetServiceProvidersAsync(Guid contactId, GetCompaniesModel request, CancellationToken ct = default);
     List<ServiceGroupModel> GetServicesGroups(CultureInfo culture);
     List<ServiceIdModel> GetServices(Guid? groupId, CultureInfo culture);
@@ -686,15 +686,16 @@ public class ServiceRepository : IServiceRepository
         };
     }
 
-    public List<OrderSummaryModel> GetServiceProviderOpinions(Guid providerId)
+    public List<ProviderOpinionModel> GetServiceProviderOpinions(Guid providerId)
     {
         var service = _crmFactory.CreateOrganizationService();
         var accountId = CrmValueHelpers.ResolveProviderAccountId(service, providerId);
-        if (!accountId.HasValue) return new List<OrderSummaryModel>();
+        if (!accountId.HasValue) return new List<ProviderOpinionModel>();
 
+        var account = service.Retrieve("account", accountId.Value, new ColumnSet("name"));
         var query = new QueryExpression("new_zlecenieuslugi")
         {
-            ColumnSet = new ColumnSet(true),
+            ColumnSet = new ColumnSet("new_zadowoleniezuslugi", "new_potwierdzenieprzyjeciazlecenia", "createdon"),
             Criteria = new FilterExpression
             {
                 Conditions =
@@ -707,7 +708,24 @@ public class ServiceRepository : IServiceRepository
             TopCount = 100
         };
         query.AddOrder("createdon", OrderType.Descending);
-        return service.RetrieveMultiple(query).Entities.Select(e => ClientOrderRepository.MapOrder(service, e)).ToList();
+        return service.RetrieveMultiple(query).Entities.Select(order =>
+        {
+            var note = service.RetrieveMultiple(new QueryExpression("annotation")
+            {
+                ColumnSet = new ColumnSet("notetext"),
+                TopCount = 1,
+                Criteria = new FilterExpression
+                {
+                    Conditions = { new ConditionExpression("objectid", ConditionOperator.Equal, order.Id) }
+                }
+            }).Entities.FirstOrDefault();
+            return new ProviderOpinionModel
+            {
+                name = account.GetAttributeValue<string>("name") ?? string.Empty,
+                rating = CrmValueHelpers.FromCrmRating(order.GetAttributeValue<OptionSetValue>("new_zadowoleniezuslugi")),
+                opinion = note?.GetAttributeValue<string>("notetext") ?? string.Empty
+            };
+        }).ToList();
     }
 
     public async Task<List<ServiceProviderSummaryModel>> GetServiceProvidersAsync(Guid contactId, GetCompaniesModel request, CancellationToken ct = default)
