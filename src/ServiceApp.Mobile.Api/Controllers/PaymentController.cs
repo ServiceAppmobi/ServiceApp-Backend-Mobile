@@ -1081,9 +1081,10 @@ public class PaymentController : ApiControllerBase
                 message = "The selected audience is larger than the current eligible audience."
             });
         if (!_notificationsRepository.HasActivePromotionRecipientDevice(eligibleRecipients.Select(x => x.id)))
-            return Conflict(new
+            return StatusCode(StatusCodes.Status503ServiceUnavailable, new
             {
                 status = "no_active_recipients",
+                paymentAvailable = false,
                 recipientCount = availableRecipients,
                 message = "No eligible customers currently have an active registered device."
             });
