@@ -13,22 +13,22 @@ Android consumer: `ServiceAppmobi/2026.10.10-Android-ServiceApp`
 - The legacy `POST /api/Account/CreditCard` raw PAN endpoint is intentionally rejected with 501 in the new API. This is the correct security boundary; Android must continue using Stripe's SDK/SetupIntent flow.
 - `GET /api/Account/contact/serviceEnabled`, `GET /api/Payment/list-payment-methods`, `GET /api/Payment/info-credit-card`, acceptance checkout/verify/cancel, PIX acceptance, and the core provider/client order actions have corresponding new API actions.
 
-## Confirmed Android-consumed gaps
+## Previously missing Android-consumed contracts — implemented on the PR branch
 
-These are not merely legacy endpoints: the current Android repository still calls them.
+The correct legacy source was found in `ServiceAppmobi/ServiceApp-Backend` (`RoyalApps/Areas/api/Controllers/AccountController.cs` and `RoyalApps/Areas/api/Repositories/AccountRepository/AccountRepository.cs`). The older `2026.10.10-WebService` repository is only a placeholder and was not the source of truth.
 
 | Legacy contract | Current Android caller | .NET 10 API status |
 |---|---|---|
-| `GET /api/Account/GetApartmentsList` | `HomeApi.getApartmentList()` | Missing |
-| `GET /api/Account/GetHomeScreenData?apartmentId=...` | `HomeApi.getHomeScreenData(apartmentId)` | Missing |
-| `POST /api/Account/GoogleLogin` | `SocialApiService.signInWithGoogle()` | Missing |
-| `POST /api/Account/FacebookLogin` | `SocialApiService.signInWithFacebook()` | Missing |
+| `GET /api/Account/GetApartmentsList` | `HomeApi.getApartmentList()` | Implemented using the legacy CRM apartment relationships and Tenant/Owner role mapping |
+| `GET /api/Account/GetHomeScreenData?apartmentId=...` | `HomeApi.getHomeScreenData(apartmentId)` | Implemented with CRM balance, rent, due-date and payment history; verifies apartment ownership before returning data |
+| `POST /api/Account/GoogleLogin` | `SocialApiService.signInWithGoogle()` | Implemented with Google tokeninfo issuer, audience, expiry and verified-email checks; issues a ServiceApp JWT only after resolving an existing account |
+| `POST /api/Account/FacebookLogin` | `SocialApiService.signInWithFacebook()` | Implemented with Facebook debug_token app binding, expiry and /me verification; issues a ServiceApp JWT only after resolving an existing account |
 
-The two home endpoints feed the Android home screen's apartment selector, balance, due date and recent payments. They must be ported with the existing CRM relationships and response models before claiming full Android parity.
+Compatibility tests were added for route presence, authentication on the apartment endpoints, and rejection of missing social tokens. CI for the latest endpoint implementation is pending; these contracts are not marked validated until that run passes.
 
-## Additional contract discrepancy to resolve
+## Registration response parity
 
-- Legacy `GET /api/Account/GetUserDataByPhone?phoneNumber=...&smsCode=...` returned a `UserProfileWithToken`, including the issued access token and username. The current .NET 10 implementation returns a profile object only. This is a confirmed Android registration regression: `PhoneActivateView` reads `response.accessToken` and `response.userName`, then uses the access token on the next registration screen. Restore the token-bearing response and add a compatibility test before calling registration parity complete.
+- `GET /api/Account/GetUserDataByPhone?phoneNumber=...&smsCode=...` now returns the profile with `accessToken` and `userName`, as required by Android `PhoneActivateView`.
 
 ## Stripe SetupIntent verification boundary
 
