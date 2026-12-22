@@ -80,9 +80,24 @@ public class DeleteOrderRequest
 public class RegisterServiceModel
 {
     public Guid ServiceTypeId { get; set; }
+    public string serviceId { get; set; }
     public string Description { get; set; }
+    public string issueDescription { get; set; }
     public string Address { get; set; }
     public string PlaceType { get; set; }
+    public string placeType { get; set; }
+    public string countryId { get; set; }
+    public string city { get; set; }
+    public string postalCode { get; set; }
+    public string street { get; set; }
+    public string number { get; set; }
+    public string lat { get; set; }
+    public string lng { get; set; }
+    public List<string> serviceProviders { get; set; } = new();
+    public List<string> photos { get; set; } = new();
+    public DateTime? EndDateTime { get; set; }
+    public DateTime? startDateTime { get; set; }
+    public DateTime? endDateTime { get; set; }
     public double? Latitude { get; set; }
     public double? Longitude { get; set; }
     public DateTime? RealizationDate { get; set; }
@@ -108,6 +123,15 @@ public class UserModel
 public class GetCompaniesModel
 {
     public Guid? ServiceTypeId { get; set; }
+    public string serviceId { get; set; }
+    public string placeType { get; set; }
+    public string lat { get; set; }
+    public string lng { get; set; }
+    public string countryId { get; set; }
+    public string city { get; set; }
+    public string postalCode { get; set; }
+    public string street { get; set; }
+    public string number { get; set; }
     public double? Latitude { get; set; }
     public double? Longitude { get; set; }
     public double? RadiusKm { get; set; }
