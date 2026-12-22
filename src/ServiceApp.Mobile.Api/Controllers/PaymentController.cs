@@ -232,7 +232,8 @@ public class PaymentController : ApiControllerBase
     [Route("/api/Provider/AcceptanceCheckout")]
     public async Task<IActionResult> AcceptanceCheckout([FromBody] AcceptanceVerifyRequest request, CancellationToken ct)
     {
-        if (request == null || request.Id == Guid.Empty || !TryGetProviderContact(out var providerId))
+        var orderId = request == null ? Guid.Empty : orderId != Guid.Empty ? request.Id : request.OrderId;
+        if (orderId == Guid.Empty || !TryGetProviderContact(out var providerId))
             return ErrorResponse(CommonConsts.E168, HttpStatusCode.BadRequest);
 
         try
@@ -306,7 +307,7 @@ public class PaymentController : ApiControllerBase
 
             var customerId = await EnsureStripeCustomerAsync(providerId, ct);
             var verify = await _paymentRepository.VerifyAcceptancePaymentAsync(
-                request.AcceptanceId, customerId, providerId, request.Id, state.CountryName, ct);
+                (request.AcceptanceId ?? request.SessionId), customerId, providerId, request.Id, state.CountryName, ct);
 
             if (verify?.Outcome == "paid")
                 return AcceptAfterVerifiedPayment(providerId, request.Id);
@@ -357,7 +358,7 @@ public class PaymentController : ApiControllerBase
             var details = _userDetailsRepository.GetByUserId(UserId);
             var customerId = details?.StripeCustomerId;
             var cancel = await _paymentRepository.CancelAcceptancePaymentAsync(
-                request.AcceptanceId, customerId, providerId, request.Id, ct);
+                (request.AcceptanceId ?? request.SessionId), customerId, providerId, request.Id, ct);
             if (cancel == null || !cancel.Success)
             {
                 var status = string.Equals(cancel?.Status, "not_found", StringComparison.OrdinalIgnoreCase)
@@ -435,7 +436,7 @@ public class PaymentController : ApiControllerBase
                 orderId = request.Id,
                 acceptanceId = pix.PaymentIntent?.Id,
                 paymentIntentId = pix.PaymentIntent?.Id,
-                originalAcceptanceId = request.AcceptanceId,
+                originalAcceptanceId = request.AcceptanceId ?? request.SessionId,
                 pixCode = pix.PixCode ?? string.Empty,
                 qrImageUrl = pix.QrImageUrl,
                 expiresAt = pix.ExpiresAt,
