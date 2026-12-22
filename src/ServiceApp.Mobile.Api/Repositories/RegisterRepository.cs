@@ -158,6 +158,7 @@ public class RegisterRepository : IRegisterRepository
             ["emailaddress1"] = request.email ?? string.Empty,
             ["telephone1"] = request.phone ?? string.Empty,
             ["description"] = request.description ?? string.Empty,
+            ["accountcategorycode"] = new OptionSetValue(100000001),
             ["address1_line1"] = request.address ?? string.Empty,
             ["address1_city"] = request.city ?? string.Empty,
             ["address1_postalcode"] = request.postalCode ?? string.Empty
@@ -183,7 +184,44 @@ public class RegisterRepository : IRegisterRepository
             ["new_stanowisko"] = new OptionSetValue((int)AccountType.ServiceProvider)
         };
 
+        if (request.latitude.HasValue)
+            contact["new_latgeo"] = request.latitude.Value.ToString(CultureInfo.InvariantCulture);
+        if (request.longitude.HasValue)
+            contact["new_lnggeo"] = request.longitude.Value.ToString(CultureInfo.InvariantCulture);
+
         var contactId = service.Create(contact);
+        service.Update(new Entity("account", accountId)
+        {
+            ["primarycontactid"] = new EntityReference("contact", contactId)
+        });
+
+        foreach (var serviceTypeId in (request.serviceTypes ?? new List<Guid>()).Where(x => x != Guid.Empty).Distinct())
+        {
+            var subject = service.Retrieve("subject", serviceTypeId, new ColumnSet("title"));
+            var existingService = service.RetrieveMultiple(new QueryExpression("new_swiadczona_usuga")
+            {
+                ColumnSet = new ColumnSet(false),
+                TopCount = 1,
+                Criteria = new FilterExpression
+                {
+                    Conditions =
+                    {
+                        new ConditionExpression("new_klient", ConditionOperator.Equal, accountId),
+                        new ConditionExpression("new_swiadczona_usluga", ConditionOperator.Equal, serviceTypeId)
+                    }
+                }
+            }).Entities.FirstOrDefault();
+
+            if (existingService == null)
+            {
+                service.Create(new Entity("new_swiadczona_usuga")
+                {
+                    ["new_name"] = subject.GetAttributeValue<string>("title") ?? string.Empty,
+                    ["new_klient"] = new EntityReference("account", accountId),
+                    ["new_swiadczona_usluga"] = new EntityReference("subject", serviceTypeId)
+                });
+            }
+        }
 
         if (identityUser != null)
         {
