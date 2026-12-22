@@ -168,6 +168,13 @@ public class ServiceProviderSummaryModel
     public int Distance { get; set; }
 }
 
+public class ProviderOpinionModel
+{
+    public string name { get; set; }
+    public int rating { get; set; }
+    public string opinion { get; set; }
+}
+
 public class ServiceGroupModel
 {
     public Guid serviceGroupId { get; set; }
