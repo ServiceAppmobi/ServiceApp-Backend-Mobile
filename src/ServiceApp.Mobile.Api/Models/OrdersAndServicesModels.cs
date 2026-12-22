@@ -1,5 +1,11 @@
 namespace RoyalApps.Areas.API.Models;
 
+public class OrderAcceptCost
+{
+    public decimal Price { get; set; }
+    public string Currency { get; set; }
+}
+
 public class OrderSummaryModel
 {
     public Guid id { get; set; }
