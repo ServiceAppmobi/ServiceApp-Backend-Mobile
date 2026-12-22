@@ -150,16 +150,22 @@ public class ServiceProviderSummaryModel
     public string Address { get; set; }
     public string Street { get; set; }
     public string StreetNumber { get; set; }
+    public string streetNr { get; set; }
     public string PostalCode { get; set; }
     public string City { get; set; }
     public string Country { get; set; }
     public string Photo { get; set; }
     public int? DistanceArea { get; set; }
+    public int businessArea { get; set; }
+    public string businessAreaValue { get; set; }
     public double? Latitude { get; set; }
     public double? Longitude { get; set; }
+    public double lat { get; set; }
+    public double lng { get; set; }
     public double AverageRating { get; set; }
+    public int rating { get; set; }
     public int RatingsNumber { get; set; }
-    public double Distance { get; set; }
+    public int Distance { get; set; }
 }
 
 public class ServiceGroupModel
