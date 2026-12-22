@@ -298,6 +298,139 @@ public class PaymentController : ApiControllerBase
 
     [HttpPost]
     [ApiAuthorize(AccountType.ServiceProvider)]
+    [Route("/api/Payment/promotion-campaign/{campaignId}/verify")]
+    public async Task<IActionResult> VerifyPromotionCampaign([FromRoute] string campaignId, CancellationToken ct)
+    {
+        if (!Guid.TryParse(campaignId, out var campaignGuid) || !TryGetProviderContact(out var providerId))
+            return ErrorResponse(CommonConsts.E502, HttpStatusCode.BadRequest);
+
+        var customerId = await EnsureStripeCustomerAsync(providerId, ct);
+        if (string.IsNullOrWhiteSpace(customerId))
+            return StatusCode(StatusCodes.Status502BadGateway, new { status = "error", message = "Stripe customer is not available." });
+
+        try
+        {
+            var intents = await _paymentRepository.ListPromotionPaymentIntentsAsync(customerId, campaignGuid.ToString(), ct);
+            if (intents.Count == 0)
+                return NotFound(new { status = "not_found", paid = false, campaignId });
+
+            foreach (var intent in intents)
+            {
+                if (!intent.Metadata.TryGetValue("provider_id", out var owner) || owner != providerId.ToString())
+                    return NotFound(new { status = "not_found", paid = false, campaignId });
+            }
+
+            var paidIntent = intents.FirstOrDefault(x => string.Equals(x.Status, "succeeded", StringComparison.OrdinalIgnoreCase));
+            if (paidIntent == null)
+                return Accepted(new { status = "pending", paid = false, campaignId });
+
+            var dispatchStatus = paidIntent.Metadata.TryGetValue("promotion_dispatch_status", out var storedStatus)
+                ? storedStatus : "pending";
+            if (string.Equals(dispatchStatus, "sent", StringComparison.OrdinalIgnoreCase))
+                return Ok(new { status = "paid", paid = true, campaignId, notificationsSent = paidIntent.Metadata.TryGetValue("promotion_notifications_sent", out var sentText) && int.TryParse(sentText, out var sentCount) ? sentCount : 0 });
+            if (string.Equals(dispatchStatus, "sending", StringComparison.OrdinalIgnoreCase))
+                return Accepted(new { status = "dispatching", paid = true, campaignId });
+
+            var metadata = paidIntent.Metadata.ToDictionary(x => x.Key, x => x.Value);
+            metadata["promotion_dispatch_status"] = "sending";
+            metadata["promotion_dispatch_started_at"] = DateTime.UtcNow.ToString("O", CultureInfo.InvariantCulture);
+            await _paymentRepository.UpdatePaymentIntentMetadataAsync(paidIntent.Id, metadata, ct);
+
+            try
+            {
+                if (!Guid.TryParse(metadata.GetValueOrDefault("service_id"), out var serviceId) ||
+                    !int.TryParse(metadata.GetValueOrDefault("recipient_count"), NumberStyles.Integer, CultureInfo.InvariantCulture, out var recipientCount) ||
+                    !double.TryParse(metadata.GetValueOrDefault("radius_km"), NumberStyles.Float, CultureInfo.InvariantCulture, out var radiusKm))
+                    throw new InvalidOperationException("Promotion campaign metadata is incomplete.");
+
+                var validUntil = DateTime.TryParse(metadata.GetValueOrDefault("valid_until"), CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var parsedExpiry)
+                    ? parsedExpiry : DateTime.UtcNow.AddDays(5);
+                if (validUntil <= DateTime.UtcNow)
+                    throw new InvalidOperationException("This promotion campaign has expired.");
+
+                var recipients = _serviceRepository.GetPromotionRecipients(providerId, radiusKm, recipientCount);
+                if (recipients.Count == 0)
+                    throw new InvalidOperationException("No eligible recipients are available for this promotion.");
+
+                var description = metadata.GetValueOrDefault("description") ?? string.Empty;
+                var sent = await _notificationsRepository.SendServicePromotionPushAsync(
+                    providerId, serviceId, recipients.Select(x => x.id), description,
+                    validUntil, campaignGuid, Culture, ct);
+                if (sent <= 0)
+                    throw new InvalidOperationException("No active recipient devices accepted the promotion notification.");
+
+                metadata["promotion_dispatch_status"] = "sent";
+                metadata["promotion_notifications_sent"] = sent.ToString(CultureInfo.InvariantCulture);
+                metadata["promotion_dispatched_at"] = DateTime.UtcNow.ToString("O", CultureInfo.InvariantCulture);
+                await _paymentRepository.UpdatePaymentIntentMetadataAsync(paidIntent.Id, metadata, ct);
+
+                foreach (var other in intents.Where(x => x.Id != paidIntent.Id &&
+                    !string.Equals(x.Status, "succeeded", StringComparison.OrdinalIgnoreCase) &&
+                    !string.Equals(x.Status, "canceled", StringComparison.OrdinalIgnoreCase)))
+                {
+                    try { await _paymentRepository.CancelPaymentIntentAsync(other.Id, ct); }
+                    catch (StripeException) { }
+                }
+
+                return Ok(new { status = "paid", paid = true, campaignId, recipients = recipients.Count, notificationsSent = sent });
+            }
+            catch (Exception ex)
+            {
+                metadata["promotion_dispatch_status"] = "failed";
+                metadata["promotion_dispatch_error"] = ex.Message.Length > 400 ? ex.Message[..400] : ex.Message;
+                await _paymentRepository.UpdatePaymentIntentMetadataAsync(paidIntent.Id, metadata, ct);
+                return StatusCode(StatusCodes.Status502BadGateway,
+                    new { status = "dispatch_failed", paid = true, campaignId, message = ex.Message });
+            }
+        }
+        catch (StripeException ex)
+        {
+            return StatusCode(StatusCodes.Status502BadGateway, new { status = "error", message = ex.Message });
+        }
+    }
+
+    [HttpPost]
+    [ApiAuthorize(AccountType.ServiceProvider)]
+    [Route("/api/Payment/promotion-campaign/{campaignId}/cancel")]
+    public async Task<IActionResult> CancelPromotionCampaign([FromRoute] string campaignId, CancellationToken ct)
+    {
+        if (!Guid.TryParse(campaignId, out var campaignGuid) || !TryGetProviderContact(out var providerId))
+            return ErrorResponse(CommonConsts.E502, HttpStatusCode.BadRequest);
+
+        var customerId = await EnsureStripeCustomerAsync(providerId, ct);
+        if (string.IsNullOrWhiteSpace(customerId))
+            return StatusCode(StatusCodes.Status502BadGateway, new { status = "error", message = "Stripe customer is not available." });
+
+        try
+        {
+            var intents = await _paymentRepository.ListPromotionPaymentIntentsAsync(customerId, campaignGuid.ToString(), ct);
+            if (intents.Count == 0)
+                return NotFound(new { status = "not_found", campaignId });
+
+            if (intents.Any(x => x.Metadata.TryGetValue("provider_id", out var owner) && owner != providerId.ToString()))
+                return NotFound(new { status = "not_found", campaignId });
+            if (intents.Any(x => string.Equals(x.Status, "succeeded", StringComparison.OrdinalIgnoreCase)))
+                return Conflict(new { status = "paid", paid = true, campaignId, message = "A paid promotion cannot be cancelled; verify it to dispatch the notifications." });
+
+            foreach (var intent in intents.Where(x => !string.Equals(x.Status, "canceled", StringComparison.OrdinalIgnoreCase)))
+            {
+                try { await _paymentRepository.CancelPaymentIntentAsync(intent.Id, ct); }
+                catch (StripeException ex)
+                {
+                    return StatusCode(StatusCodes.Status502BadGateway, new { status = "cancel_failed", campaignId, message = ex.Message });
+                }
+            }
+
+            return Ok(new { status = "canceled", paid = false, campaignId });
+        }
+        catch (StripeException ex)
+        {
+            return StatusCode(StatusCodes.Status502BadGateway, new { status = "error", message = ex.Message });
+        }
+    }
+
+    [HttpPost]
+    [ApiAuthorize(AccountType.ServiceProvider)]
     [Route("/api/Payment/create-promotion-payment-intent")]
     public async Task<IActionResult> CreatePromotionPaymentIntent([FromBody] SendServicePromotionRequest request, CancellationToken ct)
     {
