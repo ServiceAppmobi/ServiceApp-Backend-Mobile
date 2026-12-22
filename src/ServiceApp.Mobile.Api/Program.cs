@@ -28,6 +28,7 @@ builder.Services.AddScoped<IAccountRepository, AccountRepository>();
 builder.Services.AddScoped<IClientOrderRepository, ClientOrderRepository>();
 builder.Services.AddScoped<IServiceRepository, ServiceRepository>();
 builder.Services.AddScoped<IProviderOrderRepository, ProviderOrderRepository>();
+builder.Services.AddScoped<IProviderArrivalRepository, ProviderArrivalRepository>();
 builder.Services.AddScoped<IFinanceRepository, FinanceRepository>();
 builder.Services.AddScoped<IPaymentRepository, PaymentRepository>();
 builder.Services.AddScoped<ICommunityRepository, CommunityRepository>();
