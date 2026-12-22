@@ -20,6 +20,7 @@ public class PaymentController : ApiControllerBase
     private readonly IUserDetailsRepository _userDetailsRepository;
     private readonly IServiceRepository _serviceRepository;
     private readonly IProviderOrderRepository _providerRepository;
+    private readonly INotificationsRepository _notificationsRepository;
     private readonly IConfiguration _configuration;
 
     public PaymentController(
@@ -28,6 +29,7 @@ public class PaymentController : ApiControllerBase
         IUserDetailsRepository userDetailsRepository,
         IServiceRepository serviceRepository,
         IProviderOrderRepository providerRepository,
+        INotificationsRepository notificationsRepository,
         IConfiguration configuration)
     {
         _paymentRepository = paymentRepository;
@@ -35,6 +37,7 @@ public class PaymentController : ApiControllerBase
         _userDetailsRepository = userDetailsRepository;
         _serviceRepository = serviceRepository;
         _providerRepository = providerRepository;
+        _notificationsRepository = notificationsRepository;
         _configuration = configuration;
     }
 
