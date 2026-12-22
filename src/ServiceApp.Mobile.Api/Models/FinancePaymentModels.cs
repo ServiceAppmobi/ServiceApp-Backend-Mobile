@@ -22,21 +22,6 @@ public class StripePriceInfo
     public long AmountMinor { get; set; }
 }
 
-public class AcceptanceVerifyRequest
-{
-    public Guid Id { get; set; }
-    public string AcceptanceId { get; set; }
-}
-
-public class AcceptancePixRequest
-{
-    public Guid Id { get; set; }
-    public string AcceptanceId { get; set; }
-    public string PayerName { get; set; }
-    public string PayerEmail { get; set; }
-    public string TaxId { get; set; }
-}
-
 public class AcceptanceOrderState
 {
     public bool Found { get; set; }
