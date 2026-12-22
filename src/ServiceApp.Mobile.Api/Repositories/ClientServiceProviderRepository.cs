@@ -648,7 +648,7 @@ public class ServiceRepository : IServiceRepository
             new ColumnSet("accountid", "name", "description", "primarycontactid", "new_ulica",
                 "new_numerbudynku", "new_miejscowosc", "new_kodpocztowy", "new_panstwo", "new_obszardzialalnosci"));
         var contact = service.Retrieve("contact", providerId,
-            new ColumnSet("new_latgeo", "new_lnggeo", "mobilephone", "emailaddress1"));
+            new ColumnSet("new_latgeo", "new_lnggeo", "mobilephone", "emailaddress1", "entityimage"));
         var opinions = GetServiceProviderOpinions(providerId);
         var ratings = opinions.Select(x => x.rating).Where(x => x >= 0).ToList();
         var areaValue = account.GetAttributeValue<OptionSetValue>("new_obszardzialalnosci")?.Value;
@@ -676,6 +676,7 @@ public class ServiceRepository : IServiceRepository
             Description = account.GetAttributeValue<string>("description"),
             Phone = contact.GetAttributeValue<string>("mobilephone"),
             Email = contact.GetAttributeValue<string>("emailaddress1"),
+            Photo = contact.GetAttributeValue<byte[]>("entityimage") is byte[] imageBytes ? Convert.ToBase64String(imageBytes) : null,
             Address = $"{street} {number}, {account.GetAttributeValue<EntityReference>("new_miejscowosc")?.Name}".Trim(' ', ','),
             Street = street,
             StreetNumber = number,
@@ -845,7 +846,7 @@ public class ServiceRepository : IServiceRepository
             else
                 contact = service.RetrieveMultiple(new QueryExpression("contact")
                 {
-                    ColumnSet = new ColumnSet("new_latgeo", "new_lnggeo", "mobilephone", "emailaddress1"),
+                    ColumnSet = new ColumnSet("new_latgeo", "new_lnggeo", "mobilephone", "emailaddress1", "entityimage"),
                     TopCount = 1,
                     Criteria = new FilterExpression
                     {
@@ -877,6 +878,7 @@ public class ServiceRepository : IServiceRepository
                 Description = account.GetAttributeValue<string>("description"),
                 Phone = contact.GetAttributeValue<string>("mobilephone"),
                 Email = contact.GetAttributeValue<string>("emailaddress1"),
+                Photo = contact.GetAttributeValue<byte[]>("entityimage") is byte[] imageBytes ? Convert.ToBase64String(imageBytes) : null,
                 Address = $"{street} {number}, {city}".Trim(' ', ','),
                 Street = street, StreetNumber = number, streetNr = number,
                 PostalCode = postal, City = city,
