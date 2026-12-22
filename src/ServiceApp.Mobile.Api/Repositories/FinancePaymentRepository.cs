@@ -182,7 +182,7 @@ public class PaymentRepository : IPaymentRepository
         return new string(chars).Trim().ToLowerInvariant();
     }
 
-    private static bool IsPromotionProductForCountry(Stripe.Product product, string countryName)
+    public static bool IsPromotionProductForCountry(Stripe.Product product, string countryName)
     {
         if (product?.Active != true || string.IsNullOrWhiteSpace(countryName))
             return false;
