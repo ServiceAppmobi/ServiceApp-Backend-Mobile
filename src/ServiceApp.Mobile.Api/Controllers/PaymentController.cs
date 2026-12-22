@@ -1,5 +1,6 @@
 using System.Net;
 using Stripe;
+using AccountType = RoyalApps.Areas.api.Models.AccountModel.AccountType;
 using Microsoft.Extensions.Configuration;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
