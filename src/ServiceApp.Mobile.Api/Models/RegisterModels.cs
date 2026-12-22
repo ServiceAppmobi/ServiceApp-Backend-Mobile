@@ -13,6 +13,8 @@ public class RegisterModel
     public string accountType { get; set; }
     public double? lat { get; set; }
     public double? lng { get; set; }
+    public double? latitude { get; set; }
+    public double? longitude { get; set; }
     public string confirmPassword { get; set; }
     public string firstName { get; set; }
     public string lastName { get; set; }
@@ -37,8 +39,6 @@ public class RegisterServiceProviderModel : RegisterModel
     public string description { get; set; }
     public string companyBusinessArea { get; set; }
     public int? distanceArea { get; set; }
-    public double? latitude { get; set; }
-    public double? longitude { get; set; }
     public List<RegisterServiceTypeModel> ProvidedServices { get; set; } = new();
     public List<Guid> serviceTypes { get; set; } = new();
 }
