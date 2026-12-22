@@ -399,7 +399,7 @@ public class ClientOrderRepository : IClientOrderRepository
 
         var opinionRecord = service.RetrieveMultiple(new QueryExpression("new_opiniaklienta")
         {
-            ColumnSet = new ColumnSet(false),
+            ColumnSet = new ColumnSet("new_poziomzadowolenia"),
             TopCount = 1,
             Criteria = new FilterExpression
             {
@@ -408,6 +408,8 @@ public class ClientOrderRepository : IClientOrderRepository
         }).Entities.FirstOrDefault();
         if (opinionRecord != null)
         {
+            model.rating = CrmValueHelpers.FromCrmRating(
+                opinionRecord.GetAttributeValue<OptionSetValue>("new_poziomzadowolenia"));
             var opinionAnnotation = service.RetrieveMultiple(new QueryExpression("annotation")
             {
                 ColumnSet = new ColumnSet("notetext"),
