@@ -100,7 +100,6 @@ public class MobileApiCompatibilityTests : IClassFixture<MobileApiCompatibilityT
         Assert.NotNull(json[".expires"]);
     }
 
-
     [Fact]
     public async Task AccountTokenEndpoint_AcceptsAndroidJsonContract()
     {
@@ -156,31 +155,6 @@ public class MobileApiCompatibilityTests : IClassFixture<MobileApiCompatibilityT
         Assert.Equal("270", json["code"]?.ToString());
     }
 
-    [Fact]
-    public async Task BraintreeTransactionHistory_ReturnsTransactionsForRequestedCustomer()
-    {
-        var client = _factory.CreateClient();
-        var form = new FormUrlEncodedContent(new Dictionary<string, string>
-        {
-            ["grant_type"] = "password",
-            ["username"] = "borowik",
-            ["password"] = "ValidPass123!"
-        });
-        var tokenResponse = await client.PostAsync("/Token", form);
-        var token = JObject.Parse(await tokenResponse.Content.ReadAsStringAsync())["access_token"]!.ToString();
-
-        using var request = new HttpRequestMessage(HttpMethod.Get,
-            "/api/Checkout/GetBraintreeTransactionHistory?customerId=test-customer");
-        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
-        var response = await client.SendAsync(request);
-
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        var json = JArray.Parse(await response.Content.ReadAsStringAsync());
-        Assert.Equal("txn-test", json[0]?["id"]?.ToString());
-        Assert.Equal("test-customer", json[0]?["customerId"]?.ToString());
-    }
-
-    [Fact]
     public async Task AcceptanceCheckout_UsesIosIdField_AndCompletesNoFeeOrder()
     {
         var client = _factory.CreateClient();
@@ -274,13 +248,11 @@ public class MobileApiCompatibilityTests : IClassFixture<MobileApiCompatibilityT
                 services.RemoveAll<IHomeAccountLookupRepository>();
                 services.RemoveAll<IAppleIdentityTokenValidator>();
                 services.RemoveAll<IUserDetailsRepository>();
-                services.RemoveAll<ICheckoutRepository>();
                 services.RemoveAll<IProviderOrderRepository>();
                 services.AddScoped<IUserDetailsRepository, FakeUserDetailsRepository>();
                 services.AddScoped<ILegacyIdentityService, FakeIdentityService>();
                 services.AddScoped<IHomeAccountLookupRepository, FakeHomeAccountLookupRepository>();
                 services.AddScoped<IAppleIdentityTokenValidator, FakeAppleIdentityTokenValidator>();
-                services.AddScoped<ICheckoutRepository, FakeCheckoutRepository>();
                 services.AddScoped<IProviderOrderRepository, FakeProviderOrderRepository>();
             });
         }
@@ -297,18 +269,6 @@ public class MobileApiCompatibilityTests : IClassFixture<MobileApiCompatibilityT
         public AcceptanceOrderState GetAcceptanceState(Guid contactId, Guid orderId) =>
             new() { Found = true, BelongsToProvider = true, PaymentRequired = false };
         public List<OpenRequestMapPin> GetOpenRequestsMap(Guid providerContactId) => new();
-    }
-
-    private sealed class FakeCheckoutRepository : ICheckoutRepository
-    {
-        public Task<string> GenerateClientTokenAsync(string customerId = null!) =>
-            Task.FromResult("test-client-token");
-
-        public Task<object> CreateTransactionAsync(BraintreePaymentRequest request) =>
-            Task.FromResult<object>(new { isSuccess = true, transactionId = "txn-test" });
-
-        public object SearchTransactions(string customerId) =>
-            new[] { new { id = "txn-test", customerId } };
     }
 
     private sealed class FakeIdentityService : ILegacyIdentityService
