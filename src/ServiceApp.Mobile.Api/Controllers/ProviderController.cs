@@ -98,7 +98,7 @@ public class ProviderController : ApiControllerBase
     }
 
     [HttpPost]
-    public IActionResult MarkOrderAsPaid([FromBody] OrderRequestBase request)
+    public async Task<IActionResult> MarkOrderAsPaid([FromBody] OrderRequestBase request, CancellationToken ct)
     {
         if (request == null) return ErrorResponse(CommonConsts.E502, HttpStatusCode.BadRequest);
         if (request.OrderId == Guid.Empty && Guid.TryParse(request.id, out var orderId))
@@ -106,6 +106,26 @@ public class ProviderController : ApiControllerBase
         if (request.OrderId == Guid.Empty) return ErrorResponse(CommonConsts.E502, HttpStatusCode.BadRequest);
         var contactId = GetAccountId();
         if (!contactId.HasValue) return ErrorResponse(CommonConsts.E501, HttpStatusCode.Unauthorized);
+
+        var state = _providerRepository.GetAcceptanceState(contactId.Value, request.OrderId);
+        if (state.AlreadyAccepted) return NoContent();
+        if (!state.Found || !state.BelongsToProvider || state.IsUnavailable || state.IsInactive)
+            return NotFound(new { status = "not_found", message = "Order not found for this provider or no longer available." });
+        if (state.PaymentRequired)
+        {
+            var details = _userDetailsRepository.GetByUserId(UserId);
+            var verify = await _paymentRepository.VerifyAcceptancePaymentAsync(
+                null, details?.StripeCustomerId, contactId.Value, request.OrderId, state.CountryName, ct);
+            if (verify?.Outcome != "paid")
+                return StatusCode(402, new
+                {
+                    status = verify?.Outcome ?? "pending",
+                    accepted = false,
+                    paid = false,
+                    orderId = request.OrderId,
+                    message = verify?.Message ?? "The acceptance fee must be paid before the order can be completed."
+                });
+        }
 
         var result = _providerRepository.MarkOrderAsPaid(contactId.Value, request.OrderId);
         return result.IsSuccess ? NoContent() : BadRequest(result.ErrorMessage);
