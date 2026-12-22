@@ -145,6 +145,7 @@ public class ClientOrderRepository : IClientOrderRepository
         {
             query.Criteria.AddCondition("new_potwierdzenieprzyjeciazlecenia", ConditionOperator.Equal, true);
             query.Criteria.AddCondition("new_firmaprzyjmujacazlecenie", ConditionOperator.NotNull);
+            query.Criteria.AddCondition("new_panstwo", ConditionOperator.NotNull);
         }
         query.AddOrder("new_datarozpoczeciazlecenia", OrderType.Descending);
 
