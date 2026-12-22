@@ -22,6 +22,7 @@ public interface IPaymentRepository
     Task<object> CreatePaymentIntentAsync(string stripeCustomerId, BeginPaymentRequest request, CancellationToken ct = default);
     Task<object> ConfirmPaymentIntentAsync(string paymentIntentId, CancellationToken ct = default);
     Task<object> ListPaymentMethodsAsync(string stripeCustomerId, CancellationToken ct = default);
+    Task<bool> DeleteFirstPaymentMethodAsync(string stripeCustomerId, CancellationToken ct = default);
     Task<StripePriceInfo> GetPriceInfoAsync(string countryName, string stripeCustomerId, CancellationToken ct = default);
     Task<PaymentIntent> CreateAcceptancePaymentIntentAsync(string stripeCustomerId, Guid providerId, Guid orderId, string countryName, CancellationToken ct = default);
     Task<string> CreateEphemeralKeyAsync(string stripeCustomerId, CancellationToken ct = default);
@@ -423,6 +424,26 @@ public class PaymentRepository : IPaymentRepository
         var service = new PaymentIntentService(CreateStripeClient());
         var intent = await service.ConfirmAsync(paymentIntentId, cancellationToken: ct);
         return new { id = intent.Id, status = intent.Status };
+    }
+
+    public async Task<bool> DeleteFirstPaymentMethodAsync(string stripeCustomerId, CancellationToken ct = default)
+    {
+        if (string.IsNullOrWhiteSpace(stripeCustomerId))
+            return false;
+
+        var service = new PaymentMethodService(CreateStripeClient());
+        var list = await service.ListAsync(new PaymentMethodListOptions
+        {
+            Customer = stripeCustomerId,
+            Type = "card",
+            Limit = 100
+        }, cancellationToken: ct);
+        var first = list.Data.FirstOrDefault();
+        if (first == null)
+            return false;
+
+        await service.DetachAsync(first.Id, cancellationToken: ct);
+        return true;
     }
 
     public async Task<object> ListPaymentMethodsAsync(string stripeCustomerId, CancellationToken ct = default)
