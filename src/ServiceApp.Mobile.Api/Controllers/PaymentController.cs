@@ -382,8 +382,8 @@ public class PaymentController : ApiControllerBase
                     throw new InvalidOperationException("This promotion campaign has expired.");
 
                 var recipients = GetDeliverablePromotionRecipients(providerId, radiusKm, recipientCount);
-                if (recipients.Count == 0)
-                    throw new InvalidOperationException("No eligible recipients are available for this promotion.");
+                if (recipients.Count < recipientCount)
+                    throw new InvalidOperationException("The eligible Android audience changed before delivery; refresh the promotion audience and retry.");
 
                 var description = metadata.GetValueOrDefault("description") ?? string.Empty;
                 sent = await _notificationsRepository.SendServicePromotionPushAsync(
@@ -1280,8 +1280,8 @@ public class PaymentController : ApiControllerBase
         try
         {
             var recipients = GetDeliverablePromotionRecipients(providerId, radiusKm, recipientCount);
-            if (recipients.Count == 0)
-                throw new InvalidOperationException("No eligible promotion recipients are available.");
+            if (recipients.Count < recipientCount)
+                throw new InvalidOperationException("The eligible Android audience changed before delivery; refresh the promotion audience and retry.");
             sent = await _notificationsRepository.SendServicePromotionPushAsync(
                 providerId, serviceId, recipients.Select(x => x.id),
                 metadata.GetValueOrDefault("description") ?? string.Empty,
