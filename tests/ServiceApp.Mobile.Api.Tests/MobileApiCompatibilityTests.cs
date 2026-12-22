@@ -206,6 +206,7 @@ public class MobileApiCompatibilityTests : IClassFixture<MobileApiCompatibilityT
         }
 
         public Task<LegacyIdentityUser?> FindByNameAsync(string userName, CancellationToken ct = default) => Task.FromResult<LegacyIdentityUser?>(null);
+        public Task<LegacyIdentityUser?> FindByEmailAsync(string email, CancellationToken ct = default) => Task.FromResult<LegacyIdentityUser?>(null);
         public Task<LegacyIdentityUser?> FindByIdAsync(string userId, CancellationToken ct = default) => Task.FromResult<LegacyIdentityUser?>(null);
         public Task<bool> CreateUserAsync(string userName, string password, string? email = null, string? phoneNumber = null, CancellationToken ct = default) => Task.FromResult(true);
         public Task<bool> ChangePasswordAsync(string userId, string currentPassword, string newPassword, CancellationToken ct = default) => Task.FromResult(true);
