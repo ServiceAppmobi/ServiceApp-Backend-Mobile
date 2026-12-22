@@ -55,6 +55,29 @@ public class MobileApiCompatibilityTests : IClassFixture<MobileApiCompatibilityT
     }
 
     [Fact]
+    public async Task OpenRequestsMap_WithGpsParameters_ReturnsNearbyPartnerItems()
+    {
+        var client = _factory.CreateClient();
+        var login = new FormUrlEncodedContent(new Dictionary<string, string>
+        {
+            ["grant_type"] = "password",
+            ["username"] = "provider",
+            ["password"] = "ValidPass123!"
+        });
+        var tokenResponse = await client.PostAsync("/Token", login);
+        var token = JObject.Parse(await tokenResponse.Content.ReadAsStringAsync())["access_token"]!.ToString();
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
+
+        var response = await client.GetAsync("/api/Service/GetOpenRequestsMap?latitude=52.2297&longitude=21.0122&radius=2000");
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var json = JObject.Parse(await response.Content.ReadAsStringAsync());
+        Assert.Equal("Nearby Provider", json["items"]?[0]?["name"]?.ToString());
+        Assert.Equal(0, json["items"]?[0]?["openFrom"]?.Value<int>());
+        Assert.Equal(24, json["items"]?[0]?["openTo"]?.Value<int>());
+    }
+
+    [Fact]
     public async Task ArrivalLocation_AuthenticatedProvider_PersistsFixAndStopsInside200Meters()
     {
         var client = _factory.CreateClient();
@@ -355,6 +378,19 @@ public class MobileApiCompatibilityTests : IClassFixture<MobileApiCompatibilityT
         public AcceptanceOrderState GetAcceptanceState(Guid contactId, Guid orderId) =>
             new() { Found = true, BelongsToProvider = true, AlreadyAccepted = true, PaymentRequired = false };
         public List<OpenRequestMapPin> GetOpenRequestsMap(Guid providerContactId) => new();
+        public List<NearbyPartnerMapPin> GetActivePartnersMap(Guid providerContactId, double latitude, double longitude, double radiusMeters) =>
+            new()
+            {
+                new NearbyPartnerMapPin
+                {
+                    id = Guid.Parse("33333333-3333-3333-3333-333333333333"),
+                    name = "Nearby Provider",
+                    lat = 52.23,
+                    lng = 21.01,
+                    openFrom = 0,
+                    openTo = 24
+                }
+            };
     }
 
     private sealed class FakeProviderArrivalRepository : IProviderArrivalRepository
