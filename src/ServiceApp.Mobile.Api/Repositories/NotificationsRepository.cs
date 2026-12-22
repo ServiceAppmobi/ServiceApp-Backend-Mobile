@@ -167,6 +167,7 @@ public class NotificationsRepository : INotificationsRepository
                     Conditions =
                     {
                         new ConditionExpression("new_kontakt", ConditionOperator.In, batch.Cast<object>().ToArray()),
+                        new ConditionExpression("new_systemoperacyjny", ConditionOperator.Equal, (int)DevicePlatform.Android),
                         new ConditionExpression("statuscode", ConditionOperator.Equal, StatusActive),
                         new ConditionExpression("new_handle", ConditionOperator.NotNull),
                         new ConditionExpression("new_handle", ConditionOperator.NotEqual, string.Empty)
