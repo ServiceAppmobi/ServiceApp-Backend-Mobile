@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
+using System.Security.Claims;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.Configuration;
@@ -10,6 +11,7 @@ using Newtonsoft.Json.Linq;
 using RoyalApps.Areas.API.Models;
 using RoyalApps.Areas.api.Models.AccountModel;
 using RoyalApps.Infrastructure.Identity;
+using RoyalApps.Infrastructure.Auth;
 using RoyalApps.Repositories;
 
 namespace ServiceApp.Mobile.Api.Tests;
@@ -113,6 +115,18 @@ public class MobileApiCompatibilityTests : IClassFixture<MobileApiCompatibilityT
     }
 
     [Fact]
+    public async Task AppleLogin_ValidVerifiedEmail_ReturnsLegacyTokenContract()
+    {
+        var client = _factory.CreateClient();
+        var response = await client.PostAsJsonAsync("/api/Account/AppleLogin", "valid-apple-token");
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var json = JObject.Parse(await response.Content.ReadAsStringAsync());
+        Assert.False(string.IsNullOrWhiteSpace(json["access_token"]?.ToString()));
+        Assert.Equal("appleuser", json["userName"]?.ToString());
+    }
+
+    [Fact]
     public async Task PasswordReset_UnknownAccount_ReturnsNoContentWithoutAccountEnumeration()
     {
         var client = _factory.CreateClient();
@@ -183,8 +197,10 @@ public class MobileApiCompatibilityTests : IClassFixture<MobileApiCompatibilityT
             {
                 services.RemoveAll<ILegacyIdentityService>();
                 services.RemoveAll<IHomeAccountLookupRepository>();
+                services.RemoveAll<IAppleIdentityTokenValidator>();
                 services.AddScoped<ILegacyIdentityService, FakeIdentityService>();
                 services.AddScoped<IHomeAccountLookupRepository, FakeHomeAccountLookupRepository>();
+                services.AddScoped<IAppleIdentityTokenValidator, FakeAppleIdentityTokenValidator>();
             });
         }
     }
@@ -214,7 +230,10 @@ public class MobileApiCompatibilityTests : IClassFixture<MobileApiCompatibilityT
         }
 
         public Task<LegacyIdentityUser?> FindByNameAsync(string userName, CancellationToken ct = default) => Task.FromResult<LegacyIdentityUser?>(null);
-        public Task<LegacyIdentityUser?> FindByEmailAsync(string email, CancellationToken ct = default) => Task.FromResult<LegacyIdentityUser?>(null);
+        public Task<LegacyIdentityUser?> FindByEmailAsync(string email, CancellationToken ct = default) =>
+            Task.FromResult<LegacyIdentityUser?>(string.Equals(email, "apple@example.com", StringComparison.OrdinalIgnoreCase)
+                ? new LegacyIdentityUser { Id = "apple-user-guid", UserName = "appleuser", Email = email, PasswordHash = _validHash }
+                : null);
         public Task<LegacyIdentityUser?> FindByIdAsync(string userId, CancellationToken ct = default) => Task.FromResult<LegacyIdentityUser?>(null);
         public Task<bool> CreateUserAsync(string userName, string password, string? email = null, string? phoneNumber = null, CancellationToken ct = default) => Task.FromResult(true);
         public Task<bool> ChangePasswordAsync(string userId, string currentPassword, string newPassword, CancellationToken ct = default) => Task.FromResult(true);
@@ -222,6 +241,18 @@ public class MobileApiCompatibilityTests : IClassFixture<MobileApiCompatibilityT
         public Task<bool> RestorePasswordHashAsync(string userId, string passwordHash, CancellationToken ct = default) => Task.FromResult(true);
         public bool VerifyPasswordHash(string hashedPassword, string password) => _hasher.VerifyPasswordHash(hashedPassword, password);
         public string HashPasswordV2(string password) => _hasher.HashPasswordV2(password);
+    }
+
+    private sealed class FakeAppleIdentityTokenValidator : IAppleIdentityTokenValidator
+    {
+        public Task<ClaimsPrincipal?> ValidateAsync(string identityToken, CancellationToken ct = default)
+        {
+            if (identityToken != "valid-apple-token")
+                return Task.FromResult<ClaimsPrincipal?>(null);
+
+            var identity = new ClaimsIdentity(new[] { new Claim("email", "apple@example.com") }, "Apple");
+            return Task.FromResult<ClaimsPrincipal?>(new ClaimsPrincipal(identity));
+        }
     }
 
     private sealed class FakeHomeAccountLookupRepository : IHomeAccountLookupRepository
