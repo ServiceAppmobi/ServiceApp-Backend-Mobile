@@ -242,13 +242,15 @@ public class NotificationsRepository : INotificationsRepository
     public bool IsServicePromotionPushConfigured()
     {
         var path = _configuration["AppSettings:FirebaseCredentialsPath"]
-            ?? _configuration["Firebase:CredentialsPath"];
-        if (string.IsNullOrWhiteSpace(path))
+            ?? _configuration["Firebase:CredentialsPath"]
+            ?? _configuration["FirebaseCredentialsPath"];
+        if (string.IsNullOrWhiteSpace(path) || path.Contains("REPLACE_ON_SERVER", StringComparison.OrdinalIgnoreCase))
             return false;
 
         try
         {
-            return File.Exists(Path.GetFullPath(path));
+            var fullPath = Path.IsPathRooted(path) ? path : Path.Combine(AppContext.BaseDirectory, path);
+            return File.Exists(fullPath);
         }
         catch
         {
