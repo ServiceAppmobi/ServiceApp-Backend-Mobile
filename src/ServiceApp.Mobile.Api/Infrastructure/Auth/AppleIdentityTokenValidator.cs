@@ -28,9 +28,15 @@ public sealed class AppleIdentityTokenValidator : IAppleIdentityTokenValidator
         if (string.IsNullOrWhiteSpace(identityToken))
             return null;
 
-        var clientId = _configuration["Apple:ClientId"] ?? _configuration["AppleAudience"] ?? "com.izarzadca.bepro";
-        if (string.IsNullOrWhiteSpace(clientId))
-            throw new InvalidOperationException("Apple:ClientId must be configured with the Sign in with Apple client identifier.");
+        var configuredAudiences = _configuration.GetSection("Apple:ClientIds").Get<string[]>();
+        var singleAudience = _configuration["Apple:ClientId"] ?? _configuration["AppleAudience"];
+        var audiences = configuredAudiences?.Where(x => !string.IsNullOrWhiteSpace(x)).ToArray();
+        if (audiences == null || audiences.Length == 0)
+            audiences = !string.IsNullOrWhiteSpace(singleAudience)
+                ? new[] { singleAudience }
+                : new[] { "com.izarzadca.bepro", "com.izarzadca.bepro-dev" };
+        if (audiences.Length == 0)
+            throw new InvalidOperationException("Apple:ClientId or Apple:ClientIds must be configured with the Sign in with Apple client identifier.");
 
         var keysJson = await _httpClient.GetStringAsync(AppleKeysUrl, ct);
         var signingKeys = new JsonWebKeySet(keysJson).GetSigningKeys();
@@ -39,7 +45,7 @@ public sealed class AppleIdentityTokenValidator : IAppleIdentityTokenValidator
             ValidateIssuer = true,
             ValidIssuer = AppleIssuer,
             ValidateAudience = true,
-            ValidAudience = clientId,
+            ValidAudiences = audiences,
             ValidateIssuerSigningKey = true,
             IssuerSigningKeys = signingKeys,
             ValidateLifetime = true,
