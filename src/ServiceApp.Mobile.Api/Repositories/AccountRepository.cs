@@ -503,26 +503,6 @@ public class AccountRepository : IAccountRepository
 
         // Match the legacy contract: messages addressed to the contact's e-mail
         // or messages whose RegardingObjectId is the contact.
-        var toParties = RetrieveAll(service, new QueryExpression("activityparty")
-        {
-            ColumnSet = new ColumnSet("activityid"),
-            Criteria = new FilterExpression
-            {
-                Conditions =
-                {
-                    new ConditionExpression("partyid", ConditionOperator.Equal, contactId),
-                    new ConditionExpression("participationtypemask", ConditionOperator.Equal, 2),
-                    new ConditionExpression("activityid", ConditionOperator.NotNull)
-                }
-            }
-        });
-        var toEmailIds = toParties
-            .Select(x => x.GetAttributeValue<EntityReference>("activityid"))
-            .Where(x => x != null && x.LogicalName == "email")
-            .Select(x => x.Id)
-            .Distinct()
-            .ToArray();
-
         var emailFilter = new FilterExpression(LogicalOperator.Or)
         {
             Conditions =
@@ -531,8 +511,6 @@ public class AccountRepository : IAccountRepository
                 new ConditionExpression("torecipients", ConditionOperator.Like, $"%{contactEmail}%")
             }
         };
-        if (toEmailIds.Length > 0)
-            emailFilter.AddCondition("activityid", ConditionOperator.In, toEmailIds.Cast<object>().ToArray());
 
         var query = new QueryExpression("email")
         {
