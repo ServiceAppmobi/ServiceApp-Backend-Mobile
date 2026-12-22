@@ -686,7 +686,7 @@ public class PaymentController : ApiControllerBase
     [Route("/api/Payment/webhook")]
     public async Task<IActionResult> StripeWebhook(CancellationToken ct)
     {
-        var webhookSecret = _configuration["AppSettings:StripeWebhookSecret"] ?? _configuration["Stripe:WebhookSecret"] ?? _configuration["StripeWebhookSecret"];
+        var webhookSecret = _configuration["AppSettings:StripeWebhookSecret"] ?? _configuration["Stripe:WebhookSecret"] ?? _configuration["StripeWebhookSecret"] ?? _configuration["Stripe_Webhook_Secret"];
         if (string.IsNullOrWhiteSpace(webhookSecret) || webhookSecret.Contains("REPLACE_ON_SERVER", StringComparison.OrdinalIgnoreCase))
             return StatusCode(StatusCodes.Status503ServiceUnavailable, new { message = "Stripe webhook secret is not configured." });
 
