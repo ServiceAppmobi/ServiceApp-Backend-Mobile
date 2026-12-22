@@ -1,4 +1,4 @@
-using System.Net;
+using System.Net;\nusing System.Net.Http;\nusing System.Text.Json.Nodes;\nusing Microsoft.Extensions.Configuration;
 using System.Security.Cryptography;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -20,7 +20,7 @@ public class AccountController : ApiControllerBase
     private readonly IHomeAccountLookupRepository _homeRepository;
     private readonly IOAuthTokenService _tokenService;
     private readonly IAppleIdentityTokenValidator _appleTokenValidator;
-    private readonly IRegisterRepository _registerRepository;
+    private readonly IRegisterRepository _registerRepository;\n    private readonly IConfiguration _configuration;
 
     public AccountController(
         IAccountRepository accountRepository,
@@ -29,7 +29,7 @@ public class AccountController : ApiControllerBase
         IHomeAccountLookupRepository homeRepository,
         IOAuthTokenService tokenService,
         IAppleIdentityTokenValidator appleTokenValidator,
-        IRegisterRepository registerRepository)
+        IRegisterRepository registerRepository,\n        IConfiguration configuration)
     {
         _accountRepository = accountRepository;
         _userDetailsRepository = userDetailsRepository;
@@ -37,7 +37,7 @@ public class AccountController : ApiControllerBase
         _homeRepository = homeRepository;
         _tokenService = tokenService;
         _appleTokenValidator = appleTokenValidator;
-        _registerRepository = registerRepository;
+        _registerRepository = registerRepository;\n        _configuration = configuration;
     }
 
     [HttpGet]
