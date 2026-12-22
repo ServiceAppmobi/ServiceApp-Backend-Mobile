@@ -96,7 +96,7 @@ public class AccountController : ApiControllerBase
         }
         catch
         {
-            var restored = await _identityService.RestorePasswordHashAsync(user.Id, originalHash, ct);
+            var restored = await _identityService.RestorePasswordHashAsync(user.Id, originalHash, CancellationToken.None);
             if (!restored)
                 return StatusCode((int)HttpStatusCode.InternalServerError,
                     new { message = "Password reset delivery failed and the previous password could not be restored. Contact support." });
