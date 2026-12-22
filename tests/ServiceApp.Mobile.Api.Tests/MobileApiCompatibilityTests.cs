@@ -67,6 +67,40 @@ public class MobileApiCompatibilityTests : IClassFixture<MobileApiCompatibilityT
         Assert.NotNull(json[".expires"]);
     }
 
+
+    [Fact]
+    public async Task AccountTokenEndpoint_AcceptsAndroidJsonContract()
+    {
+        var client = _factory.CreateClient();
+        var response = await client.PostAsJsonAsync("/api/Account/Token", new
+        {
+            userName = "borowik",
+            password = "ValidPass123!"
+        });
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var json = JObject.Parse(await response.Content.ReadAsStringAsync());
+        Assert.False(string.IsNullOrWhiteSpace(json["access_token"]?.ToString()));
+        Assert.Equal("borowik", json["userName"]?.ToString());
+    }
+
+    [Fact]
+    public async Task AccountTokenEndpoint_AcceptsLegacyFormContract()
+    {
+        var client = _factory.CreateClient();
+        var form = new FormUrlEncodedContent(new Dictionary<string, string>
+        {
+            ["grant_type"] = "password",
+            ["username"] = "borowik",
+            ["password"] = "ValidPass123!"
+        });
+
+        var response = await client.PostAsync("/api/Account/Token", form);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var json = JObject.Parse(await response.Content.ReadAsStringAsync());
+        Assert.False(string.IsNullOrWhiteSpace(json["access_token"]?.ToString()));
+    }
+
     [Fact]
     public async Task TokenEndpoint_InvalidCredentials_ReturnsE107()
     {
