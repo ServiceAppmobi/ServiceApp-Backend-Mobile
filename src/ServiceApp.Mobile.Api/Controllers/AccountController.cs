@@ -20,6 +20,7 @@ public class AccountController : ApiControllerBase
     private readonly IHomeAccountLookupRepository _homeRepository;
     private readonly IOAuthTokenService _tokenService;
     private readonly IAppleIdentityTokenValidator _appleTokenValidator;
+    private readonly IRegisterRepository _registerRepository;
 
     public AccountController(
         IAccountRepository accountRepository,
@@ -27,7 +28,8 @@ public class AccountController : ApiControllerBase
         ILegacyIdentityService identityService,
         IHomeAccountLookupRepository homeRepository,
         IOAuthTokenService tokenService,
-        IAppleIdentityTokenValidator appleTokenValidator)
+        IAppleIdentityTokenValidator appleTokenValidator,
+        IRegisterRepository registerRepository)
     {
         _accountRepository = accountRepository;
         _userDetailsRepository = userDetailsRepository;
@@ -35,6 +37,7 @@ public class AccountController : ApiControllerBase
         _homeRepository = homeRepository;
         _tokenService = tokenService;
         _appleTokenValidator = appleTokenValidator;
+        _registerRepository = registerRepository;
     }
 
     [HttpGet]
@@ -157,8 +160,10 @@ public class AccountController : ApiControllerBase
     [AllowAnonymous]
     public IActionResult GetUserDataByPhone([FromQuery] string phoneNumber, [FromQuery] string smsCode)
     {
-        if (string.IsNullOrWhiteSpace(phoneNumber))
+        if (string.IsNullOrWhiteSpace(phoneNumber) || string.IsNullOrWhiteSpace(smsCode))
             return ErrorResponse(CommonConsts.E502, HttpStatusCode.BadRequest);
+        if (!_registerRepository.VerifySmsCode(phoneNumber, smsCode))
+            return ErrorResponse(CommonConsts.E107, HttpStatusCode.BadRequest);
 
         var profile = _accountRepository.GetUserDataByPhone(phoneNumber);
         if (profile == null)
