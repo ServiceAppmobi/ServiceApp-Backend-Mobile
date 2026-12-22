@@ -637,7 +637,7 @@ public class ServiceRepository : IServiceRepository
 
         var account = service.Retrieve("account", accountId.Value,
             new ColumnSet("accountid", "name", "description", "primarycontactid", "new_ulica",
-                "new_numerbudynku", "new_miejscowosc", "new_kodpocztowy"));
+                "new_numerbudynku", "new_miejscowosc", "new_kodpocztowy", "new_panstwo", "new_obszardzialalnosci"));
         var contact = service.Retrieve("contact", providerId,
             new ColumnSet("new_latgeo", "new_lnggeo", "mobilephone", "emailaddress1"));
         var opinions = GetServiceProviderOpinions(providerId);
@@ -655,12 +655,18 @@ public class ServiceRepository : IServiceRepository
             Address = $"{street} {number}, {account.GetAttributeValue<EntityReference>("new_miejscowosc")?.Name}".Trim(' ', ','),
             Street = street,
             StreetNumber = number,
+            streetNr = number,
             PostalCode = account.GetAttributeValue<EntityReference>("new_kodpocztowy")?.Name,
             City = account.GetAttributeValue<EntityReference>("new_miejscowosc")?.Name,
             Country = account.GetAttributeValue<EntityReference>("new_panstwo")?.Name,
+            DistanceArea = account.GetAttributeValue<OptionSetValue>("new_obszardzialalnosci")?.Value,
+            businessArea = account.GetAttributeValue<OptionSetValue>("new_obszardzialalnosci")?.Value ?? 0,
             Latitude = CrmValueHelpers.ParseCoordinate(contact.GetAttributeValue<string>("new_latgeo")),
             Longitude = CrmValueHelpers.ParseCoordinate(contact.GetAttributeValue<string>("new_lnggeo")),
+            lat = CrmValueHelpers.ParseCoordinate(contact.GetAttributeValue<string>("new_latgeo")) ?? 0,
+            lng = CrmValueHelpers.ParseCoordinate(contact.GetAttributeValue<string>("new_lnggeo")) ?? 0,
             AverageRating = ratings.Count == 0 ? 0 : Math.Round(ratings.Average(), 2),
+            rating = ratings.Count == 0 ? 0 : (int)Math.Round(ratings.Average(), MidpointRounding.AwayFromZero),
             RatingsNumber = ratings.Count
         };
     }
