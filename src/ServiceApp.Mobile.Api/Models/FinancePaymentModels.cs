@@ -97,3 +97,22 @@ public class PromotionQuoteRequest
 {
     public int RecipientCount { get; set; }
 }
+
+public class PromotionCheckoutRequest
+{
+    public Guid ServiceId { get; set; }
+    public int RecipientCount { get; set; }
+    public long ExpectedTotalAmountMinor { get; set; }
+    public string ExpectedCurrency { get; set; }
+    public string ExpectedPriceId { get; set; }
+    public bool ExpectedPaymentRequired { get; set; }
+    public string IdempotencyKey { get; set; }
+}
+
+public class PromotionPixRequest
+{
+    public string CampaignId { get; set; }
+    public string PayerName { get; set; }
+    public string PayerEmail { get; set; }
+    public string TaxId { get; set; }
+}
