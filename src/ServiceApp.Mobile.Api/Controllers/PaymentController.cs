@@ -145,7 +145,7 @@ public class PaymentController : ApiControllerBase
             acceptanceId = intent.Id,
             paymentIntentId = intent.Id,
             clientSecret = intent.ClientSecret,
-            publishableKey = _configuration["AppSettings:StripePublishableKey"] ?? _configuration["Stripe:PublishableKey"],
+            publishableKey = _configuration["AppSettings:StripePublishableKey"] ?? _configuration["Stripe:PublishableKey"] ?? _configuration["StripePublishableKey"],
             currency = (intent.Currency ?? string.Empty).ToUpperInvariant(),
             totalAmountMinor = intent.Amount,
             amountCents = intent.Amount,
@@ -638,7 +638,7 @@ public class PaymentController : ApiControllerBase
     [Route("/api/Payment/webhook")]
     public async Task<IActionResult> StripeWebhook(CancellationToken ct)
     {
-        var webhookSecret = _configuration["AppSettings:StripeWebhookSecret"] ?? _configuration["Stripe:WebhookSecret"];
+        var webhookSecret = _configuration["AppSettings:StripeWebhookSecret"] ?? _configuration["Stripe:WebhookSecret"] ?? _configuration["StripeWebhookSecret"];
         if (string.IsNullOrWhiteSpace(webhookSecret) || webhookSecret.Contains("REPLACE_ON_SERVER", StringComparison.OrdinalIgnoreCase))
             return StatusCode(StatusCodes.Status503ServiceUnavailable, new { message = "Stripe webhook secret is not configured." });
 
