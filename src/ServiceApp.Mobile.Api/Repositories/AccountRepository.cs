@@ -265,8 +265,11 @@ public class AccountRepository : IAccountRepository
     public List<EmailMessageModel> GetEmails(Guid contactId)
     {
         var service = _crmFactory.CreateOrganizationService();
-        // Legacy GetEmails returns messages addressed to the contact or
-        // messages regarding the contact. Dataverse stores recipients in activityparty.
+        var contact = service.Retrieve("contact", contactId, new ColumnSet("emailaddress1"));
+        var contactEmail = contact.GetAttributeValue<string>("emailaddress1")?.Trim();
+        // Legacy GetEmails returns messages addressed to the contact e-mail
+        // or messages regarding the contact. activityparty also catches
+        // recipient rows linked directly to the contact.
         var toParties = service.RetrieveMultiple(new QueryExpression("activityparty")
         {
             ColumnSet = new ColumnSet("activityid"),
@@ -292,6 +295,8 @@ public class AccountRepository : IAccountRepository
         {
             Conditions = { new ConditionExpression("regardingobjectid", ConditionOperator.Equal, contactId) }
         };
+        if (!string.IsNullOrWhiteSpace(contactEmail))
+            emailFilter.AddCondition("torecipients", ConditionOperator.Like, $"%{contactEmail}%");
         if (toEmailIds.Length > 0)
             emailFilter.AddCondition("activityid", ConditionOperator.In, toEmailIds.Cast<object>().ToArray());
 
