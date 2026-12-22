@@ -211,6 +211,7 @@ public class MobileApiCompatibilityTests : IClassFixture<MobileApiCompatibilityT
         public Task<bool> CreateUserAsync(string userName, string password, string? email = null, string? phoneNumber = null, CancellationToken ct = default) => Task.FromResult(true);
         public Task<bool> ChangePasswordAsync(string userId, string currentPassword, string newPassword, CancellationToken ct = default) => Task.FromResult(true);
         public Task<bool> SetPasswordAsync(string userId, string newPassword, CancellationToken ct = default) => Task.FromResult(true);
+        public Task<bool> RestorePasswordHashAsync(string userId, string passwordHash, CancellationToken ct = default) => Task.FromResult(true);
         public bool VerifyPasswordHash(string hashedPassword, string password) => _hasher.VerifyPasswordHash(hashedPassword, password);
         public string HashPasswordV2(string password) => _hasher.HashPasswordV2(password);
     }
