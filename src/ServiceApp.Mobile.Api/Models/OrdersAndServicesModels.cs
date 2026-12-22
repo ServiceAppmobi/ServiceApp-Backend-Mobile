@@ -52,6 +52,8 @@ public class OrderRequestBase
 
 public class OrderRealizationDateRequest
 {
+    [Newtonsoft.Json.JsonProperty("id")]
+    public string id { get; set; }
     public Guid OrderId { get; set; }
     public DateTime? RealizationDate { get; set; }
     public string Description { get; set; }
@@ -62,6 +64,8 @@ public class OrderRealizationDateRequest
 
 public class OrderOpinionRequest
 {
+    [Newtonsoft.Json.JsonProperty("id")]
+    public string id { get; set; }
     public Guid OrderId { get; set; }
     public int Rating { get; set; }
     public string Opinion { get; set; }
@@ -69,11 +73,15 @@ public class OrderOpinionRequest
 
 public class CloseOrderRequest
 {
+    [Newtonsoft.Json.JsonProperty("id")]
+    public string id { get; set; }
     public Guid OrderId { get; set; }
 }
 
 public class DeleteOrderRequest
 {
+    [Newtonsoft.Json.JsonProperty("id")]
+    public string id { get; set; }
     public Guid OrderId { get; set; }
 }
 
