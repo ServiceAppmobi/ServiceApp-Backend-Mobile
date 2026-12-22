@@ -76,7 +76,7 @@ public class ProviderController : ApiControllerBase
     {
         var accountId = GetAccountId();
         if (!accountId.HasValue) return ErrorResponse(CommonConsts.E501, HttpStatusCode.Unauthorized);
-        return Ok(_providerRepository.GetProviderOrders(accountId.Value, 1));
+        return Ok(_providerRepository.GetProviderOrders(accountId.Value, 1, accepted: false));
     }
 
     [HttpGet]
@@ -84,7 +84,7 @@ public class ProviderController : ApiControllerBase
     {
         var accountId = GetAccountId();
         if (!accountId.HasValue) return ErrorResponse(CommonConsts.E501, HttpStatusCode.Unauthorized);
-        return Ok(_providerRepository.GetProviderOrders(accountId.Value, 1));
+        return Ok(_providerRepository.GetProviderOrders(accountId.Value, 1, accepted: true));
     }
 
     [HttpPost]
