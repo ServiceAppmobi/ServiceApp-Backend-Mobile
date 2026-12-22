@@ -334,7 +334,7 @@ public class PaymentController : ApiControllerBase
 
             var paidIntent = intents.FirstOrDefault(x => string.Equals(x.Status, "succeeded", StringComparison.OrdinalIgnoreCase));
             if (paidIntent == null)
-                return Accepted(new { status = "pending", paid = false, campaignId });
+                return Conflict(new { status = "payment_pending", paid = false, campaignId, message = "The promotion payment has not completed yet." });
 
             var refundStatus = paidIntent.Metadata.GetValueOrDefault("promotion_refund_status");
             if (string.Equals(refundStatus, "refunded", StringComparison.OrdinalIgnoreCase))
@@ -344,10 +344,28 @@ public class PaymentController : ApiControllerBase
                 ? storedStatus : "pending";
             if (string.Equals(dispatchStatus, "sent", StringComparison.OrdinalIgnoreCase))
                 return Ok(new { status = "paid", paid = true, campaignId, notificationsSent = paidIntent.Metadata.TryGetValue("promotion_notifications_sent", out var sentText) && int.TryParse(sentText, out var sentCount) ? sentCount : 0 });
+            if (string.Equals(dispatchStatus, "refunded", StringComparison.OrdinalIgnoreCase))
+                return Conflict(new { status = "refunded", paid = false, refunded = true, campaignId, message = "The promotion payment was refunded because notification delivery failed." });
             if (string.Equals(dispatchStatus, "sending", StringComparison.OrdinalIgnoreCase) &&
                 DateTime.TryParse(paidIntent.Metadata.GetValueOrDefault("promotion_dispatch_started_at"), CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var dispatchStartedAt) &&
                 DateTime.UtcNow - dispatchStartedAt < TimeSpan.FromMinutes(5))
-                return Accepted(new { status = "dispatching", paid = true, campaignId });
+            {
+                for (var attempt = 0; attempt < 8; attempt++)
+                {
+                    await Task.Delay(TimeSpan.FromSeconds(1), ct);
+                    var refreshed = await _paymentRepository.ListPromotionPaymentIntentsAsync(customerId, campaignGuid.ToString(), ct);
+                    paidIntent = refreshed.FirstOrDefault(x => string.Equals(x.Status, "succeeded", StringComparison.OrdinalIgnoreCase));
+                    if (paidIntent == null) break;
+                    dispatchStatus = paidIntent.Metadata.GetValueOrDefault("promotion_dispatch_status") ?? "pending";
+                    if (string.Equals(dispatchStatus, "sent", StringComparison.OrdinalIgnoreCase))
+                        return Ok(new { status = "paid", paid = true, campaignId, notificationsSent = paidIntent.Metadata.TryGetValue("promotion_notifications_sent", out var refreshedSentText) && int.TryParse(refreshedSentText, out var refreshedSentCount) ? refreshedSentCount : 0 });
+                    if (string.Equals(dispatchStatus, "failed", StringComparison.OrdinalIgnoreCase) ||
+                        string.Equals(dispatchStatus, "refunded", StringComparison.OrdinalIgnoreCase))
+                        break;
+                }
+                if (string.Equals(dispatchStatus, "sending", StringComparison.OrdinalIgnoreCase))
+                    return Conflict(new { status = "dispatching", paid = true, campaignId, message = "Promotion notifications are still being delivered. Retry verification shortly." });
+            }
 
             var metadata = paidIntent.Metadata.ToDictionary(x => x.Key, x => x.Value);
             metadata["promotion_dispatch_status"] = "sending";
