@@ -223,7 +223,7 @@ public class NotificationsRepository : INotificationsRepository
                         },
                         Notification = new FirebaseAdmin.Messaging.Notification
                         {
-                            Title = "Service App",
+                            Title = string.IsNullOrWhiteSpace(serviceName) ? providerName : serviceName,
                             Body = messageText
                         }
                     }, ct);
