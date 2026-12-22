@@ -197,6 +197,8 @@ public class PaymentController : ApiControllerBase
 
         if (!TryGetProviderContact(out var providerId))
             return ErrorResponse(CommonConsts.E501, HttpStatusCode.Unauthorized);
+        if (!_serviceRepository.ProviderOffersService(providerId, request.ServiceId))
+            return ErrorResponse(CommonConsts.E113, HttpStatusCode.BadRequest);
 
         if (!_notificationsRepository.IsServicePromotionPushConfigured())
             return StatusCode(StatusCodes.Status503ServiceUnavailable, new
@@ -555,6 +557,15 @@ public class PaymentController : ApiControllerBase
             return ErrorResponse(CommonConsts.E502, HttpStatusCode.BadRequest);
         if (!TryGetProviderContact(out var providerId))
             return ErrorResponse(CommonConsts.E501, HttpStatusCode.Unauthorized);
+        if (!_serviceRepository.ProviderOffersService(providerId, request.ServiceTypeId.Value))
+            return ErrorResponse(CommonConsts.E113, HttpStatusCode.BadRequest);
+        if (!_notificationsRepository.IsServicePromotionPushConfigured())
+            return StatusCode(StatusCodes.Status503ServiceUnavailable, new
+            {
+                status = "delivery_unavailable",
+                paymentAvailable = false,
+                message = "Promotion notifications are not configured. No payment has been created."
+            });
 
         var profile = _accountRepository.GetUserData(providerId, Culture);
         if (profile == null || string.IsNullOrWhiteSpace(profile.Country))
