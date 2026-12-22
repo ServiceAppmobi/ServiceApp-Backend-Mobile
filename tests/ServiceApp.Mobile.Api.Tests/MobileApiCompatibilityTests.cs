@@ -155,6 +155,17 @@ public class MobileApiCompatibilityTests : IClassFixture<MobileApiCompatibilityT
     }
 
     [Fact]
+    public async Task CreateSetupIntent_RouteExistsAndRequiresAuthentication()
+    {
+        var client = _factory.CreateClient();
+        var response = await client.PostAsync("/api/Payment/create-setup-intent", null);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        var json = JObject.Parse(await response.Content.ReadAsStringAsync());
+        Assert.Equal("280", json["code"]?.ToString());
+    }
+
+    [Fact]
     public async Task HealthEndpoint_ReturnsHealthyOnDotNet10Linux()
     {
         var client = _factory.CreateClient();
