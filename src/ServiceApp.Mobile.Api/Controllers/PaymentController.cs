@@ -587,7 +587,8 @@ public class PaymentController : ApiControllerBase
             priceId = price.PriceId,
             productId = price.ProductId,
             paymentRequired = true,
-            paymentAvailable = true
+            paymentAvailable = false,
+            reason = "promotion_campaign_delivery_not_configured"
         });
     }
 
@@ -634,12 +635,13 @@ public class PaymentController : ApiControllerBase
             "MGA" or "PYG" or "RWF" or "UGX" or "VND" or "VUV" or "XAF" or "XOF" or "XPF" ? 0 : 2;
         return Ok(new
         {
-            enabled = true,
+            enabled = false,
             minRecipients = 10,
             minimumTotalAmountMinor = minimumTotal,
             unitAmountMinor = price.AmountMinor,
             paymentRequired = true,
-            paymentAvailable = true,
+            paymentAvailable = false,
+            reason = "promotion_campaign_delivery_not_configured",
             currency = currency.ToLowerInvariant(),
             currencyDecimals = decimals
         });
