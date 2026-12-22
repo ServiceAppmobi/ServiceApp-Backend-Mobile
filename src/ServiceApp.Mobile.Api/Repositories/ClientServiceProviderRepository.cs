@@ -705,10 +705,16 @@ public class ServiceRepository : IServiceRepository
             var point = await GeocodeAddressAsync(service,
                 Guid.TryParse(request.countryId, out var countryId) ? countryId : null,
                 request.street, request.number, request.postalCode, request.city, ct);
-            userLatitude = point?.Latitude;
-            userLongitude = point?.Longitude;
+            if (point == null)
+                throw new InvalidOperationException("The supplied service address could not be geocoded.");
+            userLatitude = point.Value.Latitude;
+            userLongitude = point.Value.Longitude;
         }
-        if ((!userLatitude.HasValue || !userLongitude.HasValue) && request.placeType != "100000002")
+        else if ((!userLatitude.HasValue || !userLongitude.HasValue) && request.placeType == "100000002")
+        {
+            throw new InvalidOperationException("GPS coordinates are missing.");
+        }
+        else if (!userLatitude.HasValue || !userLongitude.HasValue)
         {
             var user = service.Retrieve("contact", contactId, new ColumnSet("new_latgeo", "new_lnggeo"));
             userLatitude = CrmValueHelpers.ParseCoordinate(user.GetAttributeValue<string>("new_latgeo"));
