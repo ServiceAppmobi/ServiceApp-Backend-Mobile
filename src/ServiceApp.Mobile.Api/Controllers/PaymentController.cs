@@ -226,6 +226,230 @@ public class PaymentController : ApiControllerBase
             : Ok(result);
     }
 
+    [HttpPost]
+    [ApiAuthorize(AccountType.ServiceProvider)]
+    [Route("/api/Provider/AcceptanceCheckout")]
+    public async Task<IActionResult> AcceptanceCheckout([FromBody] AcceptanceVerifyRequest request, CancellationToken ct)
+    {
+        if (request == null || request.Id == Guid.Empty || !TryGetProviderContact(out var providerId))
+            return ErrorResponse(CommonConsts.E168, HttpStatusCode.BadRequest);
+
+        try
+        {
+            var state = _providerRepository.GetAcceptanceState(providerId, request.Id);
+            if (state.AlreadyAccepted)
+                return Ok(AcceptedResponse(request.Id));
+            var stateError = AcceptanceStateError(state, request.Id);
+            if (stateError != null)
+                return stateError;
+
+            if (!state.PaymentRequired)
+                return AcceptAfterVerifiedPayment(providerId, request.Id);
+
+            var customerId = await EnsureStripeCustomerAsync(providerId, ct);
+            if (string.IsNullOrWhiteSpace(customerId))
+                return StatusCode(StatusCodes.Status502BadGateway,
+                    new { status = "error", message = "Could not create a Stripe customer for this account." });
+
+            var intent = await _paymentRepository.CreateAcceptancePaymentIntentAsync(
+                customerId, providerId, request.Id, state.CountryName, ct);
+            string ephemeralKey = string.Empty;
+            try { ephemeralKey = await _paymentRepository.CreateEphemeralKeyAsync(customerId, ct); }
+            catch (StripeException) { }
+
+            return Ok(new
+            {
+                paymentRequired = true,
+                status = "pending_payment",
+                accepted = false,
+                paid = false,
+                orderId = request.Id,
+                acceptanceId = intent.Id,
+                paymentIntentId = intent.Id,
+                clientSecret = intent.ClientSecret,
+                publishableKey = _configuration["AppSettings:StripePublishableKey"] ?? _configuration["Stripe:PublishableKey"],
+                currency = (intent.Currency ?? string.Empty).ToUpperInvariant(),
+                totalAmountMinor = intent.Amount,
+                amountCents = intent.Amount,
+                amount = intent.Amount,
+                customerId,
+                ephemeralKeySecret = ephemeralKey,
+                customer = new { id = customerId, ephemeralKeySecret = ephemeralKey }
+            });
+        }
+        catch (Exception ex)
+        {
+            return StatusCode(StatusCodes.Status502BadGateway,
+                new { status = "error", message = AcceptanceExceptionMessage(ex) });
+        }
+    }
+
+    [HttpPost]
+    [ApiAuthorize(AccountType.ServiceProvider)]
+    [Route("/api/Provider/VerifyAcceptance")]
+    public async Task<IActionResult> VerifyAcceptance([FromBody] AcceptanceVerifyRequest request, CancellationToken ct)
+    {
+        if (request == null || request.Id == Guid.Empty || !TryGetProviderContact(out var providerId))
+            return ErrorResponse(CommonConsts.E168, HttpStatusCode.BadRequest);
+
+        try
+        {
+            var state = _providerRepository.GetAcceptanceState(providerId, request.Id);
+            if (state.AlreadyAccepted)
+                return Ok(AcceptedResponse(request.Id));
+            var stateError = AcceptanceStateError(state, request.Id);
+            if (stateError != null)
+                return stateError;
+            if (!state.PaymentRequired)
+                return AcceptAfterVerifiedPayment(providerId, request.Id);
+
+            var customerId = await EnsureStripeCustomerAsync(providerId, ct);
+            var verify = await _paymentRepository.VerifyAcceptancePaymentAsync(
+                request.AcceptanceId, customerId, providerId, request.Id, state.CountryName, ct);
+
+            if (verify?.Outcome == "paid")
+                return AcceptAfterVerifiedPayment(providerId, request.Id);
+            if (verify?.Outcome == "pending")
+                return StatusCode(402, new
+                {
+                    paymentRequired = true,
+                    status = "pending",
+                    accepted = false,
+                    paid = false,
+                    orderId = request.Id,
+                    message = verify.Message ?? "Payment not completed yet."
+                });
+
+            return BadRequest(new
+            {
+                status = "invalid",
+                accepted = false,
+                paid = false,
+                orderId = request.Id,
+                message = verify?.Message ?? "The acceptance payment could not be verified."
+            });
+        }
+        catch (Exception ex)
+        {
+            return StatusCode(StatusCodes.Status502BadGateway,
+                new { status = "error", message = AcceptanceExceptionMessage(ex) });
+        }
+    }
+
+    [HttpPost]
+    [ApiAuthorize(AccountType.ServiceProvider)]
+    [Route("/api/Provider/CancelAcceptance")]
+    public async Task<IActionResult> CancelAcceptance([FromBody] AcceptanceVerifyRequest request, CancellationToken ct)
+    {
+        if (request == null || request.Id == Guid.Empty || !TryGetProviderContact(out var providerId))
+            return ErrorResponse(CommonConsts.E168, HttpStatusCode.BadRequest);
+
+        try
+        {
+            var state = _providerRepository.GetAcceptanceState(providerId, request.Id);
+            if (state.AlreadyAccepted)
+                return Ok(AcceptedResponse(request.Id));
+            var stateError = AcceptanceStateError(state, request.Id);
+            if (stateError != null)
+                return stateError;
+
+            var details = _userDetailsRepository.GetByUserId(UserId);
+            var customerId = details?.StripeCustomerId;
+            var cancel = await _paymentRepository.CancelAcceptancePaymentAsync(
+                request.AcceptanceId, customerId, providerId, request.Id, ct);
+            if (cancel == null || !cancel.Success)
+            {
+                var status = string.Equals(cancel?.Status, "not_found", StringComparison.OrdinalIgnoreCase)
+                    ? HttpStatusCode.NotFound : HttpStatusCode.BadRequest;
+                return StatusCode((int)status, new
+                {
+                    status = cancel?.Status ?? "error",
+                    accepted = false,
+                    paid = false,
+                    orderId = request.Id,
+                    message = cancel?.Message ?? "The acceptance payment could not be cancelled."
+                });
+            }
+
+            return Ok(new
+            {
+                status = cancel.Status,
+                accepted = false,
+                paid = string.Equals(cancel.Status, "succeeded", StringComparison.OrdinalIgnoreCase),
+                orderId = request.Id
+            });
+        }
+        catch (Exception ex)
+        {
+            return StatusCode(StatusCodes.Status502BadGateway,
+                new { status = "error", message = AcceptanceExceptionMessage(ex) });
+        }
+    }
+
+    [HttpPost]
+    [ApiAuthorize(AccountType.ServiceProvider)]
+    [Route("/api/PixPayment/AcceptancePix")]
+    public async Task<IActionResult> AcceptancePix([FromBody] AcceptancePixRequest request, CancellationToken ct)
+    {
+        if (request == null || request.Id == Guid.Empty || !TryGetProviderContact(out var providerId))
+            return ErrorResponse(CommonConsts.E168, HttpStatusCode.BadRequest);
+
+        var taxId = new string((request.TaxId ?? string.Empty).Where(char.IsDigit).ToArray());
+        if (string.IsNullOrWhiteSpace(request.PayerName) ||
+            string.IsNullOrWhiteSpace(request.PayerEmail) ||
+            !request.PayerEmail.Contains("@") ||
+            (taxId.Length != 11 && taxId.Length != 14))
+            return BadRequest(new
+            {
+                status = "invalid",
+                message = "Payer name, a valid payer email and a CPF (11 digits) or CNPJ (14 digits) tax id are required."
+            });
+
+        try
+        {
+            var state = _providerRepository.GetAcceptanceState(providerId, request.Id);
+            if (state.AlreadyAccepted)
+                return Ok(new { status = "paid", accepted = true, paid = true, pixCode = string.Empty, orderId = request.Id });
+            var stateError = AcceptanceStateError(state, request.Id);
+            if (stateError != null)
+                return stateError;
+            if (!state.PaymentRequired)
+                return AcceptAfterVerifiedPayment(providerId, request.Id, true);
+
+            var customerId = await EnsureStripeCustomerAsync(providerId, ct);
+            if (string.IsNullOrWhiteSpace(customerId))
+                return StatusCode(StatusCodes.Status502BadGateway,
+                    new { status = "error", message = "Could not create a Stripe customer for this account." });
+
+            var pix = await _paymentRepository.CreateAcceptancePixPaymentIntentAsync(
+                customerId, providerId, request.Id, state.CountryName,
+                request.PayerName.Trim(), request.PayerEmail.Trim(), taxId, ct);
+            var status = string.Equals(pix.PaymentIntent?.Status, "succeeded", StringComparison.OrdinalIgnoreCase)
+                ? "paid" : pix.PaymentIntent?.Status ?? "pending";
+            return Ok(new
+            {
+                status,
+                accepted = false,
+                paid = status == "paid",
+                orderId = request.Id,
+                acceptanceId = pix.PaymentIntent?.Id,
+                paymentIntentId = pix.PaymentIntent?.Id,
+                originalAcceptanceId = request.AcceptanceId,
+                pixCode = pix.PixCode ?? string.Empty,
+                qrImageUrl = pix.QrImageUrl,
+                expiresAt = pix.ExpiresAt,
+                currency = pix.Currency,
+                totalAmountMinor = pix.AmountMinor,
+                amountCents = pix.AmountMinor
+            });
+        }
+        catch (Exception ex)
+        {
+            return StatusCode(StatusCodes.Status502BadGateway,
+                new { status = "error", message = AcceptanceExceptionMessage(ex) });
+        }
+    }
+
     [HttpGet]
     [ApiAuthorize]
     [Route("/api/Payment/promotion-policy")]
