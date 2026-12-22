@@ -18,8 +18,20 @@ public class UserProfileExtend
     public string Address { get; set; }
     public string City { get; set; }
     public string PostalCode { get; set; }
-    public string AccountType { get; set; }
+    public int AccountType { get; set; }
     public int? AccountTypeId { get; set; }
+    public string AccountName { get; set; }
+    public string CompanyName { get; set; }
+    public string Nip { get; set; }
+    public string CompanyDescription { get; set; }
+    public int CompanyBusinessAreaId { get; set; }
+    public string CompanyBusinessArea { get; set; }
+    public List<ProvidedServiceModel> ProvidedServices { get; set; } = new();
+    public string Country { get; set; }
+    public string PriceList { get; set; }
+    public bool OrderAcceptingFee { get; set; }
+    public bool ConvertBalance { get; set; }
+    public string Image { get; set; }
     public double? Lat { get; set; }
     public double? Lng { get; set; }
     public bool OrderAcceptingFee { get; set; }
@@ -82,4 +94,11 @@ public class EmailMessageModel
     public string emailTo { get; set; }
     public string topic { get; set; }
     public string messageBody { get; set; }
+}
+
+
+public class ProvidedServiceModel
+{
+    public string serviceId { get; set; }
+    public string name { get; set; }
 }
