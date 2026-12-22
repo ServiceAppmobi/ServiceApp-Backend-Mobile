@@ -29,6 +29,14 @@ public class MobileApiCompatibilityTests : IClassFixture<MobileApiCompatibilityT
     }
 
 
+
+    [Fact]
+    public async Task FacebookLogin_WithoutServerSecret_FailsClosedWithoutCallingProvider()
+    {
+        var response = await _factory.CreateClient().PostAsJsonAsync("/api/Account/FacebookLogin", "untrusted-token");
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, response.StatusCode);
+    }
+
     [Fact]
     public void ApartmentDashboardModels_KeepLegacyAndroidJsonNames()
     {
