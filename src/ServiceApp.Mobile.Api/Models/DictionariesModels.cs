@@ -12,6 +12,7 @@ public class CountryModel
 public class ServiceIdModel
 {
     public Guid id { get; set; }
+    public Guid serviceId { get; set; }
     public string name { get; set; }
 }
 
