@@ -206,12 +206,19 @@ public class ServiceGroupModel
 
 public class AcceptanceVerifyRequest
 {
+    // iOS sends { id, acceptanceId }; older clients may send { orderId, sessionId }.
+    public Guid Id { get; set; }
     public Guid OrderId { get; set; }
+    public string AcceptanceId { get; set; }
     public string SessionId { get; set; }
 }
 
 public class AcceptancePixRequest
 {
+    public Guid Id { get; set; }
     public Guid OrderId { get; set; }
+    public string AcceptanceId { get; set; }
+    public string PayerName { get; set; }
+    public string PayerEmail { get; set; }
     public string TaxId { get; set; }
 }
