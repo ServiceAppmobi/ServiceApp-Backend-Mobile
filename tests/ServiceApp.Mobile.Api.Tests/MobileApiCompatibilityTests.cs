@@ -150,7 +150,9 @@ public class MobileApiCompatibilityTests : IClassFixture<MobileApiCompatibilityT
     {
         var client = _factory.CreateClient();
         var response = await client.PostAsJsonAsync("/api/Account/PasswordReset", new { login = "unknown-user" });
-        Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        var json = JObject.Parse(await response.Content.ReadAsStringAsync());
+        Assert.Equal("270", json["code"]?.ToString());
     }
 
     [Fact]
@@ -217,6 +219,8 @@ public class MobileApiCompatibilityTests : IClassFixture<MobileApiCompatibilityT
                 services.RemoveAll<ILegacyIdentityService>();
                 services.RemoveAll<IHomeAccountLookupRepository>();
                 services.RemoveAll<IAppleIdentityTokenValidator>();
+                services.RemoveAll<IUserDetailsRepository>();
+                services.AddScoped<IUserDetailsRepository, FakeUserDetailsRepository>();
                 services.AddScoped<ILegacyIdentityService, FakeIdentityService>();
                 services.AddScoped<IHomeAccountLookupRepository, FakeHomeAccountLookupRepository>();
                 services.AddScoped<IAppleIdentityTokenValidator, FakeAppleIdentityTokenValidator>();
@@ -260,6 +264,12 @@ public class MobileApiCompatibilityTests : IClassFixture<MobileApiCompatibilityT
         public Task<bool> RestorePasswordHashAsync(string userId, string passwordHash, CancellationToken ct = default) => Task.FromResult(true);
         public bool VerifyPasswordHash(string hashedPassword, string password) => _hasher.VerifyPasswordHash(hashedPassword, password);
         public string HashPasswordV2(string password) => _hasher.HashPasswordV2(password);
+    }
+
+    private sealed class FakeUserDetailsRepository : IUserDetailsRepository
+    {
+        public AspNetUserDetails GetByUserId(string userId) => null;
+        public AspNetUserDetails GetByLoginOrEmail(string login, string email) => null;
     }
 
     private sealed class FakeAppleIdentityTokenValidator : IAppleIdentityTokenValidator
