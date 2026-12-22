@@ -40,7 +40,7 @@ public class AccountRepository : IAccountRepository
     {
         var service = _crmFactory.CreateOrganizationService();
         var entity = service.Retrieve("contact", contactId, new ColumnSet(true));
-        var profile = MapContact(entity);
+        var profile = MapContact(service, entity);
         var countryRef = entity.GetAttributeValue<EntityReference>("new_kraj");
         if (countryRef != null)
         {
@@ -74,7 +74,7 @@ public class AccountRepository : IAccountRepository
         };
 
         var entity = service.RetrieveMultiple(query).Entities.FirstOrDefault();
-        return entity != null ? MapContact(entity) : null;
+        return entity != null ? MapContact(service, entity) : null;
     }
 
     public BaseOperationResult UpdateUserData(Guid contactId, UserProfileExtend profile, CultureInfo culture)
@@ -397,15 +397,59 @@ public class AccountRepository : IAccountRepository
         return customer.Id;
     }
 
-    private static UserProfileExtend MapContact(Entity entity)
+    private static UserProfileExtend MapContact(IOrganizationService service, Entity entity)
     {
         var imageBytes = entity.GetAttributeValue<byte[]>("entityimage");
         var firstName = entity.GetAttributeValue<string>("firstname");
-        var street = entity.GetAttributeValue<string>("new_ulica");
-        var number = entity.GetAttributeValue<string>("new_budynek");
-        var city = entity.GetAttributeValue<string>("new_miejscowosc");
-        var postal = entity.GetAttributeValue<string>("new_kodpocztowy");
-        var accountTypeVal = entity.GetAttributeValue<OptionSetValue>("new_stanowisko")?.Value;
+        var streetRef = entity.GetAttributeValue<EntityReference>("new_ulica");
+        var cityRef = entity.GetAttributeValue<EntityReference>("new_miejscowosc");
+        var postalRef = entity.GetAttributeValue<EntityReference>("new_kodpocztowy");
+        var countryRef = entity.GetAttributeValue<EntityReference>("new_kraj");
+        var accountTypeVal = entity.GetAttributeValue<OptionSetValue>("new_stanowisko")?.Value ?? (int)AccountType.AppUser;
+        var latitude = CrmValueHelpers.ParseCoordinate(entity.GetAttributeValue<string>("new_latgeo"));
+        var longitude = CrmValueHelpers.ParseCoordinate(entity.GetAttributeValue<string>("new_lnggeo"));
+
+        Entity account = null;
+        if (accountTypeVal == (int)AccountType.ServiceProvider)
+        {
+            var accountId = CrmValueHelpers.ResolveProviderAccountId(service, entity.Id);
+            if (accountId.HasValue)
+                account = service.Retrieve("account", accountId.Value,
+                    new ColumnSet("name", "description", "new_nip", "new_obszardzialalnosci",
+                        "new_ulica", "new_numerbudynku", "new_miejscowosc", "new_kodpocztowy",
+                        "new_pastwo", "new_cennik"));
+        }
+
+        var companyStreet = account?.GetAttributeValue<EntityReference>("new_ulica")?.Name ?? streetRef?.Name;
+        var companyNumber = account?.GetAttributeValue<EntityReference>("new_numerbudynku")?.Name
+            ?? entity.GetAttributeValue<string>("new_budynek");
+        var companyCity = account?.GetAttributeValue<EntityReference>("new_miejscowosc")?.Name ?? cityRef?.Name;
+        var companyPostal = account?.GetAttributeValue<EntityReference>("new_kodpocztowy")?.Name ?? postalRef?.Name;
+        var companyCountry = account?.GetAttributeValue<EntityReference>("new_pastwo")?.Name ?? countryRef?.Name;
+        var areaValue = account?.GetAttributeValue<OptionSetValue>("new_obszardzialalnosci")?.Value ?? 0;
+        var areaLabel = GetOptionLabel(service, "account", "new_obszardzialalnosci", areaValue);
+
+        var providedServices = new List<ProvidedServiceModel>();
+        if (account != null)
+        {
+            var links = service.RetrieveMultiple(new QueryExpression("new_swiadczona_usuga")
+            {
+                ColumnSet = new ColumnSet("new_swiadczona_usluga"),
+                Criteria = new FilterExpression
+                {
+                    Conditions = { new ConditionExpression("new_klient", ConditionOperator.Equal, account.Id) }
+                },
+                TopCount = 1000
+            }).Entities;
+            providedServices = links.Select(x => x.GetAttributeValue<EntityReference>("new_swiadczona_usluga"))
+                .Where(x => x != null)
+                .Select(x => new ProvidedServiceModel { serviceId = x.Id.ToString(), name = x.Name })
+                .ToList();
+        }
+
+        var priceListRef = account?.GetAttributeValue<EntityReference>("new_cennik");
+        var priceList = priceListRef == null ? null :
+            service.Retrieve("pricelevel", priceListRef.Id, new ColumnSet("name")).GetAttributeValue<string>("name");
 
         return new UserProfileExtend
         {
@@ -417,17 +461,39 @@ public class AccountRepository : IAccountRepository
             LastName = entity.GetAttributeValue<string>("lastname"),
             Email = entity.GetAttributeValue<string>("emailaddress1"),
             Phone = entity.GetAttributeValue<string>("mobilephone"),
-            CountryId = entity.GetAttributeValue<EntityReference>("new_kraj")?.Id.ToString(),
-            Street = street,
-            Number = number,
-            Address = $"{street} {number}".Trim(),
-            City = city,
-            PostalCode = postal,
-            AccountType = accountTypeVal?.ToString(),
+            CountryId = countryRef?.Id.ToString(),
+            Country = companyCountry,
+            Street = companyStreet,
+            Number = companyNumber,
+            Address = $"{companyStreet} {companyNumber}".Trim(),
+            City = companyCity,
+            PostalCode = companyPostal,
+            AccountType = accountTypeVal,
             AccountTypeId = accountTypeVal,
-            Lat = entity.GetAttributeValue<double?>("new_latgeo"),
-            Lng = entity.GetAttributeValue<double?>("new_lnggeo"),
+            AccountName = account?.GetAttributeValue<string>("name"),
+            CompanyName = account?.GetAttributeValue<string>("name"),
+            Nip = account?.GetAttributeValue<string>("new_nip"),
+            CompanyDescription = account?.GetAttributeValue<string>("description"),
+            CompanyBusinessAreaId = areaValue,
+            CompanyBusinessArea = areaLabel,
+            ProvidedServices = providedServices,
+            PriceList = priceList,
+            OrderAcceptingFee = entity.GetAttributeValue<bool?>("new_oplatazaprzyjeciezlecenia") == true,
+            Lat = latitude,
+            Lng = longitude,
+            Image = imageBytes != null ? Convert.ToBase64String(imageBytes) : null,
             PhotoBase64 = imageBytes != null ? Convert.ToBase64String(imageBytes) : null
         };
     }
-}
+
+    private static string GetOptionLabel(IOrganizationService service, string entityName, string attributeName, int value)
+    {
+        var metadata = (RetrieveAttributeResponse)service.Execute(new RetrieveAttributeRequest
+        {
+            EntityLogicalName = entityName,
+            LogicalName = attributeName,
+            RetrieveAsIfPublished = true
+        });
+        return ((EnumAttributeMetadata)metadata.AttributeMetadata).OptionSet.Options
+            .FirstOrDefault(o => o.Value == value)?.Label?.UserLocalizedLabel?.Label;
+    }}
