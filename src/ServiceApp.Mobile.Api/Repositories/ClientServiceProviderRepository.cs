@@ -41,6 +41,57 @@ public interface IProviderOrderRepository
     OrderAcceptCost GetOrderAcceptCost(Guid contactId);
 }
 
+internal static class CrmValueHelpers
+{
+    public static Guid? ResolveProviderAccountId(IOrganizationService service, Guid contactId)
+    {
+        var query = new QueryExpression("account")
+        {
+            ColumnSet = new ColumnSet("accountid"),
+            TopCount = 1,
+            Criteria = new FilterExpression
+            {
+                Conditions = { new ConditionExpression("primarycontactid", ConditionOperator.Equal, contactId) }
+            }
+        };
+        var account = service.RetrieveMultiple(query).Entities.FirstOrDefault();
+        if (account != null) return account.Id;
+        var contact = service.Retrieve("contact", contactId, new ColumnSet("parentcustomerid"));
+        var parent = contact.GetAttributeValue<EntityReference>("parentcustomerid");
+        return parent?.LogicalName == "account" ? parent.Id : null;
+    }
+
+    public static double? ParseCoordinate(string value)
+    {
+        if (string.IsNullOrWhiteSpace(value)) return null;
+        var normalized = value.Trim().Replace(',', '.');
+        return double.TryParse(normalized, NumberStyles.Float, CultureInfo.InvariantCulture, out var parsed)
+            ? parsed : null;
+    }
+
+    public static double DistanceKm(double lat1, double lon1, double lat2, double lon2)
+    {
+        const double earthRadiusKm = 6371.0088;
+        var dLat = (lat2 - lat1) * Math.PI / 180d;
+        var dLon = (lon2 - lon1) * Math.PI / 180d;
+        var a = Math.Pow(Math.Sin(dLat / 2d), 2d) +
+            Math.Cos(lat1 * Math.PI / 180d) * Math.Cos(lat2 * Math.PI / 180d) *
+            Math.Pow(Math.Sin(dLon / 2d), 2d);
+        return earthRadiusKm * 2d * Math.Atan2(Math.Sqrt(a), Math.Sqrt(1d - a));
+    }
+
+    public static int FromCrmRating(OptionSetValue value) => value?.Value switch
+    {
+        100000005 => 0,
+        100000000 => 1,
+        100000001 => 2,
+        100000002 => 3,
+        100000003 => 4,
+        100000004 => 5,
+        _ => -1
+    };
+}
+
 public class ClientOrderRepository : IClientOrderRepository
 {
     private readonly ICrmClientFactory _crmFactory;
@@ -292,8 +343,8 @@ public class ClientOrderRepository : IClientOrderRepository
         var city = cityRef?.Name ?? e.GetAttributeValue<string>("new_miejscowosc");
         var postal = postalRef?.Name ?? e.GetAttributeValue<string>("new_kodpocztowy");
         var fullAddress = e.GetAttributeValue<string>("new_lokalizacjazgps") ?? e.GetAttributeValue<string>("new_adres");
-        var latitude = ParseCoordinate(e.GetAttributeValue<string>("new_latgeo"));
-        var longitude = ParseCoordinate(e.GetAttributeValue<string>("new_lnggeo"));
+        var latitude = CrmValueHelpers.ParseCoordinate(e.GetAttributeValue<string>("new_latgeo"));
+        var longitude = CrmValueHelpers.ParseCoordinate(e.GetAttributeValue<string>("new_lnggeo"));
         var issueDescription = e.GetAttributeValue<string>("new_opis");
 
         return new OrderSummaryModel
@@ -323,7 +374,7 @@ public class ClientOrderRepository : IClientOrderRepository
             CreatedOn = e.GetAttributeValue<DateTime?>("createdon"),
             RealizationDate = startDt,
             StatusCode = e.GetAttributeValue<OptionSetValue>("statuscode")?.Value,
-            rating = FromCrmRating(e.GetAttributeValue<OptionSetValue>("new_zadowoleniezuslugi"))
+            rating = CrmValueHelpers.FromCrmRating(e.GetAttributeValue<OptionSetValue>("new_zadowoleniezuslugi"))
         };
     }
 
@@ -388,17 +439,6 @@ public class ClientOrderRepository : IClientOrderRepository
 
         return model;
     }
-
-    private static int FromCrmRating(OptionSetValue val) => val?.Value switch
-    {
-        100000005 => 0,
-        100000000 => 1,
-        100000001 => 2,
-        100000002 => 3,
-        100000003 => 4,
-        100000004 => 5,
-        _ => -1
-    };
 
     private static OptionSetValue ToCrmRating(int rating) => rating switch
     {
@@ -516,7 +556,7 @@ public class ServiceRepository : IServiceRepository
     public ServiceProviderSummaryModel GetServiceProvider(Guid providerId)
     {
         var service = _crmFactory.CreateOrganizationService();
-        var accountId = ResolveProviderAccountId(service, providerId);
+        var accountId = CrmValueHelpers.ResolveProviderAccountId(service, providerId);
         if (!accountId.HasValue) return null;
 
         var account = service.Retrieve("account", accountId.Value,
@@ -542,8 +582,8 @@ public class ServiceRepository : IServiceRepository
             PostalCode = account.GetAttributeValue<EntityReference>("new_kodpocztowy")?.Name,
             City = account.GetAttributeValue<EntityReference>("new_miejscowosc")?.Name,
             Country = account.GetAttributeValue<EntityReference>("new_panstwo")?.Name,
-            Latitude = ParseCoordinate(contact.GetAttributeValue<string>("new_latgeo")),
-            Longitude = ParseCoordinate(contact.GetAttributeValue<string>("new_lnggeo")),
+            Latitude = CrmValueHelpers.ParseCoordinate(contact.GetAttributeValue<string>("new_latgeo")),
+            Longitude = CrmValueHelpers.ParseCoordinate(contact.GetAttributeValue<string>("new_lnggeo")),
             AverageRating = ratings.Count == 0 ? 0 : Math.Round(ratings.Average(), 2),
             RatingsNumber = ratings.Count
         };
@@ -552,7 +592,7 @@ public class ServiceRepository : IServiceRepository
     public List<OrderSummaryModel> GetServiceProviderOpinions(Guid providerId)
     {
         var service = _crmFactory.CreateOrganizationService();
-        var accountId = ResolveProviderAccountId(service, providerId);
+        var accountId = CrmValueHelpers.ResolveProviderAccountId(service, providerId);
         if (!accountId.HasValue) return new List<OrderSummaryModel>();
 
         var query = new QueryExpression("new_zlecenieuslugi")
@@ -584,8 +624,8 @@ public class ServiceRepository : IServiceRepository
         if (!userLatitude.HasValue || !userLongitude.HasValue)
         {
             var user = service.Retrieve("contact", contactId, new ColumnSet("new_latgeo", "new_lnggeo"));
-            userLatitude = ParseCoordinate(user.GetAttributeValue<string>("new_latgeo"));
-            userLongitude = ParseCoordinate(user.GetAttributeValue<string>("new_lnggeo"));
+            userLatitude = CrmValueHelpers.ParseCoordinate(user.GetAttributeValue<string>("new_latgeo"));
+            userLongitude = CrmValueHelpers.ParseCoordinate(user.GetAttributeValue<string>("new_lnggeo"));
         }
         if (!userLatitude.HasValue || !userLongitude.HasValue ||
             !double.IsFinite(userLatitude.Value) || !double.IsFinite(userLongitude.Value) ||
@@ -666,12 +706,12 @@ public class ServiceRepository : IServiceRepository
                 }).Entities.FirstOrDefault();
             }
             if (contact == null) continue;
-            var providerLatitude = ParseCoordinate(contact.GetAttributeValue<string>("new_latgeo"));
-            var providerLongitude = ParseCoordinate(contact.GetAttributeValue<string>("new_lnggeo"));
+            var providerLatitude = CrmValueHelpers.ParseCoordinate(contact.GetAttributeValue<string>("new_latgeo"));
+            var providerLongitude = CrmValueHelpers.ParseCoordinate(contact.GetAttributeValue<string>("new_lnggeo"));
             if (!providerLatitude.HasValue || !providerLongitude.HasValue)
                 continue;
 
-            var distanceKm = DistanceKm(userLatitude.Value, userLongitude.Value,
+            var distanceKm = CrmValueHelpers.DistanceKm(userLatitude.Value, userLongitude.Value,
                 providerLatitude.Value, providerLongitude.Value);
             if (distanceKm > providerRadiusKm)
                 continue;
@@ -690,7 +730,7 @@ public class ServiceRepository : IServiceRepository
                 TopCount = 500
             }).Entities;
             var ratings = ratingRows
-                .Select(x => FromCrmRating(x.GetAttributeValue<OptionSetValue>("new_zadowoleniezuslugi")))
+                .Select(x => CrmValueHelpers.FromCrmRating(x.GetAttributeValue<OptionSetValue>("new_zadowoleniezuslugi")))
                 .Where(x => x >= 0)
                 .ToList();
 
@@ -721,14 +761,6 @@ public class ServiceRepository : IServiceRepository
         }
 
         return results.OrderBy(x => x.Distance).ToList();
-    }
-
-    private static double? ParseCoordinate(string value)
-    {
-        if (string.IsNullOrWhiteSpace(value)) return null;
-        var normalized = value.Trim().Replace(',', '.');
-        return double.TryParse(normalized, NumberStyles.Float, CultureInfo.InvariantCulture, out var parsed)
-            ? parsed : null;
     }
 
     private static double? ParseRadiusKm(string label)
@@ -843,35 +875,13 @@ public class ProviderOrderRepository : IProviderOrderRepository
 
     public ProviderOrderRepository(ICrmClientFactory crmFactory) => _crmFactory = crmFactory;
 
-    private static Guid? ResolveProviderAccountId(IOrganizationService service, Guid contactId)
-    {
-        var query = new QueryExpression("account")
-        {
-            ColumnSet = new ColumnSet("accountid"),
-            TopCount = 1,
-            Criteria = new FilterExpression
-            {
-                Conditions = { new ConditionExpression("primarycontactid", ConditionOperator.Equal, contactId) }
-            }
-        };
-        var account = service.RetrieveMultiple(query).Entities.FirstOrDefault();
-        if (account != null) return account.Id;
-
-        // Current registration creates the contact with parentcustomerid and
-        // then backfills primarycontactid; this fallback supports existing rows
-        // created before that mapping was fixed.
-        var contact = service.Retrieve("contact", contactId, new ColumnSet("parentcustomerid"));
-        var parent = contact.GetAttributeValue<EntityReference>("parentcustomerid");
-        return parent?.LogicalName == "account" ? parent.Id : null;
-    }
-
     private static BaseOperationResult Failure(string code, string message) =>
         new(false, new ErrorMessage { Code = code, Message = message });
 
     public List<OrderSummaryModel> GetProviderOrders(Guid contactId, int statusCode, bool? accepted = null)
     {
         var service = _crmFactory.CreateOrganizationService();
-        var accountId = ResolveProviderAccountId(service, contactId);
+        var accountId = CrmValueHelpers.ResolveProviderAccountId(service, contactId);
         if (!accountId.HasValue)
             return new List<OrderSummaryModel>();
 
@@ -980,14 +990,14 @@ public class ProviderOrderRepository : IProviderOrderRepository
 
     private static string GetDistanceString(string customerLat, string customerLng, string providerLat, string providerLng)
     {
-        var cLat = ParseCoordinate(customerLat);
-        var cLng = ParseCoordinate(customerLng);
-        var pLat = ParseCoordinate(providerLat);
-        var pLng = ParseCoordinate(providerLng);
+        var cLat = CrmValueHelpers.ParseCoordinate(customerLat);
+        var cLng = CrmValueHelpers.ParseCoordinate(customerLng);
+        var pLat = CrmValueHelpers.ParseCoordinate(providerLat);
+        var pLng = CrmValueHelpers.ParseCoordinate(providerLng);
         if (!cLat.HasValue || !cLng.HasValue || !pLat.HasValue || !pLng.HasValue)
             return string.Empty;
 
-        return $"{DistanceKm(cLat.Value, cLng.Value, pLat.Value, pLng.Value).ToString("0.#", CultureInfo.InvariantCulture)} km";
+        return $"{CrmValueHelpers.DistanceKm(cLat.Value, cLng.Value, pLat.Value, pLng.Value).ToString("0.#", CultureInfo.InvariantCulture)} km";
     }
 
     public OrderSummaryModel GetOrderDetails(Guid orderId)
@@ -1000,7 +1010,7 @@ public class ProviderOrderRepository : IProviderOrderRepository
     public BaseOperationResult AcceptOrder(Guid contactId, Guid orderId)
     {
         var service = _crmFactory.CreateOrganizationService();
-        var accountId = ResolveProviderAccountId(service, contactId);
+        var accountId = CrmValueHelpers.ResolveProviderAccountId(service, contactId);
         if (!accountId.HasValue)
             return Failure(CommonConsts.E258.ToString(), "Provider account was not found.");
 
@@ -1074,7 +1084,7 @@ public class ProviderOrderRepository : IProviderOrderRepository
     public BaseOperationResult RejectOrder(Guid contactId, Guid orderId)
     {
         var service = _crmFactory.CreateOrganizationService();
-        var accountId = ResolveProviderAccountId(service, contactId);
+        var accountId = CrmValueHelpers.ResolveProviderAccountId(service, contactId);
         if (!accountId.HasValue)
             return Failure(CommonConsts.E258.ToString(), "Provider account was not found.");
 
@@ -1136,7 +1146,7 @@ public class ProviderOrderRepository : IProviderOrderRepository
     public BaseOperationResult MarkOrderAsPaid(Guid contactId, Guid orderId)
     {
         var service = _crmFactory.CreateOrganizationService();
-        var accountId = ResolveProviderAccountId(service, contactId);
+        var accountId = CrmValueHelpers.ResolveProviderAccountId(service, contactId);
         if (!accountId.HasValue)
             return Failure(CommonConsts.E258.ToString(), "Provider account was not found.");
 
@@ -1155,7 +1165,7 @@ public class ProviderOrderRepository : IProviderOrderRepository
     public OrderAcceptCost GetOrderAcceptCost(Guid contactId)
     {
         var service = _crmFactory.CreateOrganizationService();
-        var accountId = ResolveProviderAccountId(service, contactId);
+        var accountId = CrmValueHelpers.ResolveProviderAccountId(service, contactId);
         if (!accountId.HasValue)
             return null;
 
