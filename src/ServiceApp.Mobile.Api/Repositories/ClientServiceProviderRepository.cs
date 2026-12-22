@@ -5,6 +5,7 @@ using Microsoft.Xrm.Sdk.Query;
 using Microsoft.Xrm.Sdk.Messages;
 using Microsoft.Xrm.Sdk.Metadata;
 using RoyalApps.Areas.api.Models.NotificationsModel;
+using RoyalApps.Areas.api.Models.AccountModel;
 using RoyalApps.Areas.API.Models;
 using RoyalApps.Areas.api.Consts;
 using RoyalApps.Infrastructure.Crm;
@@ -43,6 +44,7 @@ public interface IProviderOrderRepository
     OrderAcceptCost GetOrderAcceptCost(Guid contactId);
     AcceptanceOrderState GetAcceptanceState(Guid contactId, Guid orderId);
     List<OpenRequestMapPin> GetOpenRequestsMap(Guid providerContactId);
+    List<NearbyPartnerMapPin> GetActivePartnersMap(Guid providerContactId, double latitude, double longitude, double radiusMeters);
 }
 
 internal static class CrmValueHelpers
@@ -1169,6 +1171,83 @@ public class ProviderOrderRepository : IProviderOrderRepository
 
     private static BaseOperationResult Failure(string code, string message) =>
         new(false, new ErrorMessage { Code = code, Message = message });
+
+    public List<NearbyPartnerMapPin> GetActivePartnersMap(
+        Guid providerContactId, double latitude, double longitude, double radiusMeters)
+    {
+        if (!double.IsFinite(latitude) || !double.IsFinite(longitude) ||
+            Math.Abs(latitude) > 90 || Math.Abs(longitude) > 180 ||
+            !double.IsFinite(radiusMeters) || radiusMeters < 50 || radiusMeters > 20000)
+            return new List<NearbyPartnerMapPin>();
+
+        var service = _crmFactory.CreateOrganizationService();
+        var query = new QueryExpression("contact")
+        {
+            ColumnSet = new ColumnSet("contactid", "firstname", "lastname", "fullname", "new_latgeo", "new_lnggeo"),
+            Criteria = new FilterExpression
+            {
+                Conditions =
+                {
+                    new ConditionExpression("statecode", ConditionOperator.Equal, 0),
+                    new ConditionExpression("new_stanowisko", ConditionOperator.Equal, (int)AccountType.ServiceProvider),
+                    new ConditionExpression("new_latgeo", ConditionOperator.NotNull),
+                    new ConditionExpression("new_lnggeo", ConditionOperator.NotNull)
+                }
+            },
+            PageInfo = new PagingInfo { Count = 5000, PageNumber = 1 }
+        };
+
+        var radiusKm = radiusMeters / 1000d;
+        var partners = new List<NearbyPartnerMapPin>();
+        EntityCollection page;
+        do
+        {
+            page = service.RetrieveMultiple(query);
+            foreach (var contact in page.Entities)
+            {
+                if (contact.Id == providerContactId)
+                    continue;
+
+                var lat = CrmValueHelpers.ParseCoordinate(contact.GetAttributeValue<string>("new_latgeo"));
+                var lng = CrmValueHelpers.ParseCoordinate(contact.GetAttributeValue<string>("new_lnggeo"));
+                if (!lat.HasValue || !lng.HasValue ||
+                    Math.Abs(lat.Value) > 90 || Math.Abs(lng.Value) > 180 ||
+                    (Math.Abs(lat.Value) < 0.0001 && Math.Abs(lng.Value) < 0.0001))
+                    continue;
+
+                var distance = CrmValueHelpers.DistanceKm(latitude, longitude, lat.Value, lng.Value);
+                if (distance > radiusKm)
+                    continue;
+
+                var name = contact.GetAttributeValue<string>("fullname");
+                if (string.IsNullOrWhiteSpace(name))
+                    name = string.Join(" ", new[]
+                    {
+                        contact.GetAttributeValue<string>("firstname"),
+                        contact.GetAttributeValue<string>("lastname")
+                    }.Where(x => !string.IsNullOrWhiteSpace(x)));
+                partners.Add(new NearbyPartnerMapPin
+                {
+                    id = contact.Id,
+                    name = string.IsNullOrWhiteSpace(name) ? "Service provider" : name,
+                    // Geofence pins use 3-decimal precision to avoid disclosing exact home/business coordinates.
+                    lat = Math.Round(lat.Value, 3),
+                    lng = Math.Round(lng.Value, 3)
+                });
+            }
+
+            if (page.MoreRecords)
+            {
+                query.PageInfo.PageNumber++;
+                query.PageInfo.PagingCookie = page.PagingCookie;
+            }
+        } while (page.MoreRecords);
+
+        return partners
+            .OrderBy(x => CrmValueHelpers.DistanceKm(latitude, longitude, x.lat, x.lng))
+            .Take(1000)
+            .ToList();
+    }
 
     public List<OpenRequestMapPin> GetOpenRequestsMap(Guid providerContactId)
     {
