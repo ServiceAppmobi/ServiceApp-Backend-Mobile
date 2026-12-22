@@ -158,7 +158,7 @@ public class RegisterRepository : IRegisterRepository
             ["emailaddress1"] = request.email ?? string.Empty,
             ["telephone1"] = request.phone ?? string.Empty,
             ["description"] = request.description ?? string.Empty,
-            ["accountcategorycode"] = new OptionSetValue(100000001),
+            ["businesstypecode"] = new OptionSetValue(100000001),
             ["address1_line1"] = request.address ?? string.Empty,
             ["address1_city"] = request.city ?? string.Empty,
             ["address1_postalcode"] = request.postalCode ?? string.Empty
