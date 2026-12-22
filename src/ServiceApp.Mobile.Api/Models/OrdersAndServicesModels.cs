@@ -46,6 +46,8 @@ public class OrderSummaryModel
 
 public class OrderRequestBase
 {
+    [Newtonsoft.Json.JsonProperty("id")]
+    public string id { get; set; }
     public Guid OrderId { get; set; }
     public string PromoCode { get; set; }
 }
@@ -112,11 +114,15 @@ public class RegisterServiceModel
 
 public class GetServiceModel
 {
+    [Newtonsoft.Json.JsonProperty("id")]
+    public string id { get; set; }
     public Guid OrderId { get; set; }
 }
 
 public class ServiceProviderInputModel
 {
+    [Newtonsoft.Json.JsonProperty("id")]
+    public string id { get; set; }
     public Guid ProviderId { get; set; }
 }
 
