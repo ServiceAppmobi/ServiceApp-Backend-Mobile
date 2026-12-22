@@ -24,7 +24,18 @@ public class OrderSummaryModel
     public string countryId { get; set; }
     public string Subject { get; set; }
     public string Description { get; set; }
+    public string issueDescription { get; set; }
     public string Address { get; set; }
+    public double? lat { get; set; }
+    public double? lng { get; set; }
+    public string distanceToCustomer { get; set; }
+    public string phone { get; set; }
+    public string name { get; set; }
+    public string lastname { get; set; }
+    public List<string> photos { get; set; } = new();
+    public bool? paymentStarted { get; set; }
+    public bool? isPaymentRequired { get; set; }
+    public Guid? customerId { get; set; }
     public DateTime? CreatedOn { get; set; }
     public DateTime? RealizationDate { get; set; }
     public int? StatusCode { get; set; }
