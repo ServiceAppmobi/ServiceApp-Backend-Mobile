@@ -180,6 +180,35 @@ public class MobileApiCompatibilityTests : IClassFixture<MobileApiCompatibilityT
     }
 
     [Fact]
+    public async Task AcceptanceCheckout_UsesIosIdField_AndCompletesNoFeeOrder()
+    {
+        var client = _factory.CreateClient();
+        var form = new FormUrlEncodedContent(new Dictionary<string, string>
+        {
+            ["grant_type"] = "password",
+            ["username"] = "provider",
+            ["password"] = "ValidPass123!"
+        });
+        var tokenResponse = await client.PostAsync("/Token", form);
+        var token = JObject.Parse(await tokenResponse.Content.ReadAsStringAsync())["access_token"]!.ToString();
+
+        using var request = new HttpRequestMessage(HttpMethod.Post, "/api/Provider/AcceptanceCheckout")
+        {
+            Content = new StringContent(
+                "{\"id\":\"11111111-1111-1111-1111-111111111111\"}",
+                System.Text.Encoding.UTF8, "application/json")
+        };
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        var response = await client.SendAsync(request);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var json = JObject.Parse(await response.Content.ReadAsStringAsync());
+        Assert.Equal("accepted", json["status"]?.ToString());
+        Assert.True(json["accepted"]?.Value<bool>());
+        Assert.True(json["paid"]?.Value<bool>());
+    }
+
+    [Fact]
     public async Task TokenEndpoint_InvalidCredentials_ReturnsE107()
     {
         var client = _factory.CreateClient();
@@ -245,13 +274,27 @@ public class MobileApiCompatibilityTests : IClassFixture<MobileApiCompatibilityT
                 services.RemoveAll<IAppleIdentityTokenValidator>();
                 services.RemoveAll<IUserDetailsRepository>();
                 services.RemoveAll<ICheckoutRepository>();
+                services.RemoveAll<IProviderOrderRepository>();
                 services.AddScoped<IUserDetailsRepository, FakeUserDetailsRepository>();
                 services.AddScoped<ILegacyIdentityService, FakeIdentityService>();
                 services.AddScoped<IHomeAccountLookupRepository, FakeHomeAccountLookupRepository>();
                 services.AddScoped<IAppleIdentityTokenValidator, FakeAppleIdentityTokenValidator>();
                 services.AddScoped<ICheckoutRepository, FakeCheckoutRepository>();
+                services.AddScoped<IProviderOrderRepository, FakeProviderOrderRepository>();
             });
         }
+    }
+
+    private sealed class FakeProviderOrderRepository : IProviderOrderRepository
+    {
+        public List<OrderSummaryModel> GetProviderOrders(Guid accountId, int infoStatusCode, bool? accepted = null) => new();
+        public OrderSummaryModel GetOrderDetails(Guid orderId) => null!;
+        public BaseOperationResult AcceptOrder(Guid accountId, Guid orderId) => new(true);
+        public BaseOperationResult RejectOrder(Guid accountId, Guid orderId) => new(true);
+        public BaseOperationResult MarkOrderAsPaid(Guid contactId, Guid orderId) => new(true);
+        public OrderAcceptCost GetOrderAcceptCost(Guid contactId) => new();
+        public AcceptanceOrderState GetAcceptanceState(Guid contactId, Guid orderId) =>
+            new() { Found = true, BelongsToProvider = true, PaymentRequired = false };
     }
 
     private sealed class FakeCheckoutRepository : ICheckoutRepository
@@ -278,6 +321,15 @@ public class MobileApiCompatibilityTests : IClassFixture<MobileApiCompatibilityT
 
         public Task<LegacyIdentityUser?> FindAsync(string userName, string password, CancellationToken ct = default)
         {
+            if (userName == "provider" && _hasher.VerifyPasswordHash(_validHash, password))
+            {
+                return Task.FromResult<LegacyIdentityUser?>(new LegacyIdentityUser
+                {
+                    Id = "provider-guid-1",
+                    UserName = "provider",
+                    PasswordHash = _validHash
+                });
+            }
             if (userName == "borowik" && _hasher.VerifyPasswordHash(_validHash, password))
             {
                 return Task.FromResult<LegacyIdentityUser?>(new LegacyIdentityUser
@@ -309,7 +361,10 @@ public class MobileApiCompatibilityTests : IClassFixture<MobileApiCompatibilityT
 
     private sealed class FakeUserDetailsRepository : IUserDetailsRepository
     {
-        public AspNetUserDetails GetByUserId(string userId) => null!;
+        public AspNetUserDetails GetByUserId(string userId) =>
+            userId == "provider-guid-1"
+                ? new AspNetUserDetails { UserId = userId, UserIdCrm = "22222222-2222-2222-2222-222222222222" }
+                : null!;
         public void SetStripeCustomerId(string userId, string stripeCustomerId) { }
         public AspNetUserDetails GetByLoginOrEmail(string login, string email) =>
             string.Equals(email, "apple@example.com", StringComparison.OrdinalIgnoreCase)
@@ -335,6 +390,9 @@ public class MobileApiCompatibilityTests : IClassFixture<MobileApiCompatibilityT
 
     private sealed class FakeHomeAccountLookupRepository : IHomeAccountLookupRepository
     {
-        public AccountTypeModel GetUserCrmAccountType(string userName) => new() { id = 100000009, name = "AppUser" };
+        public AccountTypeModel GetUserCrmAccountType(string userName) =>
+            userName == "provider"
+                ? new AccountTypeModel { id = 100000006, name = "ServiceProvider" }
+                : new AccountTypeModel { id = 100000009, name = "AppUser" };
     }
 }
