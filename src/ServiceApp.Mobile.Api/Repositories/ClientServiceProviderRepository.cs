@@ -1154,6 +1154,21 @@ public class ProviderOrderRepository : IProviderOrderRepository
 
         if (!includePaymentRequirement) return;
 
+        // Customer contact details and exact address become visible only after
+        // the acceptance payment is completed.
+        model.customerId = null;
+        model.name = null;
+        model.lastname = null;
+        model.phone = null;
+        model.street = null;
+        model.number = null;
+        model.postalCode = null;
+        model.city = null;
+        model.country = null;
+        model.Address = null;
+        model.lat = null;
+        model.lng = null;
+
         var country = order.GetAttributeValue<EntityReference>("new_panstwo");
         if (!contactPaymentRequired || country == null)
         {
@@ -1205,20 +1220,30 @@ public class ProviderOrderRepository : IProviderOrderRepository
             }
         };
         var orderInfo = service.RetrieveMultiple(infoQuery).Entities.FirstOrDefault();
-        Entity order;
-        try { order = service.Retrieve("new_zlecenieuslugi", orderId, new ColumnSet("statuscode", "new_potwierdzenieprzyjeciazlecenia")); }
-        catch { return Failure(CommonConsts.E258.ToString(), "The service request was not found."); }
-
         if (orderInfo == null)
             return Failure(CommonConsts.E258.ToString(), "This request is not assigned to this provider.");
         if (orderInfo.GetAttributeValue<OptionSetValue>("statuscode")?.Value == 100000000)
             return Failure(CommonConsts.E259.ToString(), "This provider offer is no longer active.");
-        if (orderInfo.GetAttributeValue<bool?>("new_potwierdzenieprzyjecia") == true ||
-            order.GetAttributeValue<bool?>("new_potwierdzenieprzyjeciazlecenia") == true)
-            return Failure(CommonConsts.E260.ToString(), "This request has already been accepted.");
+
+        Entity order;
+        try
+        {
+            order = service.Retrieve("new_zlecenieuslugi", orderId,
+                new ColumnSet("statuscode", "new_potwierdzenieprzyjeciazlecenia",
+                    "new_firmaprzyjmujacazlecenie", "new_rozpoczeta_platnosc", "new_panstwo"));
+        }
+        catch { return Failure(CommonConsts.E258.ToString(), "The service request was not found."); }
+
+        if (order.GetAttributeValue<bool?>("new_potwierdzenieprzyjeciazlecenia") == true)
+            return Failure(CommonConsts.E260.ToString(), "This request has already been paid and accepted.");
         var orderStatus = order.GetAttributeValue<OptionSetValue>("statuscode")?.Value;
-        if (orderStatus == 100000000 || orderStatus == 100000001)
-            return Failure(CommonConsts.E258.ToString(), "This service request is closed or deleted.");
+        if (orderStatus == 100000000 || orderStatus == 100000001 || orderStatus == 100000002)
+            return Failure(CommonConsts.E258.ToString(), "This service request is closed, deleted or rejected.");
+
+        var assignedProvider = order.GetAttributeValue<EntityReference>("new_firmaprzyjmujacazlecenie");
+        var paymentStarted = order.GetAttributeValue<bool?>("new_rozpoczeta_platnosc") == true;
+        if (paymentStarted && assignedProvider?.Id != accountId.Value)
+            return Failure(CommonConsts.E260.ToString(), "Another provider has already started the acceptance payment.");
 
         service.Update(new Entity("new_z", orderInfo.Id)
         {
@@ -1228,37 +1253,27 @@ public class ProviderOrderRepository : IProviderOrderRepository
         {
             ["new_firmaprzyjmujacazlecenie"] = new EntityReference("account", accountId.Value),
             ["new_rozpoczeta_platnosc"] = true,
-            ["new_potwierdzenieprzyjeciazlecenia"] = true
+            ["new_potwierdzenieprzyjeciazlecenia"] = false
         });
 
-        var otherOffers = service.RetrieveMultiple(new QueryExpression("new_z")
-        {
-            ColumnSet = new ColumnSet(false),
-            Criteria = new FilterExpression
-            {
-                Conditions = { new ConditionExpression("new_informacjawysanadofirmid", ConditionOperator.Equal, orderId) },
-                Filters =
-                {
-                    new FilterExpression(LogicalOperator.Or)
-                    {
-                        Conditions =
-                        {
-                            new ConditionExpression("new_potwierdzenieprzyjecia", ConditionOperator.Null),
-                            new ConditionExpression("new_potwierdzenieprzyjecia", ConditionOperator.Equal, false)
-                        }
-                    }
-                }
-            }
-        }).Entities;
+        var providerContact = service.Retrieve("contact", contactId,
+            new ColumnSet("new_oplatazaprzyjeciezlecenia"));
+        var contactPaymentRequired = providerContact.GetAttributeValue<bool?>("new_oplatazaprzyjeciezlecenia") == true;
+        var countryRef = order.GetAttributeValue<EntityReference>("new_panstwo");
+        var countryPaymentRequired = countryRef != null &&
+            service.Retrieve("new_panstwo", countryRef.Id, new ColumnSet("new_servicefee"))
+                .GetAttributeValue<bool?>("new_servicefee") == true;
 
-        foreach (var other in otherOffers)
-            service.Update(new Entity("new_z", other.Id) { ["statuscode"] = new OptionSetValue(100000000) });
+        if (!contactPaymentRequired || !countryPaymentRequired)
+        {
+            CompleteProviderAcceptance(service, orderId, accountId.Value);
+        }
 
         var customer = orderInfo.GetAttributeValue<EntityReference>("new_osobazglaszajaca");
         return new BaseOperationResult(true, new ErrorMessage { Message = customer?.Id.ToString() });
     }
 
-    public BaseOperationResult RejectOrder(Guid contactId, Guid orderId)
+        public BaseOperationResult RejectOrder(Guid contactId, Guid orderId)
     {
         var service = _crmFactory.CreateOrganizationService();
         var accountId = CrmValueHelpers.ResolveProviderAccountId(service, contactId);
@@ -1327,19 +1342,53 @@ public class ProviderOrderRepository : IProviderOrderRepository
         if (!accountId.HasValue)
             return Failure(CommonConsts.E258.ToString(), "Provider account was not found.");
 
-        var order = service.Retrieve("new_zlecenieuslugi", orderId,
-            new ColumnSet("new_firmaprzyjmujacazlecenie"));
-        if (order.GetAttributeValue<EntityReference>("new_firmaprzyjmujacazlecenie")?.Id != accountId.Value)
-            return Failure(CommonConsts.E258.ToString(), "This order is not assigned to this provider.");
-
-        service.Update(new Entity("new_zlecenieuslugi", orderId)
+        Entity order;
+        try
         {
-            ["new_potwierdzenieprzyjeciazlecenia"] = true
-        });
+            order = service.Retrieve("new_zlecenieuslugi", orderId,
+                new ColumnSet("new_firmaprzyjmujacazlecenie", "new_rozpoczeta_platnosc",
+                    "new_potwierdzenieprzyjeciazlecenia", "statuscode"));
+        }
+        catch { return Failure(CommonConsts.E258.ToString(), "The service request was not found."); }
+
+        if (order.GetAttributeValue<EntityReference>("new_firmaprzyjmujacazlecenie")?.Id != accountId.Value ||
+            order.GetAttributeValue<bool?>("new_rozpoczeta_platnosc") != true)
+            return Failure(CommonConsts.E258.ToString(), "This provider has not started payment for this order.");
+
+        var status = order.GetAttributeValue<OptionSetValue>("statuscode")?.Value;
+        if (status == 100000000 || status == 100000001 || status == 100000002)
+            return Failure(CommonConsts.E258.ToString(), "This service request is no longer active.");
+
+        CompleteProviderAcceptance(service, orderId, accountId.Value);
         return new BaseOperationResult(true);
     }
 
-    public OrderAcceptCost GetOrderAcceptCost(Guid contactId)
+    private static void CompleteProviderAcceptance(IOrganizationService service, Guid orderId, Guid accountId)
+    {
+        service.Update(new Entity("new_zlecenieuslugi", orderId)
+        {
+            ["new_firmaprzyjmujacazlecenie"] = new EntityReference("account", accountId),
+            ["new_potwierdzenieprzyjeciazlecenia"] = true
+        });
+
+        var offers = service.RetrieveMultiple(new QueryExpression("new_z")
+        {
+            ColumnSet = new ColumnSet("new_zid", "new_informacjawysanado"),
+            Criteria = new FilterExpression
+            {
+                Conditions = { new ConditionExpression("new_informacjawysanadofirmid", ConditionOperator.Equal, orderId) }
+            }
+        }).Entities;
+
+        foreach (var offer in offers)
+        {
+            var offerAccount = offer.GetAttributeValue<EntityReference>("new_informacjawysanado");
+            if (offerAccount?.Id != accountId)
+                service.Update(new Entity("new_z", offer.Id) { ["statuscode"] = new OptionSetValue(100000000) });
+        }
+    }
+
+        public OrderAcceptCost GetOrderAcceptCost(Guid contactId)
     {
         var service = _crmFactory.CreateOrganizationService();
         var accountId = CrmValueHelpers.ResolveProviderAccountId(service, contactId);
