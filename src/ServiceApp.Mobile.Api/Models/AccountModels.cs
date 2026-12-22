@@ -118,3 +118,25 @@ public class ProvidedServiceModel
     public string serviceId { get; set; }
     public string name { get; set; }
 }
+
+public class ApartmentInfo
+{
+    public string Id { get; set; }
+    public string Name { get; set; }
+    public string Role { get; set; }
+}
+public class ApartmentPayment
+{
+    public string Date { get; set; }
+    public string Amount { get; set; }
+}
+public class HomeScreenModel
+{
+    public string PropertyBalance { get; set; }
+    public string MonthlyRent { get; set; }
+    public string ApartmentName { get; set; }
+    public string ApartmentAddress { get; set; }
+    public string PaymentDueDate { get; set; }
+    public string MeetingDate { get; set; }
+    public List<ApartmentPayment> Payments { get; set; } = new();
+}
