@@ -19,7 +19,7 @@ public interface IRegisterRepository
     bool LoginExists(string login);
     Task<BaseOperationResult> RegisterCustomerAsync(RegisterModel request, CultureInfo culture, CancellationToken ct = default);
     Task<BaseOperationResult> RegisterServiceProviderAsync(RegisterServiceProviderModel request, CultureInfo culture, CancellationToken ct = default);
-    BaseOperationResult SaveSmsVerificationCode(string phone, string code, CultureInfo culture);
+    Task<BaseOperationResult> SaveSmsVerificationCodeAsync(string phone, string code, CultureInfo culture, CancellationToken ct = default);
     bool VerifySmsCode(string phone, string code);
     List<string> FindRegisteredContacts(List<string> phoneNumbers);
 }
@@ -30,17 +30,20 @@ public class RegisterRepository : IRegisterRepository
     private readonly ILegacyIdentityService _identityService;
     private readonly ILocalizationService _localization;
     private readonly IConfiguration _configuration;
+    private readonly IHttpClientFactory _httpClientFactory;
 
     public RegisterRepository(
         ICrmClientFactory crmFactory,
         ILegacyIdentityService identityService,
         ILocalizationService localization,
-        IConfiguration configuration)
+        IConfiguration configuration,
+        IHttpClientFactory httpClientFactory)
     {
         _crmFactory = crmFactory;
         _identityService = identityService;
         _localization = localization;
         _configuration = configuration;
+        _httpClientFactory = httpClientFactory;
     }
 
     public bool LoginExists(string login)
@@ -306,16 +309,62 @@ public class RegisterRepository : IRegisterRepository
         });
     }
 
-    public BaseOperationResult SaveSmsVerificationCode(string phone, string code, CultureInfo culture)
+    public async Task<BaseOperationResult> SaveSmsVerificationCodeAsync(
+        string phone, string code, CultureInfo culture, CancellationToken ct = default)
     {
-        var service = _crmFactory.CreateOrganizationService();
-        var entity = new Entity("new_kodweryfikacyjny")
+        var digits = System.Text.RegularExpressions.Regex.Replace(phone ?? string.Empty, @"[^0-9]", "");
+        if (digits.StartsWith("00", StringComparison.Ordinal)) digits = digits[2..];
+        if (digits.Length < 7 || string.IsNullOrWhiteSpace(code))
+            return RegistrationFailure(CommonConsts.E502, "A valid phone number is required.");
+
+        var sid = _configuration["TwilioAccountSid"] ?? _configuration["Twilio:AccountSid"] ?? _configuration["AppSettings:TwilioAccountSid"];
+        var token = _configuration["TwilioAuthToken"] ?? _configuration["Twilio:AuthToken"] ?? _configuration["AppSettings:TwilioAuthToken"];
+        var from = _configuration["TwilioPhoneNumber"] ?? _configuration["Twilio:PhoneNumber"] ?? _configuration["AppSettings:TwilioPhoneNumber"];
+        if (string.IsNullOrWhiteSpace(sid) || string.IsNullOrWhiteSpace(token) || string.IsNullOrWhiteSpace(from))
+            return RegistrationFailure(CommonConsts.E004, "SMS verification is temporarily unavailable.");
+
+        var message = culture?.TwoLetterISOLanguageName?.ToLowerInvariant() switch
         {
-            ["new_name"] = phone,
-            ["new_kodweryfikacyjny"] = code
+            "pl" => $"Kod weryfikacyjny ServiceApp: {code}",
+            "es" => $"Código de verificación de ServiceApp: {code}",
+            "fr" => $"Code de vérification ServiceApp : {code}",
+            "pt" => $"Código de verificação ServiceApp: {code}",
+            _ => $"Your ServiceApp verification code is: {code}"
         };
-        service.Create(entity);
-        return new BaseOperationResult(true);
+
+        try
+        {
+            var client = _httpClientFactory.CreateClient();
+            using var request = new HttpRequestMessage(HttpMethod.Post,
+                $"https://api.twilio.com/2010-04-01/Accounts/{Uri.EscapeDataString(sid.Trim())}/Messages.json");
+            var credentials = Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes($"{sid.Trim()}:{token.Trim()}"));
+            request.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Basic", credentials);
+            request.Content = new FormUrlEncodedContent(new Dictionary<string, string>
+            {
+                ["From"] = from.Trim(),
+                ["To"] = "+" + digits,
+                ["Body"] = message
+            });
+            using var response = await client.SendAsync(request, ct);
+            if (!response.IsSuccessStatusCode)
+                return RegistrationFailure(CommonConsts.E004, "The verification message could not be sent.");
+
+            var service = _crmFactory.CreateOrganizationService();
+            service.Create(new Entity("new_kodweryfikacyjny")
+            {
+                ["new_name"] = "+" + digits,
+                ["new_kodweryfikacyjny"] = code
+            });
+            return new BaseOperationResult(true);
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch
+        {
+            return RegistrationFailure(CommonConsts.E004, "SMS verification is temporarily unavailable.");
+        }
     }
 
     public bool VerifySmsCode(string phone, string code)
