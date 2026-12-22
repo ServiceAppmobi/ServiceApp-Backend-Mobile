@@ -440,8 +440,6 @@ public class ServiceRepository : IServiceRepository
             order["new_lnggeo"] = longitude.ToString(CultureInfo.InvariantCulture);
         if (int.TryParse(request.PlaceType, NumberStyles.Integer, CultureInfo.InvariantCulture, out var placeType))
             order["new_typlokalicacji"] = new OptionSetValue(placeType);
-        else if (request.Latitude.HasValue && request.Longitude.HasValue)
-            order["new_typlokalicacji"] = new OptionSetValue(100000002);
         var startDate = request.StartDateTime ?? request.RealizationDate;
         if (startDate.HasValue)
             order["new_datarozpoczeciazlecenia"] = startDate.Value;
