@@ -12,11 +12,25 @@ public class ServiceController : ApiControllerBase
 {
     private readonly IServiceRepository _serviceRepository;
     private readonly IUserDetailsRepository _userDetailsRepository;
+    private readonly IProviderOrderRepository _providerRepository;
 
-    public ServiceController(IServiceRepository serviceRepository, IUserDetailsRepository userDetailsRepository)
+    public ServiceController(IServiceRepository serviceRepository, IUserDetailsRepository userDetailsRepository, IProviderOrderRepository providerRepository)
     {
         _serviceRepository = serviceRepository;
         _userDetailsRepository = userDetailsRepository;
+        _providerRepository = providerRepository;
+    }
+
+    [HttpGet]
+    [ApiAuthorize(RoyalApps.Areas.api.Models.AccountModel.AccountType.ServiceProvider)]
+    [Route("/api/Service/GetOpenRequestsMap")]
+    public IActionResult GetOpenRequestsMap()
+    {
+        var details = _userDetailsRepository.GetByUserId(UserId);
+        if (details == null || !Guid.TryParse(details.UserIdCrm, out var contactId))
+            return ErrorResponse(CommonConsts.E501, HttpStatusCode.Unauthorized);
+
+        return Ok(_providerRepository.GetOpenRequestsMap(contactId));
     }
 
     [HttpGet]
