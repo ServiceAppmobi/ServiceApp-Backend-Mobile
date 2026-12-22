@@ -232,3 +232,12 @@ public class AcceptancePixRequest
     public string PayerEmail { get; set; }
     public string TaxId { get; set; }
 }
+
+public sealed class ArrivalLocationRequest
+{
+    public double Latitude { get; set; }
+    public double Longitude { get; set; }
+    public double Accuracy { get; set; }
+    public DateTimeOffset? CapturedUtc { get; set; }
+    public bool Mock { get; set; }
+}
