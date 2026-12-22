@@ -18,6 +18,7 @@ builder.Services.AddSingleton<ILocalizationService, LocalizationService>();
 builder.Services.AddSingleton<ICrmClientFactory, CrmClientFactory>();
 builder.Services.AddScoped<ILegacyIdentityService, LegacyIdentityService>();
 builder.Services.AddSingleton<IOAuthTokenService, OAuthTokenService>();
+builder.Services.AddHttpClient<RoyalApps.Infrastructure.Auth.IAppleIdentityTokenValidator, RoyalApps.Infrastructure.Auth.AppleIdentityTokenValidator>();
 builder.Services.AddScoped<IHomeAccountLookupRepository, HomeAccountLookupRepository>();
 builder.Services.AddScoped<IUserDetailsRepository, UserDetailsRepository>();
 builder.Services.AddScoped<INotificationsRepository, NotificationsRepository>();
