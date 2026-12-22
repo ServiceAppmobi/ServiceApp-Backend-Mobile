@@ -2,6 +2,7 @@ using System.Text.Json;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using RoyalApps.Areas.api.Consts;
+using RoyalApps.Areas.API.Models;
 using RoyalApps.Areas.api.Models.AccountModel;
 using RoyalApps.Infrastructure.Auth;
 using RoyalApps.Infrastructure.Identity;
