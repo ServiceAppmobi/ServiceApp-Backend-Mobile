@@ -494,7 +494,7 @@ public class PaymentController : ApiControllerBase
                     customerId, providerId, campaignGuid.ToString(), serviceId, recipientCount,
                     radiusKm, source.Amount, source.Currency, source.Metadata.GetValueOrDefault("price_id"),
                     validUntil, request.PayerName.Trim(), request.PayerEmail.Trim(), taxId,
-                    campaignGuid.ToString() + ":pix", ct);
+                    campaignGuid.ToString() + ":pix", source.Metadata.GetValueOrDefault("description"), ct);
             }
 
             var display = pixIntent.RawJObject?["next_action"]?["pix_display_qr_code"] as JObject;
