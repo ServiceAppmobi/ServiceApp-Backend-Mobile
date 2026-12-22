@@ -115,6 +115,8 @@ public class ServiceProviderSummaryModel
     public double? Latitude { get; set; }
     public double? Longitude { get; set; }
     public double AverageRating { get; set; }
+    public int RatingsNumber { get; set; }
+    public double Distance { get; set; }
 }
 
 public class ServiceGroupModel
