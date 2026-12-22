@@ -154,21 +154,25 @@ public class PaymentController : ApiControllerBase
     [HttpPost]
     [ApiAuthorize]
     [Route("/api/Payment/use-payment-intent/{paymentIntentId}")]
-    public async Task<IActionResult> UsePaymentIntent([FromRoute] string paymentIntentId, CancellationToken ct)
+    public async Task<IActionResult> UsePaymentIntent([FromRoute] string paymentIntentId, [FromQuery] Guid orderId, CancellationToken ct)
     {
-        if (string.IsNullOrWhiteSpace(paymentIntentId))
+        if (string.IsNullOrWhiteSpace(paymentIntentId) || orderId == Guid.Empty)
             return ErrorResponse(CommonConsts.E502, HttpStatusCode.BadRequest);
-
         if (!TryGetProviderContact(out var providerId))
             return ErrorResponse(CommonConsts.E501, HttpStatusCode.Unauthorized);
-        var profile = _accountRepository.GetUserData(providerId, Culture);
-        if (profile == null || string.IsNullOrWhiteSpace(profile.Country))
-            return ErrorResponse(CommonConsts.E560, HttpStatusCode.BadRequest);
+
+        var state = _providerRepository.GetAcceptanceState(providerId, orderId);
+        if (!state.Found || !state.BelongsToProvider || state.IsUnavailable || state.IsInactive)
+            return NotFound(new { status = "not_found", message = "Order not found for this provider or no longer available." });
+        if (!state.PaymentRequired)
+            return BadRequest(new { status = "not_required", message = "No acceptance fee is required for this order." });
+
         var customerId = await EnsureStripeCustomerAsync(providerId, ct);
         if (string.IsNullOrWhiteSpace(customerId))
             return StatusCode(StatusCodes.Status502BadGateway, new { message = "Could not create a Stripe customer for this account." });
 
-        var result = await _paymentRepository.CreateAndConfirmPaymentIntentAsync(customerId, providerId, profile.Country, paymentIntentId, ct);
+        var result = await _paymentRepository.CreateAndConfirmPaymentIntentAsync(
+            customerId, providerId, orderId, state.CountryName, paymentIntentId, ct);
         return Ok(result);
     }
 
