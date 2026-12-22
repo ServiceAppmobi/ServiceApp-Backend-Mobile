@@ -60,7 +60,7 @@ public class ClientOrderRepository : IClientOrderRepository
             TopCount = 50
         };
         if (accepted.HasValue)
-            query.Criteria.AddCondition("new_firmaprzyjmujacazlecenie", accepted.Value ? ConditionOperator.NotNull : ConditionOperator.Null);
+            query.Criteria.AddCondition("new_uslugodawca", accepted.Value ? ConditionOperator.NotNull : ConditionOperator.Null);
         query.AddOrder("createdon", OrderType.Descending);
 
         return service.RetrieveMultiple(query).Entities.Select(MapOrder).ToList();
@@ -110,7 +110,7 @@ public class ClientOrderRepository : IClientOrderRepository
     internal static OrderSummaryModel MapOrder(Entity e)
     {
         var serviceRef = e.GetAttributeValue<EntityReference>("new_rodzajuslugi");
-        var providerRef = e.GetAttributeValue<EntityReference>("new_firmaprzyjmujacazlecenie");
+        var providerRef = e.GetAttributeValue<EntityReference>("new_uslugodawca");
         var countryRef = e.GetAttributeValue<EntityReference>("new_panstwo");
         var startDt = e.GetAttributeValue<DateTime?>("new_datarozpoczeciazlecenia");
         var endDt = e.GetAttributeValue<DateTime?>("new_datazakonczeniazlecenia");
@@ -353,7 +353,7 @@ public class ProviderOrderRepository : IProviderOrderRepository
             {
                 Conditions =
                 {
-                    new ConditionExpression("new_firmaprzyjmujacazlecenie", ConditionOperator.Equal, filterAccountId),
+                    new ConditionExpression("new_uslugodawca", ConditionOperator.Equal, filterAccountId),
                     new ConditionExpression("statuscode", ConditionOperator.Equal, statusCode)
                 }
             },
