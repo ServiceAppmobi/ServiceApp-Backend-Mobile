@@ -471,13 +471,16 @@ public class PaymentController : ApiControllerBase
     [Route("/api/Payment/promotion-policy")]
     public IActionResult GetPromotionPolicy()
     {
+        // Promotion campaign quote/checkout/webhook persistence is not yet
+        // implemented in this parallel API. Do not advertise a payable feature.
         return Ok(new
         {
-            enabled = true,
+            enabled = false,
+            reason = "promotion_checkout_not_configured",
             minRadiusKm = 1,
             maxRadiusKm = 50,
             defaultRadiusKm = 10,
-            currency = "EUR"
+            currency = (string)null
         });
     }
 
