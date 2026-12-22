@@ -216,8 +216,13 @@ public class ProviderController : ApiControllerBase
         if (!providerId.HasValue)
             return ErrorResponse(CommonConsts.E501, HttpStatusCode.Unauthorized);
 
-        var order = _providerRepository.GetProviderOrders(providerId.Value, 1, accepted: true)
-            .FirstOrDefault(x => x.id == orderId);
+        var acceptance = _providerRepository.GetAcceptanceState(providerId.Value, orderId);
+        if (!acceptance.Found || !acceptance.BelongsToProvider || !acceptance.AlreadyAccepted || acceptance.IsUnavailable)
+            return NotFound(new { status = "order_not_active", stop = true });
+
+        OrderSummaryModel order;
+        try { order = _providerRepository.GetOrderDetails(orderId); }
+        catch { order = null; }
         if (order == null || order.StatusCode != 1)
             return NotFound(new { status = "order_not_active", stop = true });
 
