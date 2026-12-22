@@ -232,21 +232,21 @@ public class PaymentController : ApiControllerBase
     [Route("/api/Provider/AcceptanceCheckout")]
     public async Task<IActionResult> AcceptanceCheckout([FromBody] AcceptanceVerifyRequest request, CancellationToken ct)
     {
-        var orderId = request == null ? Guid.Empty : orderId != Guid.Empty ? request.Id : request.OrderId;
+        var orderId = request == null ? Guid.Empty : (request.Id != Guid.Empty ? request.Id : request.OrderId);
         if (orderId == Guid.Empty || !TryGetProviderContact(out var providerId))
             return ErrorResponse(CommonConsts.E168, HttpStatusCode.BadRequest);
 
         try
         {
-            var state = _providerRepository.GetAcceptanceState(providerId, request.Id);
+            var state = _providerRepository.GetAcceptanceState(providerId, orderId);
             if (state.AlreadyAccepted)
-                return Ok(AcceptedResponse(request.Id));
-            var stateError = AcceptanceStateError(state, request.Id);
+                return Ok(AcceptedResponse(orderId));
+            var stateError = AcceptanceStateError(state, orderId);
             if (stateError != null)
                 return stateError;
 
             if (!state.PaymentRequired)
-                return AcceptAfterVerifiedPayment(providerId, request.Id);
+                return AcceptAfterVerifiedPayment(providerId, orderId);
 
             var customerId = await EnsureStripeCustomerAsync(providerId, ct);
             if (string.IsNullOrWhiteSpace(customerId))
@@ -254,7 +254,7 @@ public class PaymentController : ApiControllerBase
                     new { status = "error", message = "Could not create a Stripe customer for this account." });
 
             var intent = await _paymentRepository.CreateAcceptancePaymentIntentAsync(
-                customerId, providerId, request.Id, state.CountryName, ct);
+                customerId, providerId, orderId, state.CountryName, ct);
             string ephemeralKey = string.Empty;
             try { ephemeralKey = await _paymentRepository.CreateEphemeralKeyAsync(customerId, ct); }
             catch (StripeException) { }
@@ -265,7 +265,7 @@ public class PaymentController : ApiControllerBase
                 status = "pending_payment",
                 accepted = false,
                 paid = false,
-                orderId = request.Id,
+                orderId,
                 acceptanceId = intent.Id,
                 paymentIntentId = intent.Id,
                 clientSecret = intent.ClientSecret,
@@ -275,6 +275,7 @@ public class PaymentController : ApiControllerBase
                 amountCents = intent.Amount,
                 amount = intent.Amount,
                 customerId,
+                ephemeralKey,
                 ephemeralKeySecret = ephemeralKey,
                 customer = new { id = customerId, ephemeralKeySecret = ephemeralKey }
             });
@@ -291,26 +292,28 @@ public class PaymentController : ApiControllerBase
     [Route("/api/Provider/VerifyAcceptance")]
     public async Task<IActionResult> VerifyAcceptance([FromBody] AcceptanceVerifyRequest request, CancellationToken ct)
     {
-        if (request == null || request.Id == Guid.Empty || !TryGetProviderContact(out var providerId))
+        var orderId = request == null ? Guid.Empty : (request.Id != Guid.Empty ? request.Id : request.OrderId);
+        if (orderId == Guid.Empty || !TryGetProviderContact(out var providerId))
             return ErrorResponse(CommonConsts.E168, HttpStatusCode.BadRequest);
 
         try
         {
-            var state = _providerRepository.GetAcceptanceState(providerId, request.Id);
+            var state = _providerRepository.GetAcceptanceState(providerId, orderId);
             if (state.AlreadyAccepted)
-                return Ok(AcceptedResponse(request.Id));
-            var stateError = AcceptanceStateError(state, request.Id);
+                return Ok(AcceptedResponse(orderId));
+            var stateError = AcceptanceStateError(state, orderId);
             if (stateError != null)
                 return stateError;
             if (!state.PaymentRequired)
-                return AcceptAfterVerifiedPayment(providerId, request.Id);
+                return AcceptAfterVerifiedPayment(providerId, orderId);
 
             var customerId = await EnsureStripeCustomerAsync(providerId, ct);
+            var acceptanceId = request.AcceptanceId ?? request.SessionId;
             var verify = await _paymentRepository.VerifyAcceptancePaymentAsync(
-                (request.AcceptanceId ?? request.SessionId), customerId, providerId, request.Id, state.CountryName, ct);
+                acceptanceId, customerId, providerId, orderId, state.CountryName, ct);
 
             if (verify?.Outcome == "paid")
-                return AcceptAfterVerifiedPayment(providerId, request.Id);
+                return AcceptAfterVerifiedPayment(providerId, orderId);
             if (verify?.Outcome == "pending")
                 return StatusCode(402, new
                 {
@@ -318,7 +321,7 @@ public class PaymentController : ApiControllerBase
                     status = "pending",
                     accepted = false,
                     paid = false,
-                    orderId = request.Id,
+                    orderId,
                     message = verify.Message ?? "Payment not completed yet."
                 });
 
@@ -327,7 +330,7 @@ public class PaymentController : ApiControllerBase
                 status = "invalid",
                 accepted = false,
                 paid = false,
-                orderId = request.Id,
+                orderId,
                 message = verify?.Message ?? "The acceptance payment could not be verified."
             });
         }
@@ -343,22 +346,24 @@ public class PaymentController : ApiControllerBase
     [Route("/api/Provider/CancelAcceptance")]
     public async Task<IActionResult> CancelAcceptance([FromBody] AcceptanceVerifyRequest request, CancellationToken ct)
     {
-        if (request == null || request.Id == Guid.Empty || !TryGetProviderContact(out var providerId))
+        var orderId = request == null ? Guid.Empty : (request.Id != Guid.Empty ? request.Id : request.OrderId);
+        if (orderId == Guid.Empty || !TryGetProviderContact(out var providerId))
             return ErrorResponse(CommonConsts.E168, HttpStatusCode.BadRequest);
 
         try
         {
-            var state = _providerRepository.GetAcceptanceState(providerId, request.Id);
+            var state = _providerRepository.GetAcceptanceState(providerId, orderId);
             if (state.AlreadyAccepted)
-                return Ok(AcceptedResponse(request.Id));
-            var stateError = AcceptanceStateError(state, request.Id);
+                return Ok(AcceptedResponse(orderId));
+            var stateError = AcceptanceStateError(state, orderId);
             if (stateError != null)
                 return stateError;
 
             var details = _userDetailsRepository.GetByUserId(UserId);
             var customerId = details?.StripeCustomerId;
+            var acceptanceId = request.AcceptanceId ?? request.SessionId;
             var cancel = await _paymentRepository.CancelAcceptancePaymentAsync(
-                (request.AcceptanceId ?? request.SessionId), customerId, providerId, request.Id, ct);
+                acceptanceId, customerId, providerId, orderId, ct);
             if (cancel == null || !cancel.Success)
             {
                 var status = string.Equals(cancel?.Status, "not_found", StringComparison.OrdinalIgnoreCase)
@@ -368,7 +373,7 @@ public class PaymentController : ApiControllerBase
                     status = cancel?.Status ?? "error",
                     accepted = false,
                     paid = false,
-                    orderId = request.Id,
+                    orderId,
                     message = cancel?.Message ?? "The acceptance payment could not be cancelled."
                 });
             }
@@ -378,7 +383,7 @@ public class PaymentController : ApiControllerBase
                 status = cancel.Status,
                 accepted = false,
                 paid = string.Equals(cancel.Status, "succeeded", StringComparison.OrdinalIgnoreCase),
-                orderId = request.Id
+                orderId
             });
         }
         catch (Exception ex)
@@ -393,7 +398,8 @@ public class PaymentController : ApiControllerBase
     [Route("/api/PixPayment/AcceptancePix")]
     public async Task<IActionResult> AcceptancePix([FromBody] AcceptancePixRequest request, CancellationToken ct)
     {
-        if (request == null || request.Id == Guid.Empty || !TryGetProviderContact(out var providerId))
+        var orderId = request == null ? Guid.Empty : (request.Id != Guid.Empty ? request.Id : request.OrderId);
+        if (orderId == Guid.Empty || !TryGetProviderContact(out var providerId))
             return ErrorResponse(CommonConsts.E168, HttpStatusCode.BadRequest);
 
         var taxId = new string((request.TaxId ?? string.Empty).Where(char.IsDigit).ToArray());
@@ -409,14 +415,14 @@ public class PaymentController : ApiControllerBase
 
         try
         {
-            var state = _providerRepository.GetAcceptanceState(providerId, request.Id);
+            var state = _providerRepository.GetAcceptanceState(providerId, orderId);
             if (state.AlreadyAccepted)
-                return Ok(new { status = "paid", accepted = true, paid = true, pixCode = string.Empty, orderId = request.Id });
-            var stateError = AcceptanceStateError(state, request.Id);
+                return Ok(new { status = "paid", accepted = true, paid = true, pixCode = string.Empty, orderId });
+            var stateError = AcceptanceStateError(state, orderId);
             if (stateError != null)
                 return stateError;
             if (!state.PaymentRequired)
-                return AcceptAfterVerifiedPayment(providerId, request.Id, true);
+                return AcceptAfterVerifiedPayment(providerId, orderId, true);
 
             var customerId = await EnsureStripeCustomerAsync(providerId, ct);
             if (string.IsNullOrWhiteSpace(customerId))
@@ -424,7 +430,7 @@ public class PaymentController : ApiControllerBase
                     new { status = "error", message = "Could not create a Stripe customer for this account." });
 
             var pix = await _paymentRepository.CreateAcceptancePixPaymentIntentAsync(
-                customerId, providerId, request.Id, state.CountryName,
+                customerId, providerId, orderId, state.CountryName,
                 request.PayerName.Trim(), request.PayerEmail.Trim(), taxId, ct);
             var status = string.Equals(pix.PaymentIntent?.Status, "succeeded", StringComparison.OrdinalIgnoreCase)
                 ? "paid" : pix.PaymentIntent?.Status ?? "pending";
@@ -433,10 +439,10 @@ public class PaymentController : ApiControllerBase
                 status,
                 accepted = false,
                 paid = status == "paid",
-                orderId = request.Id,
+                orderId,
                 acceptanceId = pix.PaymentIntent?.Id,
                 paymentIntentId = pix.PaymentIntent?.Id,
-                originalAcceptanceId = request.AcceptanceId ?? request.SessionId,
+                originalAcceptanceId = request.AcceptanceId,
                 pixCode = pix.PixCode ?? string.Empty,
                 qrImageUrl = pix.QrImageUrl,
                 expiresAt = pix.ExpiresAt,
