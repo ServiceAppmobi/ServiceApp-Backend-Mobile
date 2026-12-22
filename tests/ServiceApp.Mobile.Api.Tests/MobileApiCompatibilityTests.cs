@@ -27,6 +27,48 @@ public class MobileApiCompatibilityTests : IClassFixture<MobileApiCompatibilityT
         _factory = factory;
     }
 
+
+    [Fact]
+    public void ApartmentDashboardModels_KeepLegacyAndroidJsonNames()
+    {
+        var apartmentJson = JObject.Parse(Newtonsoft.Json.JsonConvert.SerializeObject(
+            new ApartmentInfo { Id = "apartment-1", Name = "Flat 1", Role = "Tenant" }));
+        Assert.Equal("apartment-1", apartmentJson["id"]?.ToString());
+        Assert.Equal("Flat 1", apartmentJson["name"]?.ToString());
+        Assert.Equal("Tenant", apartmentJson["role"]?.ToString());
+
+        var dashboardJson = JObject.Parse(Newtonsoft.Json.JsonConvert.SerializeObject(new HomeScreenModel
+        {
+            PropertyBalance = "-10.00 EUR",
+            MonthlyRent = "100.00 EUR",
+            ApartmentName = "Flat 1",
+            ApartmentAddress = "Street 1",
+            PaymentDueDate = "2026-12-30",
+            MeetingDate = null,
+            Payments = new List<ApartmentPayment> { new() { Date = "2026-12-01", Amount = "100.00 EUR" } }
+        }));
+        Assert.Equal("-10.00 EUR", dashboardJson["propertyBalance"]?.ToString());
+        Assert.Equal("100.00 EUR", dashboardJson["monthlyRent"]?.ToString());
+        Assert.Equal("Flat 1", dashboardJson["apartmentName"]?.ToString());
+        Assert.Equal("100.00 EUR", dashboardJson["payments"]?[0]?["amount"]?.ToString());
+    }
+
+    [Fact]
+    public void SocialTokenResponse_ContainsLegacyOAuthAndProfileFields()
+    {
+        var json = JObject.Parse(Newtonsoft.Json.JsonConvert.SerializeObject(new SocialTokenResponseModel
+        {
+            AccessToken = "test-token", TokenType = "bearer", ExpiresIn = 100,
+            UserName = "existing-user", AccountTypeId = "100000009",
+            Email = "user@example.com", FirstName = "Test", LastName = "User",
+            ProfileImage = "https://example.com/avatar.png", Locale = "en"
+        }));
+        Assert.Equal("test-token", json["access_token"]?.ToString());
+        Assert.Equal("existing-user", json["userName"]?.ToString());
+        Assert.Equal("user@example.com", json["email"]?.ToString());
+        Assert.Equal("https://example.com/avatar.png", json["profileImage"]?.ToString());
+    }
+
     [Fact]
     public void EmailMessageModel_UsesLegacyJsonFieldNames()
     {
