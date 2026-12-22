@@ -1282,12 +1282,13 @@ public class PaymentController : ApiControllerBase
         metadata["promotion_dispatch_status"] = "sending";
         metadata["promotion_dispatch_started_at"] = DateTime.UtcNow.ToString("O", CultureInfo.InvariantCulture);
         await _paymentRepository.UpdatePaymentIntentMetadataAsync(paidIntent.Id, metadata, ct);
+        var sent = 0;
         try
         {
             var recipients = _serviceRepository.GetPromotionRecipients(providerId, radiusKm, recipientCount);
             if (recipients.Count == 0)
                 throw new InvalidOperationException("No eligible promotion recipients are available.");
-            var sent = await _notificationsRepository.SendServicePromotionPushAsync(
+            sent = await _notificationsRepository.SendServicePromotionPushAsync(
                 providerId, serviceId, recipients.Select(x => x.id),
                 metadata.GetValueOrDefault("description") ?? string.Empty,
                 validUntil, campaignId, Culture, ct);
@@ -1316,6 +1317,24 @@ public class PaymentController : ApiControllerBase
         {
             metadata["promotion_dispatch_status"] = "failed";
             metadata["promotion_dispatch_error"] = ex.Message.Length > 400 ? ex.Message[..400] : ex.Message;
+            if (sent == 0)
+            {
+                try
+                {
+                    var refund = await _paymentRepository.RefundPaymentIntentAsync(paidIntent.Id, ct);
+                    metadata["promotion_refund_status"] = "refunded";
+                    metadata["promotion_refund_id"] = refund.Id;
+                    metadata["promotion_dispatch_status"] = "refunded";
+                    await _paymentRepository.UpdatePaymentIntentMetadataAsync(paidIntent.Id, metadata, ct);
+                    return true;
+                }
+                catch (Exception refundError)
+                {
+                    metadata["promotion_refund_status"] = "failed";
+                    metadata["promotion_refund_error"] = refundError.Message.Length > 400
+                        ? refundError.Message[..400] : refundError.Message;
+                }
+            }
             await _paymentRepository.UpdatePaymentIntentMetadataAsync(paidIntent.Id, metadata, ct);
             return false;
         }
