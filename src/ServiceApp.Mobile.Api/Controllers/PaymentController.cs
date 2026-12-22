@@ -389,8 +389,8 @@ public class PaymentController : ApiControllerBase
                 sent = await _notificationsRepository.SendServicePromotionPushAsync(
                     providerId, serviceId, recipients.Select(x => x.id), description,
                     validUntil, campaignGuid, Culture, ct);
-                if (sent <= 0)
-                    throw new InvalidOperationException("No active recipient devices accepted the promotion notification.");
+                if (sent < recipientCount)
+                    throw new InvalidOperationException("Not all paid promotion recipients accepted a notification. Delivery will be retried.");
 
                 metadata["promotion_dispatch_status"] = "sent";
                 metadata["promotion_notifications_sent"] = sent.ToString(CultureInfo.InvariantCulture);
@@ -1286,8 +1286,8 @@ public class PaymentController : ApiControllerBase
                 providerId, serviceId, recipients.Select(x => x.id),
                 metadata.GetValueOrDefault("description") ?? string.Empty,
                 validUntil, campaignId, Culture, ct);
-            if (sent <= 0)
-                throw new InvalidOperationException("No active recipient devices accepted the promotion notification.");
+            if (sent < recipientCount)
+                throw new InvalidOperationException("Not all paid promotion recipients accepted a notification. Delivery will be retried.");
 
             metadata["promotion_dispatch_status"] = "sent";
             metadata["promotion_notifications_sent"] = sent.ToString(CultureInfo.InvariantCulture);
