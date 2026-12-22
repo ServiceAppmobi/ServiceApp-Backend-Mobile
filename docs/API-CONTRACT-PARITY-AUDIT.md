@@ -30,6 +30,15 @@ Compatibility tests were added for route presence, authentication on the apartme
 
 - `GET /api/Account/GetUserDataByPhone?phoneNumber=...&smsCode=...` now returns the profile with `accessToken` and `userName`, as required by Android `PhoneActivateView`.
 
+
+## Remaining Android route requiring the original file-service implementation
+
+A broader scan of the current Android Retrofit interfaces found two additional calls that are not present in the new API:
+- `GET /api/file/getall` — returns file records (`name`, `url`, `lastModified`).
+- `POST /api/file/DownloadFile` — accepts the file URL as a JSON string and streams the downloaded file bytes.
+
+These routes are not present in the available legacy source repository `ServiceAppmobi/ServiceApp-Backend` (its API controller directory has no file controller), and the placeholder `2026.10.10-WebService` repository has no source. The storage provider, authorization rules, and URL allow-list/validation contract therefore cannot be verified. Do not implement a guessed proxy or accept arbitrary URLs; that could create an SSRF vulnerability or expose private files. The original file-service controller/repository or the correct source repository is required to port this feature safely.
+
 ## Stripe SetupIntent verification boundary
 
 - Route registration and authentication are now covered by `CreateSetupIntent_RouteExistsAndRequiresAuthentication`.
