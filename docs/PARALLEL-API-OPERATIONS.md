@@ -33,6 +33,15 @@ To enable iOS promotion pushes, choose and configure one complete path:
 
 The old Windows configuration's APNs certificate file is only a 52-byte placeholder and its password is not configured; it is not usable as an APNs credential.
 
+## CRM contract verification
+
+The legacy WebService source was checked for the provider/order fields:
+- Accepted orders: `new_zlecenieuslugi.new_firmaprzyjmujacazlecenie` must reference the provider account, `statuscode=1`, and `new_potwierdzenieprzyjeciazlecenia=true`.
+- Pending offers: active `new_z` records link through `new_informacjawysanado` (provider account) and `new_informacjawysanadofirmid` (order), with `new_potwierdzenieprzyjecia` and the order's `new_rozpoczeta_platnosc` controlling the pending state.
+- Provider search: account `businesstypecode=100000001`, joined to `new_swiadczona_usuga` by `accountid=new_klient`, with `new_swiadczona_usluga` equal to the requested service ID.
+
+The new API now uses these legacy fields and relationships. An unverified `new_uslugodawca` fallback was removed. CRM reads were changed to page through results instead of silently truncating order/provider lists at 50/100/500 rows.
+
 ## SQL arrival-state storage
 
 Arrival GPS updates use the existing `dbo.ServiceAppArrivalState` table in `izarzadcaprod2`; no new database or schema migration is required. The endpoint verifies that the authenticated provider owns an accepted, active order, rejects simulated/stale/low-accuracy fixes, and stores the latest fix in the existing JSON state row. SQL upsert syntax was smoke-tested inside a transaction that was rolled back.
