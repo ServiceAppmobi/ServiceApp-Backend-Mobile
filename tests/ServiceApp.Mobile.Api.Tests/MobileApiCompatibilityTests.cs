@@ -155,6 +155,7 @@ public class MobileApiCompatibilityTests : IClassFixture<MobileApiCompatibilityT
         Assert.Equal("270", json["code"]?.ToString());
     }
 
+    [Fact]
     public async Task AcceptanceCheckout_UsesIosIdField_AndCompletesNoFeeOrder()
     {
         var client = _factory.CreateClient();
