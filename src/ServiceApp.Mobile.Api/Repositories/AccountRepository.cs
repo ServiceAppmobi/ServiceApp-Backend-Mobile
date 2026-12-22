@@ -274,7 +274,7 @@ public class AccountRepository : IAccountRepository
         var account = service.Retrieve("account", accountId.Value, new ColumnSet("new_obszardzialalnosci"));
         var selectedValue = account.GetAttributeValue<OptionSetValue>("new_obszardzialalnosci")?.Value;
         var options = GetServiceAreaOptions(service);
-        var selected = options.FirstOrDefault(x => x.Value == selectedValue);
+        var selected = options.Options.FirstOrDefault(x => x.Value == selectedValue);
         var label = selected?.Label?.UserLocalizedLabel?.Label ??
             selected?.Label?.LocalizedLabels?.FirstOrDefault()?.Label;
         var distance = ParseServiceAreaRadius(label);
@@ -300,14 +300,14 @@ public class AccountRepository : IAccountRepository
 
         var options = GetServiceAreaOptions(service);
         var selected = request.companyBusinessAreaId.HasValue
-            ? options.FirstOrDefault(x => x.Value == (int)request.companyBusinessAreaId.Value)
+            ? options.Options.FirstOrDefault(x => x.Value == (int)request.companyBusinessAreaId.Value)
             : null;
 
         var requestedRadius = request.distance ?? request.radiusKm;
         if (selected == null && requestedRadius.HasValue &&
             double.IsFinite(requestedRadius.Value) && requestedRadius.Value > 0 && requestedRadius.Value <= 1000)
         {
-            selected = options
+            selected = options.Options
                 .Select(x => new { Option = x, Radius = ParseServiceAreaRadius(x.Label?.UserLocalizedLabel?.Label ?? x.Label?.LocalizedLabels?.FirstOrDefault()?.Label) })
                 .Where(x => x.Radius.HasValue)
                 .OrderBy(x => Math.Abs(x.Radius.Value - requestedRadius.Value))
