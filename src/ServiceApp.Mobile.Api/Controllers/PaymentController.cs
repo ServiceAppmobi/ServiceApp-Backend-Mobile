@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Net;
+using System.Text.RegularExpressions;
 using Newtonsoft.Json.Linq;
 using Stripe;
 using AccountType = RoyalApps.Areas.api.Models.AccountModel.AccountType;
@@ -447,9 +448,8 @@ public class PaymentController : ApiControllerBase
             return ErrorResponse(CommonConsts.E501, HttpStatusCode.Unauthorized);
 
         var profile = _accountRepository.GetUserData(providerId, Culture);
-        if (profile == null || !string.Equals(profile.Country, "Brazil", StringComparison.OrdinalIgnoreCase))
-            return StatusCode(StatusCodes.Status400BadRequest,
-                new { status = "unsupported_currency", message = "Promotion PIX is only available for Brazilian accounts." });
+        if (profile == null)
+            return ErrorResponse(CommonConsts.E560, HttpStatusCode.BadRequest);
 
         var customerId = await EnsureStripeCustomerAsync(providerId, ct);
         if (string.IsNullOrWhiteSpace(customerId))
@@ -477,6 +477,9 @@ public class PaymentController : ApiControllerBase
                     ?? intents.FirstOrDefault();
                 if (source == null)
                     return NotFound(new { status = "not_found", campaignId = campaignGuid.ToString() });
+                if (!string.Equals(source.Currency, "brl", StringComparison.OrdinalIgnoreCase))
+                    return StatusCode(StatusCodes.Status400BadRequest,
+                        new { status = "unsupported_currency", message = "Promotion PIX is only available for BRL campaigns." });
 
                 if (!Guid.TryParse(source.Metadata.GetValueOrDefault("service_id"), out var serviceId) ||
                     !int.TryParse(source.Metadata.GetValueOrDefault("recipient_count"), NumberStyles.Integer, CultureInfo.InvariantCulture, out var recipientCount) ||
