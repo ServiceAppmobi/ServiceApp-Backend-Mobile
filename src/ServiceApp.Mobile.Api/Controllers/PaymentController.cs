@@ -14,15 +14,18 @@ public class PaymentController : ApiControllerBase
     private readonly IPaymentRepository _paymentRepository;
     private readonly IAccountRepository _accountRepository;
     private readonly IUserDetailsRepository _userDetailsRepository;
+    private readonly IServiceRepository _serviceRepository;
 
     public PaymentController(
         IPaymentRepository paymentRepository,
         IAccountRepository accountRepository,
-        IUserDetailsRepository userDetailsRepository)
+        IUserDetailsRepository userDetailsRepository,
+        IServiceRepository serviceRepository)
     {
         _paymentRepository = paymentRepository;
         _accountRepository = accountRepository;
         _userDetailsRepository = userDetailsRepository;
+        _serviceRepository = serviceRepository;
     }
 
     private string GetStripeCustomerId()
@@ -124,12 +127,24 @@ public class PaymentController : ApiControllerBase
     [Route("/api/Payment/promotion-audience")]
     public IActionResult GetPromotionAudience([FromQuery] double radius = 10, [FromQuery] double? latitude = null, [FromQuery] double? longitude = null)
     {
+        // Audience coordinates come from the authenticated provider's CRM profile,
+        // matching the legacy GetPromotionRecipients behavior; caller-supplied
+        // coordinates must not be used to select other customers.
+        _ = latitude;
+        _ = longitude;
+        if (!double.IsFinite(radius) || radius < 0 || radius > 1000)
+            return ErrorResponse(CommonConsts.E502, HttpStatusCode.BadRequest);
+
+        var details = _userDetailsRepository.GetByUserId(UserId);
+        if (details == null || !Guid.TryParse(details.UserIdCrm, out var contactId))
+            return ErrorResponse(CommonConsts.E501, HttpStatusCode.Unauthorized);
+
+        var recipientCount = _serviceRepository.GetPromotionRecipients(contactId, radius).Count;
         return Ok(new
         {
-            recipients = 0,
+            recipients = recipientCount,
             radiusKm = radius,
-            density = "low",
-            available = true
+            available = recipientCount > 0
         });
     }
 
