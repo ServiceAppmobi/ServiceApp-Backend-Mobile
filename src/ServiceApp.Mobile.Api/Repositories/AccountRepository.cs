@@ -2,6 +2,8 @@ using System.Globalization;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Xrm.Sdk;
 using Microsoft.Xrm.Sdk.Query;
+using Microsoft.Xrm.Sdk.Messages;
+using Microsoft.Xrm.Sdk.Metadata;
 using RoyalApps.Areas.api.Models.AccountModel;
 using RoyalApps.Areas.API.Models;
 using RoyalApps.Areas.api.Consts;
@@ -621,4 +623,5 @@ public class AccountRepository : IAccountRepository
         });
         return ((EnumAttributeMetadata)metadata.AttributeMetadata).OptionSet.Options
             .FirstOrDefault(o => o.Value == value)?.Label?.UserLocalizedLabel?.Label;
-    }}
+    }
+}
