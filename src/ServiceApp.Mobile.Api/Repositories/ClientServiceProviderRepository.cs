@@ -84,6 +84,11 @@ public class ClientOrderRepository : IClientOrderRepository
                     new ConditionExpression("new_potwierdzenieprzyjeciazlecenia", ConditionOperator.Equal, false)
                 }
             });
+        if (statusCode == 100000000)
+        {
+            query.Criteria.AddCondition("new_potwierdzenieprzyjeciazlecenia", ConditionOperator.Equal, true);
+            query.Criteria.AddCondition("new_firmaprzyjmujacazlecenie", ConditionOperator.NotNull);
+        }
         query.AddOrder("createdon", OrderType.Descending);
 
         return service.RetrieveMultiple(query).Entities.Select(e => MapOrder(service, e)).ToList();
