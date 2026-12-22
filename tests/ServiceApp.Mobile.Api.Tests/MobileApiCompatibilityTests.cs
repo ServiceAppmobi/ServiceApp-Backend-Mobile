@@ -256,7 +256,7 @@ public class MobileApiCompatibilityTests : IClassFixture<MobileApiCompatibilityT
 
     private sealed class FakeCheckoutRepository : ICheckoutRepository
     {
-        public Task<string> GenerateClientTokenAsync(string customerId = null) =>
+        public Task<string> GenerateClientTokenAsync(string customerId = null!) =>
             Task.FromResult("test-client-token");
 
         public Task<object> CreateTransactionAsync(BraintreePaymentRequest request) =>
