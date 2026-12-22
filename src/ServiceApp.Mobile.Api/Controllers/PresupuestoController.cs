@@ -149,7 +149,7 @@ public class PresupuestoController : ApiControllerBase
                 var ephemeralKey = await new EphemeralKeyService(client).CreateAsync(new EphemeralKeyCreateOptions
                 {
                     Customer = paymentContext.CustomerId,
-                    StripeVersion = "2024-06-20"
+                    StripeVersion = "2020-08-27"
                 }, cancellationToken: ct);
                 ephemeralKeySecret = ephemeralKey.Secret ?? string.Empty;
             }
