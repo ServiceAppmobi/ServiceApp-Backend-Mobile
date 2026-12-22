@@ -866,11 +866,17 @@ public class ServiceRepository : IServiceRepository
                 Phone = contact.GetAttributeValue<string>("mobilephone"),
                 Email = contact.GetAttributeValue<string>("emailaddress1"),
                 Address = $"{street} {number}, {city}".Trim(' ', ','),
-                Street = street, StreetNumber = number, PostalCode = postal, City = city,
+                Street = street, StreetNumber = number, streetNr = number,
+                PostalCode = postal, City = city,
                 Country = account.GetAttributeValue<EntityReference>("new_panstwo")?.Name,
-                DistanceArea = areaValue, Latitude = providerLatitude, Longitude = providerLongitude,
+                DistanceArea = areaValue, businessArea = areaValue.Value,
+                businessAreaValue = options.FirstOrDefault(o => o.Value == areaValue.Value)?.Label?.UserLocalizedLabel?.Label
+                    ?? options.FirstOrDefault(o => o.Value == areaValue.Value)?.Label?.LocalizedLabels?.FirstOrDefault()?.Label,
+                Latitude = providerLatitude, Longitude = providerLongitude,
+                lat = providerLatitude.Value, lng = providerLongitude.Value,
                 AverageRating = ratings.Count == 0 ? 0 : Math.Round(ratings.Average(), 2),
-                RatingsNumber = ratings.Count, Distance = Math.Round(distanceKm * 1000, 0)
+                rating = ratings.Count == 0 ? 0 : (int)Math.Round(ratings.Average(), MidpointRounding.AwayFromZero),
+                RatingsNumber = ratings.Count, Distance = (int)Math.Round(distanceKm * 1000, 0)
             });
         }
         return results.OrderBy(x => x.Distance).ToList();
