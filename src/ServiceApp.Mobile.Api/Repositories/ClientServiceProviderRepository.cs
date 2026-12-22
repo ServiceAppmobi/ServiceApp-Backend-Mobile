@@ -1008,6 +1008,7 @@ public class ServiceRepository : IServiceRepository
         return subjects.Select(e => new ServiceIdModel
         {
             id = e.Id,
+            serviceId = e.Id,
             name = translations.TryGetValue(e.Id, out var t) ? t : e.GetAttributeValue<string>("title")
         }).OrderBy(x => x.name).ToList();
     }
