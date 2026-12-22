@@ -310,6 +310,7 @@ public class MobileApiCompatibilityTests : IClassFixture<MobileApiCompatibilityT
     private sealed class FakeUserDetailsRepository : IUserDetailsRepository
     {
         public AspNetUserDetails GetByUserId(string userId) => null!;
+        public void SetStripeCustomerId(string userId, string stripeCustomerId) { }
         public AspNetUserDetails GetByLoginOrEmail(string login, string email) =>
             string.Equals(email, "apple@example.com", StringComparison.OrdinalIgnoreCase)
                 ? new AspNetUserDetails { UserId = "apple-user-guid", UserIdCrm = "apple-contact-guid", UserName = "appleuser", UserEmail = email }
