@@ -68,6 +68,15 @@ public class AcceptanceCancelResult
     public string Message { get; set; }
 }
 
+public class BraintreePaymentRequest
+{
+    public string Nonce { get; set; }
+    public decimal Amount { get; set; }
+    public string CustomerId { get; set; }
+    public Guid? OrderId { get; set; }
+    public string Description { get; set; }
+}
+
 public class RentBalanceModel
 {
     public decimal Balance { get; set; }
