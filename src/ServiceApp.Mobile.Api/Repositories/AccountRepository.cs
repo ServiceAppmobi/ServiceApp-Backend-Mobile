@@ -297,7 +297,7 @@ public class AccountRepository : IAccountRepository
 
         var query = new QueryExpression("email")
         {
-            ColumnSet = new ColumnSet("activityid", "createdon", "sender", "torecipients", "subject", "description"),
+            ColumnSet = new ColumnSet("activityid", "createdon", "subject", "description"),
             Criteria = emailFilter,
             TopCount = 500
         };
