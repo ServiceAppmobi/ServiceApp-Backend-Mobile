@@ -1,4 +1,8 @@
 using System.Globalization;
+using FirebaseAdmin;
+using FirebaseAdmin.Messaging;
+using Google.Apis.Auth.OAuth2;
+using Newtonsoft.Json;
 using Microsoft.Xrm.Sdk;
 using Microsoft.Xrm.Sdk.Query;
 using RoyalApps.Areas.api.Consts;
@@ -14,6 +18,7 @@ public interface INotificationsRepository
     BaseOperationResult RegisterOrUpdateDevice(DeviceRegistration deviceRegistration, Guid contactId, CultureInfo culture);
     BaseOperationResult DeleteDevice(string deviceId, Guid contactId, CultureInfo culture);
     List<DeviceRegistration> GetUserDeviceRegistrations(Guid contactId);
+    Task<int> SendServicePromotionPushAsync(Guid providerContactId, Guid serviceId, IEnumerable<Guid> recipientIds, string description, DateTime validUntil, Guid promotionId, CultureInfo culture, CancellationToken ct = default);
 }
 
 public class NotificationsRepository : INotificationsRepository
@@ -23,11 +28,15 @@ public class NotificationsRepository : INotificationsRepository
 
     private readonly ICrmClientFactory _crmFactory;
     private readonly ILocalizationService _localization;
+    private readonly IConfiguration _configuration;
+    private static readonly object FirebaseSync = new();
+    private static FirebaseMessaging _firebaseMessaging;
 
-    public NotificationsRepository(ICrmClientFactory crmFactory, ILocalizationService localization)
+    public NotificationsRepository(ICrmClientFactory crmFactory, ILocalizationService localization, IConfiguration configuration)
     {
         _crmFactory = crmFactory;
         _localization = localization;
+        _configuration = configuration;
     }
 
     public BaseOperationResult RegisterOrUpdateDevice(DeviceRegistration deviceRegistration, Guid contactId, CultureInfo culture)
@@ -132,6 +141,128 @@ public class NotificationsRepository : INotificationsRepository
         registration["statuscode"] = new OptionSetValue(StatusInactive);
         service.Update(registration);
         return new BaseOperationResult(true);
+    }
+
+    public async Task<int> SendServicePromotionPushAsync(
+        Guid providerContactId, Guid serviceId, IEnumerable<Guid> recipientIds, string description,
+        DateTime validUntil, Guid promotionId, CultureInfo culture, CancellationToken ct = default)
+    {
+        var recipients = (recipientIds ?? Enumerable.Empty<Guid>()).Where(x => x != Guid.Empty).Distinct().ToList();
+        if (recipients.Count == 0)
+            return 0;
+
+        var service = _crmFactory.CreateOrganizationService();
+        var provider = service.Retrieve("contact", providerContactId, new ColumnSet("firstname", "lastname"));
+        var subject = service.Retrieve("subject", serviceId, new ColumnSet("title"));
+        var providerName = string.Join(" ", new[]
+        {
+            provider.GetAttributeValue<string>("firstname"),
+            provider.GetAttributeValue<string>("lastname")
+        }.Where(x => !string.IsNullOrWhiteSpace(x)));
+        var serviceName = subject.GetAttributeValue<string>("title") ?? string.Empty;
+
+        try
+        {
+            var language = DictionariesRepository.GetLanguageOptionValue(culture);
+            var translationQuery = new QueryExpression("new_tematy_tlumaczenia")
+            {
+                ColumnSet = new ColumnSet("new_tlumaczenie"),
+                TopCount = 1,
+                Criteria = new FilterExpression
+                {
+                    Conditions =
+                    {
+                        new ConditionExpression("new_temat", ConditionOperator.Equal, serviceId),
+                        new ConditionExpression("new_jezyk", ConditionOperator.Equal, language)
+                    }
+                }
+            };
+            var translation = service.RetrieveMultiple(translationQuery).Entities.FirstOrDefault()
+                ?.GetAttributeValue<string>("new_tlumaczenie");
+            if (!string.IsNullOrWhiteSpace(translation))
+                serviceName = translation;
+        }
+        catch
+        {
+            // The subject title is the safe fallback when no localized subject exists.
+        }
+
+        var messageText = string.IsNullOrWhiteSpace(description)
+            ? $"{providerName}: {serviceName}"
+            : $"{providerName}: {serviceName}. {description.Trim()}";
+        var payload = JsonConvert.SerializeObject(new
+        {
+            promotionId,
+            serviceId,
+            serviceName,
+            providerContactId,
+            providerName,
+            description = description ?? string.Empty,
+            validUntil
+        });
+        var messaging = GetFirebaseMessaging();
+        var sent = 0;
+        foreach (var recipientId in recipients)
+        {
+            ct.ThrowIfCancellationRequested();
+            var devices = GetUserDeviceRegistrations(recipientId);
+            foreach (var device in devices)
+            {
+                if (string.IsNullOrWhiteSpace(device.Handle))
+                    continue;
+                try
+                {
+                    var result = await messaging.SendAsync(new Message
+                    {
+                        Token = device.Handle,
+                        Data = new Dictionary<string, string>
+                        {
+                            ["alert"] = messageText,
+                            ["ServicePromotion"] = payload
+                        },
+                        Notification = new FirebaseAdmin.Messaging.Notification
+                        {
+                            Title = "Service App",
+                            Body = messageText
+                        }
+                    }, ct);
+                    if (!string.IsNullOrWhiteSpace(result))
+                        sent++;
+                }
+                catch
+                {
+                    // One expired or invalid device token must not stop delivery to other recipients.
+                }
+            }
+        }
+        return sent;
+    }
+
+    private FirebaseMessaging GetFirebaseMessaging()
+    {
+        if (_firebaseMessaging != null)
+            return _firebaseMessaging;
+
+        lock (FirebaseSync)
+        {
+            if (_firebaseMessaging != null)
+                return _firebaseMessaging;
+
+            var path = _configuration["AppSettings:FirebaseCredentialsPath"]
+                ?? _configuration["Firebase:CredentialsPath"];
+            if (string.IsNullOrWhiteSpace(path) || path.Contains("REPLACE_ON_SERVER", StringComparison.OrdinalIgnoreCase))
+                throw new InvalidOperationException("FirebaseCredentialsPath is not configured.");
+
+            var fullPath = Path.IsPathRooted(path) ? path : Path.Combine(AppContext.BaseDirectory, path);
+            if (!File.Exists(fullPath))
+                throw new FileNotFoundException("Firebase service-account credentials file was not found.", fullPath);
+
+            var app = FirebaseApp.DefaultInstance;
+            if (app == null)
+                app = FirebaseApp.Create(new AppOptions { Credential = GoogleCredential.FromFile(fullPath) });
+            _firebaseMessaging = FirebaseMessaging.GetMessaging(app);
+            return _firebaseMessaging;
+        }
     }
 
     public List<DeviceRegistration> GetUserDeviceRegistrations(Guid contactId)
