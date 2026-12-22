@@ -557,6 +557,7 @@ public class PaymentController : ApiControllerBase
                     campaignGuid.ToString() + ":pix", source.Metadata.GetValueOrDefault("description"), ct);
             }
 
+            pixIntent = await _paymentRepository.GetPaymentIntentAsync(pixIntent.Id, ct);
             var display = pixIntent.RawJObject?["next_action"]?["pix_display_qr_code"] as JObject;
             var pixCode = display?["data"]?.Value<string>();
             var qrImageUrl = display?["image_url_png"]?.Value<string>();
