@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.Configuration;
 using System.IO;
-using System.Net;
 using System.Net.Http;
 using System.Net.WebSockets;
 using System.Text;
@@ -30,7 +29,6 @@ namespace RoyalApps.Areas.api.Receptionist
 
         static GeminiLiveHelper()
         {
-            ServicePointManager.SecurityProtocol |= SecurityProtocolType.Tls12;
         }
 
         public static string GetGeminiApiKey()
