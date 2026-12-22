@@ -187,6 +187,29 @@ public class ClientOrderRepository : IClientOrderRepository
             TopCount = 100
         }).Entities;
 
+        var opinionRecord = service.RetrieveMultiple(new QueryExpression("new_opiniaklienta")
+        {
+            ColumnSet = new ColumnSet(false),
+            TopCount = 1,
+            Criteria = new FilterExpression
+            {
+                Conditions = { new ConditionExpression("new_zlecenieuslugi", ConditionOperator.Equal, e.Id) }
+            }
+        }).Entities.FirstOrDefault();
+        if (opinionRecord != null)
+        {
+            var opinionAnnotation = service.RetrieveMultiple(new QueryExpression("annotation")
+            {
+                ColumnSet = new ColumnSet("notetext"),
+                TopCount = 1,
+                Criteria = new FilterExpression
+                {
+                    Conditions = { new ConditionExpression("objectid", ConditionOperator.Equal, opinionRecord.Id) }
+                }
+            }).Entities.FirstOrDefault();
+            model.opinion = opinionAnnotation?.GetAttributeValue<string>("notetext");
+        }
+
         var issue = annotations.FirstOrDefault(a =>
             string.Equals(a.GetAttributeValue<string>("subject"), "Opis problemu", StringComparison.OrdinalIgnoreCase));
         if (issue != null)
