@@ -640,7 +640,7 @@ public class ServiceRepository : IServiceRepository
                 "new_panstwo", "new_obszardzialalnosci"),
             Criteria = new FilterExpression
             {
-                Conditions = { new ConditionExpression("accountcategorycode", ConditionOperator.Equal, 100000001) }
+                Conditions = { new ConditionExpression("businesstypecode", ConditionOperator.Equal, 100000001) }
             },
             Distinct = true,
             TopCount = 500
