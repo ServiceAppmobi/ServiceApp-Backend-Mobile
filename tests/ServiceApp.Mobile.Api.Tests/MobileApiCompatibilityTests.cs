@@ -8,6 +8,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Newtonsoft.Json.Linq;
+using Newtonsoft.Json.Serialization;
 using Stripe;
 using RoyalApps.Areas.API.Models;
 using RoyalApps.Areas.api.Models.AccountModel;
@@ -31,8 +32,12 @@ public class MobileApiCompatibilityTests : IClassFixture<MobileApiCompatibilityT
     [Fact]
     public void ApartmentDashboardModels_KeepLegacyAndroidJsonNames()
     {
+        var settings = new Newtonsoft.Json.JsonSerializerSettings
+        {
+            ContractResolver = new CamelCasePropertyNamesContractResolver()
+        };
         var apartmentJson = JObject.Parse(Newtonsoft.Json.JsonConvert.SerializeObject(
-            new ApartmentInfo { Id = "apartment-1", Name = "Flat 1", Role = "Tenant" }));
+            new ApartmentInfo { Id = "apartment-1", Name = "Flat 1", Role = "Tenant" }, settings));
         Assert.Equal("apartment-1", apartmentJson["id"]?.ToString());
         Assert.Equal("Flat 1", apartmentJson["name"]?.ToString());
         Assert.Equal("Tenant", apartmentJson["role"]?.ToString());
@@ -46,7 +51,7 @@ public class MobileApiCompatibilityTests : IClassFixture<MobileApiCompatibilityT
             PaymentDueDate = "2026-12-30",
             MeetingDate = null,
             Payments = new List<ApartmentPayment> { new() { Date = "2026-12-01", Amount = "100.00 EUR" } }
-        }));
+        }, settings));
         Assert.Equal("-10.00 EUR", dashboardJson["propertyBalance"]?.ToString());
         Assert.Equal("100.00 EUR", dashboardJson["monthlyRent"]?.ToString());
         Assert.Equal("Flat 1", dashboardJson["apartmentName"]?.ToString());
@@ -56,13 +61,17 @@ public class MobileApiCompatibilityTests : IClassFixture<MobileApiCompatibilityT
     [Fact]
     public void SocialTokenResponse_ContainsLegacyOAuthAndProfileFields()
     {
+        var settings = new Newtonsoft.Json.JsonSerializerSettings
+        {
+            ContractResolver = new CamelCasePropertyNamesContractResolver()
+        };
         var json = JObject.Parse(Newtonsoft.Json.JsonConvert.SerializeObject(new SocialTokenResponseModel
         {
             AccessToken = "test-token", TokenType = "bearer", ExpiresIn = 100,
             UserName = "existing-user", AccountTypeId = "100000009",
             Email = "user@example.com", FirstName = "Test", LastName = "User",
             ProfileImage = "https://example.com/avatar.png", Locale = "en"
-        }));
+        }, settings));
         Assert.Equal("test-token", json["access_token"]?.ToString());
         Assert.Equal("existing-user", json["userName"]?.ToString());
         Assert.Equal("user@example.com", json["email"]?.ToString());
