@@ -95,6 +95,9 @@ if (app.Environment.IsDevelopment())
     app.UseSwaggerUI();
 }
 
+// Public, dependency-free liveness endpoint for ECS/ALB target health checks.
+app.MapGet("/health", () => Results.Ok(new { status = "ok" }));
+
 app.UseAuthentication();
 app.UseAuthorization();
 app.Use(async (context, next) =>
