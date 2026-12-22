@@ -66,7 +66,11 @@ public class ServiceController : ApiControllerBase
     [HttpPost]
     public IActionResult GetServiceProviders([FromBody] GetCompaniesModel request)
     {
-        return Ok(_serviceRepository.GetServiceProviders(request ?? new GetCompaniesModel()));
+        var details = _userDetailsRepository.GetByUserId(UserId);
+        if (details == null || !Guid.TryParse(details.UserIdCrm, out var contactId))
+            return ErrorResponse(CommonConsts.E501, HttpStatusCode.Unauthorized);
+
+        return Ok(_serviceRepository.GetServiceProviders(contactId, request ?? new GetCompaniesModel()));
     }
 
     [HttpGet]
