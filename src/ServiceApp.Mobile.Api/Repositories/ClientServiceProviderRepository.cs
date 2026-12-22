@@ -262,7 +262,9 @@ public class ServiceRepository : IServiceRepository
             order["new_latgeo"] = latitude.ToString(CultureInfo.InvariantCulture);
         if (request.Longitude is double longitude && double.IsFinite(longitude) && longitude is >= -180 and <= 180)
             order["new_lnggeo"] = longitude.ToString(CultureInfo.InvariantCulture);
-        if (request.Latitude.HasValue && request.Longitude.HasValue)
+        if (int.TryParse(request.PlaceType, NumberStyles.Integer, CultureInfo.InvariantCulture, out var placeType))
+            order["new_typlokalicacji"] = new OptionSetValue(placeType);
+        else if (request.Latitude.HasValue && request.Longitude.HasValue)
             order["new_typlokalicacji"] = new OptionSetValue(100000002);
         if (request.RealizationDate.HasValue)
             order["new_datarozpoczeciazlecenia"] = request.RealizationDate.Value;
@@ -331,8 +333,7 @@ public class ServiceRepository : IServiceRepository
     public OrderSummaryModel GetServiceRequest(Guid orderId)
     {
         var service = _crmFactory.CreateOrganizationService();
-        var entity = service.Retrieve("new_zlecenieuslugi", orderId,
-            new ColumnSet("new_zlecenieuslugiid", "new_name", "new_opis", "new_adres", "createdon", "new_datarealizacji", "statuscode", "new_poziomzadowolenia", "new_opinia", "new_oplacone"));
+        var entity = service.Retrieve("new_zlecenieuslugi", orderId, new ColumnSet(true));
         return ClientOrderRepository.MapOrder(service, entity);
     }
 
