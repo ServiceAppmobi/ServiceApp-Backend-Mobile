@@ -369,9 +369,12 @@ public class AccountController : ApiControllerBase
             return ErrorResponse(CommonConsts.E501, HttpStatusCode.Unauthorized);
         if (!Guid.TryParse(apartmentId, out var parsedApartmentId))
             return ErrorResponse(CommonConsts.E502, HttpStatusCode.BadRequest);
-        try { return Ok(_accountRepository.GetHomeScreenData(contactId, parsedApartmentId)); }
+        try
+        {
+            var dashboard = _accountRepository.GetHomeScreenData(contactId, parsedApartmentId);
+            return dashboard == null ? NotFound() : Ok(dashboard);
+        }
         catch (UnauthorizedAccessException) { return Unauthorized(); }
-        catch (Microsoft.Xrm.Sdk.OrganizationServiceFault) { return NotFound(); }
     }
 
     [HttpPost]
