@@ -255,15 +255,16 @@ public class NotificationsRepository : INotificationsRepository
             validUntil
         });
         var messaging = GetFirebaseMessaging();
-        var sent = 0;
+        var deliveredRecipients = 0;
         foreach (var recipientId in recipients)
         {
             ct.ThrowIfCancellationRequested();
-            var devices = GetUserDeviceRegistrations(recipientId);
+            var devices = GetUserDeviceRegistrations(recipientId)
+                .Where(device => device.Platform == DevicePlatform.Android && !string.IsNullOrWhiteSpace(device.Handle))
+                .ToList();
+            var recipientDelivered = false;
             foreach (var device in devices)
             {
-                if (string.IsNullOrWhiteSpace(device.Handle))
-                    continue;
                 try
                 {
                     var result = await messaging.SendAsync(new Message
@@ -281,15 +282,18 @@ public class NotificationsRepository : INotificationsRepository
                         }
                     }, ct);
                     if (!string.IsNullOrWhiteSpace(result))
-                        sent++;
+                        recipientDelivered = true;
                 }
                 catch
                 {
                     // One expired or invalid device token must not stop delivery to other recipients.
                 }
             }
+
+            if (recipientDelivered)
+                deliveredRecipients++;
         }
-        return sent;
+        return deliveredRecipients;
     }
 
     public bool IsServicePromotionPushConfigured()
