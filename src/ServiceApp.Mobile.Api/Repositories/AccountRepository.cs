@@ -634,10 +634,18 @@ public class AccountRepository : IAccountRepository
     public HomeScreenModel GetHomeScreenData(Guid contactId, Guid apartmentId)
     {
         var service = _crmFactory.CreateOrganizationService();
-        var apartment = service.Retrieve("new_lokal", apartmentId,
-            new ColumnSet("new_name", "new_saldo", "new_sumalaczna", "new_terminplatnosci",
+        var apartment = service.RetrieveMultiple(new QueryExpression("new_lokal")
+        {
+            ColumnSet = new ColumnSet("new_name", "new_saldo", "new_sumalaczna", "new_terminplatnosci",
                 "new_najemca1", "new_wasciciel", "new_wasciciel2", "new_wasciciel3",
-                "new_ulica", "new_kodpocztowy", "new_pastwo", "new_wspolnota"));
+                "new_ulica", "new_kodpocztowy", "new_pastwo", "new_wspolnota"),
+            Criteria = new FilterExpression
+            {
+                Conditions = { new ConditionExpression("new_lokalid", ConditionOperator.Equal, apartmentId) }
+            },
+            TopCount = 1
+        }).Entities.FirstOrDefault();
+        if (apartment == null) return null;
         var relatedContactIds = new[]
         {
             apartment.GetAttributeValue<EntityReference>("new_najemca1")?.Id,
