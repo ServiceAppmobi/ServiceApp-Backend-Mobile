@@ -30,7 +30,6 @@ public interface IPaymentRepository
     Task<PaymentIntent> GetPaymentIntentAsync(string paymentIntentId, CancellationToken ct = default);
     Task<PaymentIntent> UpdatePaymentIntentMetadataAsync(string paymentIntentId, Dictionary<string, string> metadata, CancellationToken ct = default);
     Task<PaymentIntent> CancelPaymentIntentAsync(string paymentIntentId, CancellationToken ct = default);
-    Task<Refund> RefundPaymentIntentAsync(string paymentIntentId, CancellationToken ct = default);
     Task<PaymentIntent> CreateAcceptancePaymentIntentAsync(string stripeCustomerId, Guid providerId, Guid orderId, string countryName, CancellationToken ct = default);
     Task<string> CreateEphemeralKeyAsync(string stripeCustomerId, CancellationToken ct = default);
     Task<SetupIntent> CreateSetupIntentAsync(string stripeCustomerId, CancellationToken ct = default);
@@ -335,20 +334,6 @@ public class PaymentRepository : IPaymentRepository
     public async Task<PaymentIntent> CancelPaymentIntentAsync(string paymentIntentId, CancellationToken ct = default)
     {
         return await new PaymentIntentService(CreateStripeClient()).CancelAsync(paymentIntentId, cancellationToken: ct);
-    }
-    public async Task<Refund> RefundPaymentIntentAsync(string paymentIntentId, CancellationToken ct = default)
-    {
-        if (string.IsNullOrWhiteSpace(paymentIntentId))
-            throw new ArgumentException("PaymentIntent ID is required.", nameof(paymentIntentId));
-
-        var requestOptions = new RequestOptions
-        {
-            IdempotencyKey = "promotion-refund-" + paymentIntentId
-        };
-        return await new RefundService(CreateStripeClient()).CreateAsync(
-            new RefundCreateOptions { PaymentIntent = paymentIntentId },
-            requestOptions,
-            cancellationToken: ct);
     }
 
 
