@@ -26,6 +26,7 @@ public interface IPaymentRepository
     Task<StripePriceInfo> GetPriceInfoAsync(string countryName, string stripeCustomerId, CancellationToken ct = default);
     Task<PaymentIntent> CreateAcceptancePaymentIntentAsync(string stripeCustomerId, Guid providerId, Guid orderId, string countryName, CancellationToken ct = default);
     Task<string> CreateEphemeralKeyAsync(string stripeCustomerId, CancellationToken ct = default);
+    Task<SetupIntent> CreateSetupIntentAsync(string stripeCustomerId, CancellationToken ct = default);
     Task<object> CreateAndConfirmPaymentIntentAsync(string stripeCustomerId, Guid providerId, Guid orderId, string countryName, string paymentMethodId, CancellationToken ct = default);
     Task<AcceptanceVerifyResult> VerifyAcceptancePaymentAsync(string acceptanceId, string stripeCustomerId, Guid providerId, Guid orderId, string countryName, CancellationToken ct = default);
     Task<AcceptanceCancelResult> CancelAcceptancePaymentAsync(string acceptanceId, string stripeCustomerId, Guid providerId, Guid orderId, CancellationToken ct = default);
@@ -213,6 +214,20 @@ public class PaymentRepository : IPaymentRepository
 
     public Task<string> CreateEphemeralKeyAsync(string stripeCustomerId, CancellationToken ct = default) =>
         Task.FromResult(CreateEphemeralKey(stripeCustomerId));
+
+    public async Task<SetupIntent> CreateSetupIntentAsync(string stripeCustomerId, CancellationToken ct = default)
+    {
+        if (string.IsNullOrWhiteSpace(stripeCustomerId))
+            throw new InvalidOperationException("A Stripe customer is required to save a payment method.");
+
+        var options = new SetupIntentCreateOptions
+        {
+            Customer = stripeCustomerId,
+            PaymentMethodTypes = new List<string> { "card" },
+            Usage = "off_session"
+        };
+        return await new SetupIntentService(CreateStripeClient()).CreateAsync(options, cancellationToken: ct);
+    }
 
     public async Task<object> CreateAndConfirmPaymentIntentAsync(string stripeCustomerId, Guid providerId, Guid orderId, string countryName, string paymentMethodId, CancellationToken ct = default)
     {
