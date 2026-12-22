@@ -376,7 +376,7 @@ public class ServiceRepository : IServiceRepository
     private static double? ParseRadiusKm(string label)
     {
         if (string.IsNullOrWhiteSpace(label)) return null;
-        var match = Regex.Match(label, @"([0-9]+(?:[.,][0-9]+)?)\\s*km", RegexOptions.IgnoreCase);
+        var match = Regex.Match(label, @"([0-9]+(?:[.,][0-9]+)?)\s*km", RegexOptions.IgnoreCase);
         if (!match.Success) return null;
         var value = match.Groups[1].Value.Replace(',', '.');
         return double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out var radius)
