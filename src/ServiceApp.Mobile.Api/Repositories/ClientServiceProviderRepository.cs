@@ -485,7 +485,8 @@ public class ServiceRepository : IServiceRepository
                 new ColumnSet("new_latgeo", "new_lnggeo", "new_ulica", "new_miejscowosc", "new_kodpocztowy", "new_budynek", "new_kraj"));
             latitude ??= CrmValueHelpers.ParseCoordinate(user.GetAttributeValue<string>("new_latgeo"));
             longitude ??= CrmValueHelpers.ParseCoordinate(user.GetAttributeValue<string>("new_lnggeo"));
-            streetId = user.GetAttributeValue<EntityReference>("new_ulica")?.Id;
+            var savedStreetName = user.GetAttributeValue<EntityReference>("new_ulica")?.Name;
+            streetId = CreateNamedLookup(service, "new_ulica", savedStreetName);
             cityId = user.GetAttributeValue<EntityReference>("new_miejscowosc")?.Id;
             postalId = user.GetAttributeValue<EntityReference>("new_kodpocztowy")?.Id;
             countryId ??= user.GetAttributeValue<EntityReference>("new_kraj")?.Id;
