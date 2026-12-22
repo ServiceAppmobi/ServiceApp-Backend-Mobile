@@ -606,14 +606,6 @@ public class PaymentController : ApiControllerBase
                 minRecipients = 10,
                 message = "At least 10 eligible recipients are required for a promotion."
             });
-        if (!_notificationsRepository.HasActivePromotionRecipientDevice(eligible.Select(x => x.id)))
-            return Conflict(new
-            {
-                status = "no_active_recipients",
-                recipientCount = eligible.Count,
-                message = "No eligible customers currently have an active registered device."
-            });
-
         var price = await _paymentRepository.GetPromotionPriceInfoAsync(profile.Country, ct);
         if (price == null || price.AmountMinor <= 0 || string.IsNullOrWhiteSpace(price.CurrencyCode))
             return StatusCode(StatusCodes.Status503ServiceUnavailable,
@@ -1287,7 +1279,7 @@ public class PaymentController : ApiControllerBase
         var sent = 0;
         try
         {
-            var recipients = _serviceRepository.GetPromotionRecipients(providerId, radiusKm, recipientCount);
+            var recipients = GetDeliverablePromotionRecipients(providerId, radiusKm, recipientCount);
             if (recipients.Count == 0)
                 throw new InvalidOperationException("No eligible promotion recipients are available.");
             sent = await _notificationsRepository.SendServicePromotionPushAsync(
