@@ -226,6 +226,13 @@ public class PaymentController : ApiControllerBase
                 recipientCount = eligible.Count,
                 message = "The eligible audience changed. Refresh the promotion quote before checkout."
             });
+        if (!_notificationsRepository.HasActivePromotionRecipientDevice(eligible.Select(x => x.id)))
+            return Conflict(new
+            {
+                status = "no_active_recipients",
+                recipientCount = eligible.Count,
+                message = "No eligible customers currently have an active registered device."
+            });
 
         var price = await _paymentRepository.GetPromotionPriceInfoAsync(profile.Country, ct);
         if (price == null || price.AmountMinor <= 0 || string.IsNullOrWhiteSpace(price.CurrencyCode))
@@ -606,6 +613,13 @@ public class PaymentController : ApiControllerBase
                 recipientCount = eligible.Count,
                 minRecipients = 10,
                 message = "At least 10 eligible recipients are required for a promotion."
+            });
+        if (!_notificationsRepository.HasActivePromotionRecipientDevice(eligible.Select(x => x.id)))
+            return Conflict(new
+            {
+                status = "no_active_recipients",
+                recipientCount = eligible.Count,
+                message = "No eligible customers currently have an active registered device."
             });
 
         var price = await _paymentRepository.GetPromotionPriceInfoAsync(profile.Country, ct);
@@ -1057,13 +1071,21 @@ public class PaymentController : ApiControllerBase
         if (!double.IsFinite(radiusKm) || radiusKm <= 0 || radiusKm > 1000)
             return ErrorResponse(CommonConsts.E502, HttpStatusCode.BadRequest);
 
-        var availableRecipients = _serviceRepository.GetPromotionRecipients(contactId, radiusKm).Count;
+        var eligibleRecipients = _serviceRepository.GetPromotionRecipients(contactId, radiusKm, request.RecipientCount);
+        var availableRecipients = eligibleRecipients.Count;
         if (request.RecipientCount > availableRecipients)
             return Conflict(new
             {
                 status = "quote_conflict",
                 recipientCount = availableRecipients,
                 message = "The selected audience is larger than the current eligible audience."
+            });
+        if (!_notificationsRepository.HasActivePromotionRecipientDevice(eligibleRecipients.Select(x => x.id)))
+            return Conflict(new
+            {
+                status = "no_active_recipients",
+                recipientCount = availableRecipients,
+                message = "No eligible customers currently have an active registered device."
             });
 
         var price = await _paymentRepository.GetPromotionPriceInfoAsync(profile.Country, ct);
@@ -1202,10 +1224,13 @@ public class PaymentController : ApiControllerBase
             return ErrorResponse(CommonConsts.E502, HttpStatusCode.BadRequest);
 
         var profile = _accountRepository.GetUserData(contactId, Culture);
-        var recipientCount = _serviceRepository.GetPromotionRecipients(contactId, resolvedRadius).Count;
+        var audience = _serviceRepository.GetPromotionRecipients(contactId, resolvedRadius);
+        var recipientCount = audience.Count;
+        var hasActiveDevices = _notificationsRepository.HasActivePromotionRecipientDevice(audience.Select(x => x.id));
         return Ok(new
         {
             recipientCount,
+            hasActiveDevices,
             eligibleCustomers = recipientCount,
             eligibleCount = recipientCount,
             potentialCustomers = recipientCount,
@@ -1219,7 +1244,7 @@ public class PaymentController : ApiControllerBase
             latitude = profile?.Lat,
             longitude = profile?.Lng,
             minRecipients = 10,
-            available = recipientCount >= 10
+            available = recipientCount >= 10 && hasActiveDevices
         });
     }
 
