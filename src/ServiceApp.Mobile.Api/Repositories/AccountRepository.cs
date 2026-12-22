@@ -501,24 +501,35 @@ public class AccountRepository : IAccountRepository
             return results;
         }
 
-        // Match the legacy contract: messages addressed to the contact's e-mail
-        // or messages whose RegardingObjectId is the contact.
-        var emailFilter = new FilterExpression(LogicalOperator.Or)
+        // Match the legacy contract without applying a LIKE condition to the
+        // CRM party-list column. Recipient addresses live in activityparty.
+        var emailColumns = new ColumnSet("activityid", "createdon", "subject", "description", "sender", "torecipients");
+        var regardingQuery = new QueryExpression("email")
         {
-            Conditions =
+            ColumnSet = emailColumns,
+            Criteria = new FilterExpression
             {
-                new ConditionExpression("regardingobjectid", ConditionOperator.Equal, contactId),
-                new ConditionExpression("torecipients", ConditionOperator.Like, $"%{contactEmail}%")
+                Conditions = { new ConditionExpression("regardingobjectid", ConditionOperator.Equal, contactId) }
             }
         };
+        regardingQuery.AddOrder("createdon", OrderType.Descending);
 
-        var query = new QueryExpression("email")
+        var recipientQuery = new QueryExpression("email")
         {
-            ColumnSet = new ColumnSet("activityid", "createdon", "subject", "description", "sender", "torecipients"),
-            Criteria = emailFilter
+            ColumnSet = emailColumns,
+            Distinct = true
         };
-        query.AddOrder("createdon", OrderType.Descending);
-        var emails = RetrieveAll(service, query);
+        var recipientParty = recipientQuery.AddLink("activityparty", "activityid", "activityid", JoinOperator.Inner);
+        recipientParty.LinkCriteria.AddCondition("participationtypemask", ConditionOperator.Equal, 2);
+        recipientParty.LinkCriteria.AddCondition("addressused", ConditionOperator.Equal, contactEmail);
+        recipientQuery.AddOrder("createdon", OrderType.Descending);
+
+        var emails = RetrieveAll(service, regardingQuery)
+            .Concat(RetrieveAll(service, recipientQuery))
+            .GroupBy(email => email.Id)
+            .Select(group => group.First())
+            .OrderByDescending(email => email.GetAttributeValue<DateTime?>("createdon"))
+            .ToList();
         if (emails.Count == 0)
             return new List<EmailMessageModel>();
 
