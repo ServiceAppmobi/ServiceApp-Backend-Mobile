@@ -110,23 +110,17 @@ public class ClientOrderRepository : IClientOrderRepository
                 {
                     new ConditionExpression("statuscode", ConditionOperator.Equal, statusCode)
                 },
-                Filters =
-                {
-                    new FilterExpression(LogicalOperator.Or)
-                    {
-                        Conditions =
-                        {
-                            new ConditionExpression("new_uslugazleconaprzez", ConditionOperator.Equal, contactId),
-                            new ConditionExpression("new_klient", ConditionOperator.Equal, contactId)
-                        }
-                    }
-                }
             },
             TopCount = 50
         };
+        query.Criteria.AddCondition("new_uslugazleconaprzez", ConditionOperator.Equal, contactId);
         if (accepted == true)
+        {
             query.Criteria.AddCondition("new_potwierdzenieprzyjeciazlecenia", ConditionOperator.Equal, true);
+            query.Criteria.AddCondition("new_firmaprzyjmujacazlecenie", ConditionOperator.NotNull);
+        }
         else if (accepted == false)
+        {
             query.Criteria.AddFilter(new FilterExpression(LogicalOperator.Or)
             {
                 Conditions =
@@ -135,12 +129,24 @@ public class ClientOrderRepository : IClientOrderRepository
                     new ConditionExpression("new_potwierdzenieprzyjeciazlecenia", ConditionOperator.Equal, false)
                 }
             });
+            if (statusCode == 1)
+            {
+                query.Criteria.AddFilter(new FilterExpression(LogicalOperator.Or)
+                {
+                    Conditions =
+                    {
+                        new ConditionExpression("new_firmaprzyjmujacazlecenie", ConditionOperator.Null),
+                        new ConditionExpression("new_rozpoczeta_platnosc", ConditionOperator.Equal, true)
+                    }
+                });
+            }
+        }
         if (statusCode == 100000000)
         {
             query.Criteria.AddCondition("new_potwierdzenieprzyjeciazlecenia", ConditionOperator.Equal, true);
             query.Criteria.AddCondition("new_firmaprzyjmujacazlecenie", ConditionOperator.NotNull);
         }
-        query.AddOrder("createdon", OrderType.Descending);
+        query.AddOrder("new_datarozpoczeciazlecenia", OrderType.Descending);
 
         return service.RetrieveMultiple(query).Entities.Select(e => MapOrder(service, e)).ToList();
     }
