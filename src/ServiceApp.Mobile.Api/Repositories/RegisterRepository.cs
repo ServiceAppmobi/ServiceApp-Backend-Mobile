@@ -113,7 +113,7 @@ public class RegisterRepository : IRegisterRepository
         var contactId = service.Create(contact);
         if (identityUser != null)
         {
-            await SaveUserDetailsMappingAsync(identityUser.Id, contactId.ToString(), null, ct);
+            await SaveUserDetailsMappingAsync(identityUser.Id, contactId.ToString(), null, request.login, request.email, request.phone, ct);
         }
 
         return new BaseOperationResult(true);
@@ -225,7 +225,7 @@ public class RegisterRepository : IRegisterRepository
 
         if (identityUser != null)
         {
-            await SaveUserDetailsMappingAsync(identityUser.Id, contactId.ToString(), accountId.ToString(), ct);
+            await SaveUserDetailsMappingAsync(identityUser.Id, contactId.ToString(), accountId.ToString(), request.login, request.email, request.phone, ct);
         }
 
         return new BaseOperationResult(true);
@@ -288,7 +288,7 @@ public class RegisterRepository : IRegisterRepository
             .ToList();
     }
 
-    private async Task SaveUserDetailsMappingAsync(string userId, string contactIdCrm, string accountIdCrm, CancellationToken ct)
+    private async Task SaveUserDetailsMappingAsync(string userId, string contactIdCrm, string accountIdCrm, string userName, string userEmail, string userPhone, CancellationToken ct)
     {
         var cs = _configuration.GetConnectionString("DefaultConnection");
         if (string.IsNullOrWhiteSpace(cs) || cs.Contains("REPLACE_ON_SERVER", StringComparison.OrdinalIgnoreCase))
@@ -296,13 +296,16 @@ public class RegisterRepository : IRegisterRepository
 
         await using var conn = new SqlConnection(cs);
         const string sql = @"
-            INSERT INTO AspNetUserDetails (userid, useridcrm, accountidcrm)
-            VALUES (@UserId, @UserIdCrm, @AccountIdCrm)";
+            INSERT INTO AspNetUserDetails (userid, useridcrm, accountidcrm, username, useremail, userphone)
+            VALUES (@UserId, @UserIdCrm, @AccountIdCrm, @UserName, @UserEmail, @UserPhone)";
         await conn.ExecuteAsync(new CommandDefinition(sql, new
         {
             UserId = userId,
             UserIdCrm = contactIdCrm,
-            AccountIdCrm = accountIdCrm
+            AccountIdCrm = accountIdCrm,
+            UserName = userName,
+            UserEmail = userEmail,
+            UserPhone = userPhone
         }, cancellationToken: ct));
     }
 }
