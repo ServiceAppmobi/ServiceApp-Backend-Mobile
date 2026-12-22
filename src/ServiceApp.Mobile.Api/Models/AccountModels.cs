@@ -22,6 +22,9 @@ public class UserProfileExtend
     public string UserId { get; set; }
     public Guid? Id { get; set; }
     public string Login { get; set; }
+    // Legacy Android registration contract: phone activation returns the profile with a bearer token.
+    public string AccessToken { get; set; }
+    public string UserName { get; set; }
     public string Name { get; set; }
     public string FirstName { get; set; }
     public string LastName { get; set; }
