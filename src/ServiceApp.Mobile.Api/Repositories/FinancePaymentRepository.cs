@@ -241,6 +241,7 @@ public class PaymentRepository : IPaymentRepository
         {
             ["purpose"] = "service_promotion",
             ["campaign_id"] = campaignId,
+            ["method"] = "card",
             ["provider_id"] = providerId.ToString(),
             ["service_id"] = serviceId.ToString(),
             ["recipient_count"] = recipientCount.ToString(CultureInfo.InvariantCulture),
