@@ -320,9 +320,6 @@ public class RegisterRepository : IRegisterRepository
         var sid = _configuration["TwilioAccountSid"] ?? _configuration["Twilio:AccountSid"] ?? _configuration["AppSettings:TwilioAccountSid"];
         var token = _configuration["TwilioAuthToken"] ?? _configuration["Twilio:AuthToken"] ?? _configuration["AppSettings:TwilioAuthToken"];
         var from = _configuration["TwilioPhoneNumber"] ?? _configuration["Twilio:PhoneNumber"] ?? _configuration["AppSettings:TwilioPhoneNumber"];
-        if (string.IsNullOrWhiteSpace(sid) || string.IsNullOrWhiteSpace(token) || string.IsNullOrWhiteSpace(from))
-            return RegistrationFailure(CommonConsts.E004, "SMS verification is temporarily unavailable.");
-
         var message = culture?.TwoLetterISOLanguageName?.ToLowerInvariant() switch
         {
             "pl" => $"Kod weryfikacyjny ServiceApp: {code}",
@@ -332,25 +329,65 @@ public class RegisterRepository : IRegisterRepository
             _ => $"Your ServiceApp verification code is: {code}"
         };
 
+        var sent = false;
         try
         {
-            var client = _httpClientFactory.CreateClient();
-            using var request = new HttpRequestMessage(HttpMethod.Post,
-                $"https://api.twilio.com/2010-04-01/Accounts/{Uri.EscapeDataString(sid.Trim())}/Messages.json");
-            var credentials = Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes($"{sid.Trim()}:{token.Trim()}"));
-            request.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Basic", credentials);
-            request.Content = new FormUrlEncodedContent(new Dictionary<string, string>
+            if (!string.IsNullOrWhiteSpace(sid) && !string.IsNullOrWhiteSpace(token))
             {
-                ["From"] = from.Trim(),
-                ["To"] = "+" + digits,
-                ["Body"] = message
-            });
-            using var response = await client.SendAsync(request, ct);
-            if (!response.IsSuccessStatusCode)
-                return RegistrationFailure(CommonConsts.E004, "The verification message could not be sent.");
+                var client = _httpClientFactory.CreateClient();
+                var auth = Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes($"{sid.Trim()}:{token.Trim()}"));
+                var whatsappEnabled = bool.TryParse(_configuration["WhatsAppOtpEnabled"] ?? _configuration["AppSettings:WhatsAppOtpEnabled"], out var enabled) && enabled;
+                var whatsappFrom = _configuration["TwilioWhatsAppFrom"] ?? _configuration["AppSettings:TwilioWhatsAppFrom"];
+                var templateSid = _configuration["WhatsAppAuthTemplateSid"] ?? _configuration["AppSettings:WhatsAppAuthTemplateSid"];
 
-            var service = _crmFactory.CreateOrganizationService();
-            service.Create(new Entity("new_kodweryfikacyjny")
+                if (whatsappEnabled && !string.IsNullOrWhiteSpace(whatsappFrom) && !string.IsNullOrWhiteSpace(templateSid))
+                {
+                    var variableKey = _configuration["WhatsAppOtpCodeVariable"] ?? _configuration["AppSettings:WhatsAppOtpCodeVariable"] ?? "1";
+                    using var waRequest = new HttpRequestMessage(HttpMethod.Post,
+                        $"https://api.twilio.com/2010-04-01/Accounts/{Uri.EscapeDataString(sid.Trim())}/Messages.json");
+                    waRequest.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Basic", auth);
+                    waRequest.Content = new FormUrlEncodedContent(new Dictionary<string, string>
+                    {
+                        ["From"] = "whatsapp:" + NormalizeE164(whatsappFrom),
+                        ["To"] = "whatsapp:+" + digits,
+                        ["ContentSid"] = templateSid.Trim(),
+                        ["ContentVariables"] = System.Text.Json.JsonSerializer.Serialize(new Dictionary<string, string> { [variableKey] = code })
+                    });
+                    using var waResponse = await client.SendAsync(waRequest, ct);
+                    sent = waResponse.IsSuccessStatusCode;
+                }
+
+                if (!sent && !string.IsNullOrWhiteSpace(from))
+                {
+                    using var smsRequest = new HttpRequestMessage(HttpMethod.Post,
+                        $"https://api.twilio.com/2010-04-01/Accounts/{Uri.EscapeDataString(sid.Trim())}/Messages.json");
+                    smsRequest.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Basic", auth);
+                    smsRequest.Content = new FormUrlEncodedContent(new Dictionary<string, string>
+                    {
+                        ["From"] = from.Trim(),
+                        ["To"] = "+" + digits,
+                        ["Body"] = message
+                    });
+                    using var smsResponse = await client.SendAsync(smsRequest, ct);
+                    sent = smsResponse.IsSuccessStatusCode;
+                }
+            }
+
+            var crm = _crmFactory.CreateOrganizationService();
+            if (!sent)
+            {
+                // Existing legacy password-reset flow uses this Dynamics SMS queue.
+                // Keep registration verification on the same supported channel when
+                // direct Twilio settings are absent or delivery is unavailable.
+                var smsId = crm.Create(new Entity("posms_smsmessage")
+                {
+                    ["posms_phonenumber"] = "+" + digits,
+                    ["subject"] = message
+                });
+                crm.Update(new Entity("posms_smsmessage", smsId) { ["statecode"] = new OptionSetValue(1) });
+            }
+
+            crm.Create(new Entity("new_kodweryfikacyjny")
             {
                 ["new_name"] = "+" + digits,
                 ["new_kodweryfikacyjny"] = code
@@ -365,6 +402,13 @@ public class RegisterRepository : IRegisterRepository
         {
             return RegistrationFailure(CommonConsts.E004, "SMS verification is temporarily unavailable.");
         }
+    }
+
+    private static string NormalizeE164(string phone)
+    {
+        var digits = System.Text.RegularExpressions.Regex.Replace(phone ?? string.Empty, @"[^0-9]", "");
+        if (digits.StartsWith("00", StringComparison.Ordinal)) digits = digits[2..];
+        return "+" + digits;
     }
 
     public bool VerifySmsCode(string phone, string code)
