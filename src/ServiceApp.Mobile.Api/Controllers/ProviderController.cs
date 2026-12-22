@@ -146,6 +146,51 @@ public class ProviderController : ApiControllerBase
     }
 
     [HttpGet]
+    [ApiAuthorize(AccountType.ServiceProvider)]
+    [Route("/api/Provider/Arrival/Orders")]
+    public IActionResult GetArrivalOrders()
+    {
+        var contactId = GetAccountId();
+        if (!contactId.HasValue)
+            return ErrorResponse(CommonConsts.E501, HttpStatusCode.Unauthorized);
+
+        var now = DateTime.UtcNow;
+        var orders = _providerRepository.GetProviderOrders(contactId.Value, 1, accepted: true)
+            .Where(order => order.lat.HasValue && order.lng.HasValue &&
+                Math.Abs(order.lat.Value) <= 90 && Math.Abs(order.lng.Value) <= 180 &&
+                (Math.Abs(order.lat.Value) > 0.0001 || Math.Abs(order.lng.Value) > 0.0001))
+            .Select(order =>
+            {
+                var appointment = order.RealizationDate?.ToUniversalTime();
+                var day = appointment?.Date ?? now.Date;
+                return new
+                {
+                    id = order.id.ToString(),
+                    active = order.StatusCode == 1,
+                    latitude = order.lat,
+                    longitude = order.lng,
+                    appointmentUtc = appointment?.ToString("O", CultureInfo.InvariantCulture),
+                    dayStartUtc = day.ToString("yyyy-MM-dd'T'00:00:00'Z'", CultureInfo.InvariantCulture),
+                    dayEndUtc = day.AddDays(1).AddTicks(-1).ToString("O", CultureInfo.InvariantCulture)
+                };
+            })
+            .ToList();
+
+        return Ok(new { orders });
+    }
+
+    [HttpPost]
+    [ApiAuthorize(AccountType.ServiceProvider)]
+    [Route("/api/Provider/Arrival/{id}/Location")]
+    public IActionResult UpdateArrivalLocation([FromRoute] string id)
+    {
+        // No approved CRM entity or existing SQL table is currently defined for
+        // arrival-location telemetry. Do not acknowledge and discard GPS fixes.
+        return StatusCode(StatusCodes.Status501NotImplemented,
+            new { status = "not_configured", message = "Arrival location persistence is not configured on this API." });
+    }
+
+    [HttpGet]
     public IActionResult GetPendingOrders()
     {
         var accountId = GetAccountId();
