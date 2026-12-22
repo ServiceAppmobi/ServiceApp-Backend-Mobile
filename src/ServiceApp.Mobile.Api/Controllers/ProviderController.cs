@@ -56,7 +56,10 @@ public class ProviderController : ApiControllerBase
     public IActionResult MarkOrderAsPaid([FromBody] OrderRequestBase request)
     {
         if (request == null || request.OrderId == Guid.Empty) return ErrorResponse(CommonConsts.E502, HttpStatusCode.BadRequest);
-        var result = _providerRepository.MarkOrderAsPaid(request.OrderId);
+        var contactId = GetAccountId();
+        if (!contactId.HasValue) return ErrorResponse(CommonConsts.E501, HttpStatusCode.Unauthorized);
+
+        var result = _providerRepository.MarkOrderAsPaid(contactId.Value, request.OrderId);
         return result.IsSuccess ? NoContent() : BadRequest(result.ErrorMessage);
     }
 
