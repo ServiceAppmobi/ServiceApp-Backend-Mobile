@@ -28,7 +28,7 @@ The two home endpoints feed the Android home screen's apartment selector, balanc
 
 ## Additional contract discrepancy to resolve
 
-- Legacy `GET /api/Account/GetUserDataByPhone?phoneNumber=...&smsCode=...` returned a `UserProfileWithToken` for the verified registration flow, including the issued access token and username. The current .NET 10 implementation returns a profile object only. Compare the current Android `UnauthorizedApi.getUserDataByPhone()` response handling and restore the token-bearing response if the client still depends on it.
+- Legacy `GET /api/Account/GetUserDataByPhone?phoneNumber=...&smsCode=...` returned a `UserProfileWithToken`, including the issued access token and username. The current .NET 10 implementation returns a profile object only. This is a confirmed Android registration regression: `PhoneActivateView` reads `response.accessToken` and `response.userName`, then uses the access token on the next registration screen. Restore the token-bearing response and add a compatibility test before calling registration parity complete.
 
 ## Stripe SetupIntent verification boundary
 
