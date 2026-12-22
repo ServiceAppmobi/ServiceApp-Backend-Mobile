@@ -370,22 +370,30 @@ public class RegisterRepository : IRegisterRepository
     public bool VerifySmsCode(string phone, string code)
     {
         if (string.IsNullOrWhiteSpace(phone) || string.IsNullOrWhiteSpace(code)) return false;
+        var digits = System.Text.RegularExpressions.Regex.Replace(phone, @"[^0-9]", "");
+        if (digits.StartsWith("00", StringComparison.Ordinal)) digits = digits[2..];
 
         var service = _crmFactory.CreateOrganizationService();
         var query = new QueryExpression("new_kodweryfikacyjny")
         {
-            ColumnSet = new ColumnSet("new_kodweryfikacyjny"),
-            TopCount = 1,
+            ColumnSet = new ColumnSet("new_kodweryfikacyjny", "new_name", "new_datawykorzystania"),
+            TopCount = 20,
             Criteria = new FilterExpression
             {
                 Conditions =
                 {
-                    new ConditionExpression("new_name", ConditionOperator.Equal, phone),
-                    new ConditionExpression("new_kodweryfikacyjny", ConditionOperator.Equal, code)
+                    new ConditionExpression("new_kodweryfikacyjny", ConditionOperator.Equal, code),
+                    new ConditionExpression("new_datawykorzystania", ConditionOperator.Null)
                 }
-            }
+            },
+            Orders = { new OrderExpression("createdon", OrderType.Descending) }
         };
-        return service.RetrieveMultiple(query).Entities.Any();
+        return service.RetrieveMultiple(query).Entities.Any(e =>
+        {
+            var stored = System.Text.RegularExpressions.Regex.Replace(
+                e.GetAttributeValue<string>("new_name") ?? string.Empty, @"[^0-9]", "");
+            return stored == digits;
+        });
     }
 
     public List<string> FindRegisteredContacts(List<string> phoneNumbers)
