@@ -532,13 +532,89 @@ public class PaymentController : ApiControllerBase
     [Route("/api/Payment/create-promotion-payment-intent")]
     public async Task<IActionResult> CreatePromotionPaymentIntent([FromBody] SendServicePromotionRequest request, CancellationToken ct)
     {
-        if (request == null || request.Amount <= 0)
+        if (request?.ServiceTypeId == null || request.ServiceTypeId == Guid.Empty ||
+            (request.MaxRecipients.HasValue && (request.MaxRecipients.Value < 10 || request.MaxRecipients.Value > 1000)))
+            return ErrorResponse(CommonConsts.E502, HttpStatusCode.BadRequest);
+        if (!TryGetProviderContact(out var providerId))
+            return ErrorResponse(CommonConsts.E501, HttpStatusCode.Unauthorized);
+
+        var profile = _accountRepository.GetUserData(providerId, Culture);
+        if (profile == null || string.IsNullOrWhiteSpace(profile.Country))
+            return ErrorResponse(CommonConsts.E560, HttpStatusCode.BadRequest);
+
+        var area = _accountRepository.GetServiceArea(providerId);
+        var radiusKm = request.RadiusKm > 0 ? request.RadiusKm : area?.radiusKm ?? area?.distance ?? 10d;
+        if (!double.IsFinite(radiusKm) || radiusKm <= 0 || radiusKm > 1000)
             return ErrorResponse(CommonConsts.E502, HttpStatusCode.BadRequest);
 
-        // Promotion checkout must use the server-configured promotion price.
-        // The mobile client must not be able to choose the charge amount.
-        return StatusCode(StatusCodes.Status501NotImplemented,
-            new { message = "Promotion checkout is not yet connected to the verified promotion-price workflow." });
+        var eligible = _serviceRepository.GetPromotionRecipients(providerId, radiusKm, request.MaxRecipients ?? 1000);
+        var recipientCount = request.MaxRecipients ?? eligible.Count;
+        if (recipientCount < 10 || eligible.Count < recipientCount)
+            return Conflict(new
+            {
+                status = "audience_too_small",
+                recipientCount = eligible.Count,
+                minRecipients = 10,
+                message = "At least 10 eligible recipients are required for a promotion."
+            });
+
+        var price = await _paymentRepository.GetPromotionPriceInfoAsync(profile.Country, ct);
+        if (price == null || price.AmountMinor <= 0 || string.IsNullOrWhiteSpace(price.CurrencyCode))
+            return StatusCode(StatusCodes.Status503ServiceUnavailable,
+                new { status = "payment_unavailable", paymentAvailable = false, message = "No active Service Promotion price is configured for this country." });
+
+        var currency = price.CurrencyCode.ToUpperInvariant();
+        var totalMinor = checked(price.AmountMinor * recipientCount);
+        var minimumTotal = price.AmountMinor * 10L;
+        var configuredMinimum = _configuration[$"Promotion:MinimumTotalAmountMinor:{currency}"];
+        if (long.TryParse(configuredMinimum, NumberStyles.Integer, CultureInfo.InvariantCulture, out var configuredMinor) && configuredMinor > minimumTotal)
+            minimumTotal = configuredMinor;
+        if (currency is "EUR" or "USD" or "CAD" or "GBP")
+            minimumTotal = Math.Max(minimumTotal, 250L);
+        else if (currency == "PLN")
+            minimumTotal = Math.Max(minimumTotal, 1000L);
+        else if (currency == "MXN")
+            minimumTotal = Math.Max(minimumTotal, 5000L);
+
+        var minRecipients = (int)Math.Max(10L, (minimumTotal + price.AmountMinor - 1L) / price.AmountMinor);
+        if (recipientCount < minRecipients)
+            return Conflict(new { status = "quote_conflict", minRecipients, minimumTotalAmountMinor = minimumTotal });
+
+        var customerId = await EnsureStripeCustomerAsync(providerId, ct);
+        if (string.IsNullOrWhiteSpace(customerId))
+            return StatusCode(StatusCodes.Status502BadGateway, new { status = "error", message = "Stripe customer is not available." });
+
+        var campaignId = Guid.NewGuid().ToString();
+        var validUntil = DateTime.UtcNow.AddDays(5);
+        try
+        {
+            var intent = await _paymentRepository.CreatePromotionPaymentIntentAsync(
+                customerId, providerId, campaignId, request.ServiceTypeId.Value, recipientCount,
+                radiusKm, totalMinor, currency, price.PriceId, validUntil, campaignId, request.Message, ct);
+            var ephemeralKey = await _paymentRepository.CreateEphemeralKeyAsync(customerId, ct);
+            return Ok(new
+            {
+                campaignId,
+                id = campaignId,
+                paymentIntentId = intent.Id,
+                clientSecret = intent.ClientSecret,
+                paymentIntentClientSecret = intent.ClientSecret,
+                publishableKey = _configuration["AppSettings:StripePublishableKey"] ?? _configuration["Stripe:PublishableKey"],
+                status = intent.Status,
+                paymentRequired = true,
+                currency,
+                totalAmountMinor = totalMinor,
+                amountMinor = totalMinor,
+                customer = new { id = customerId, ephemeralKeySecret = ephemeralKey },
+                customerId,
+                ephemeralKeySecret = ephemeralKey,
+                validUntil
+            });
+        }
+        catch (StripeException ex)
+        {
+            return StatusCode(StatusCodes.Status502BadGateway, new { status = "error", message = ex.Message });
+        }
     }
 
     [HttpPost]
