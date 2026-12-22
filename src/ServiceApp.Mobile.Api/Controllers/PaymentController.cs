@@ -540,26 +540,46 @@ public class PaymentController : ApiControllerBase
     [HttpGet]
     [ApiAuthorize]
     [Route("/api/Payment/promotion-audience")]
-    public IActionResult GetPromotionAudience([FromQuery] double radius = 10, [FromQuery] double? latitude = null, [FromQuery] double? longitude = null)
+    public IActionResult GetPromotionAudience([FromQuery] double? radius = null, [FromQuery] double? latitude = null, [FromQuery] double? longitude = null)
     {
-        // Audience coordinates come from the authenticated provider's CRM profile,
-        // matching the legacy GetPromotionRecipients behavior; caller-supplied
-        // coordinates must not be used to select other customers.
+        // The mobile wizard requests this endpoint without a radius. In that case
+        // use the provider's saved CRM service area, not an arbitrary 10 km default.
+        // Coordinates are also taken from the authenticated CRM profile; caller
+        // supplied coordinates are intentionally ignored.
         _ = latitude;
         _ = longitude;
-        if (!double.IsFinite(radius) || radius < 0 || radius > 1000)
-            return ErrorResponse(CommonConsts.E502, HttpStatusCode.BadRequest);
 
         var details = _userDetailsRepository.GetByUserId(UserId);
         if (details == null || !Guid.TryParse(details.UserIdCrm, out var contactId))
             return ErrorResponse(CommonConsts.E501, HttpStatusCode.Unauthorized);
 
-        var recipientCount = _serviceRepository.GetPromotionRecipients(contactId, radius).Count;
+        if (radius.HasValue && (!double.IsFinite(radius.Value) || radius.Value <= 0 || radius.Value > 1000))
+            return ErrorResponse(CommonConsts.E502, HttpStatusCode.BadRequest);
+
+        var serviceArea = _accountRepository.GetServiceArea(contactId);
+        var resolvedRadius = radius ?? serviceArea?.radiusKm ?? serviceArea?.distance ?? 10d;
+        if (!double.IsFinite(resolvedRadius) || resolvedRadius <= 0 || resolvedRadius > 1000)
+            return ErrorResponse(CommonConsts.E502, HttpStatusCode.BadRequest);
+
+        var profile = _accountRepository.GetUserData(contactId, Culture);
+        var recipientCount = _serviceRepository.GetPromotionRecipients(contactId, resolvedRadius).Count;
         return Ok(new
         {
+            recipientCount,
+            eligibleCustomers = recipientCount,
+            eligibleCount = recipientCount,
+            potentialCustomers = recipientCount,
+            potentialCustomerCount = recipientCount,
+            customerCount = recipientCount,
+            count = recipientCount,
+            total = recipientCount,
             recipients = recipientCount,
-            radiusKm = radius,
-            available = recipientCount > 0
+            radiusKm = resolvedRadius,
+            areaName = serviceArea?.label ?? profile?.CompanyBusinessArea,
+            latitude = profile?.Lat,
+            longitude = profile?.Lng,
+            minRecipients = 10,
+            available = recipientCount >= 10
         });
     }
 
