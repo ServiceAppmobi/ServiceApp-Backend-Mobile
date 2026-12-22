@@ -338,7 +338,9 @@ public class PaymentController : ApiControllerBase
                 ? storedStatus : "pending";
             if (string.Equals(dispatchStatus, "sent", StringComparison.OrdinalIgnoreCase))
                 return Ok(new { status = "paid", paid = true, campaignId, notificationsSent = paidIntent.Metadata.TryGetValue("promotion_notifications_sent", out var sentText) && int.TryParse(sentText, out var sentCount) ? sentCount : 0 });
-            if (string.Equals(dispatchStatus, "sending", StringComparison.OrdinalIgnoreCase))
+            if (string.Equals(dispatchStatus, "sending", StringComparison.OrdinalIgnoreCase) &&
+                DateTime.TryParse(paidIntent.Metadata.GetValueOrDefault("promotion_dispatch_started_at"), CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var dispatchStartedAt) &&
+                DateTime.UtcNow - dispatchStartedAt < TimeSpan.FromMinutes(5))
                 return Accepted(new { status = "dispatching", paid = true, campaignId });
 
             var metadata = paidIntent.Metadata.ToDictionary(x => x.Key, x => x.Value);
