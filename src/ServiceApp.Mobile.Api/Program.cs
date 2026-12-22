@@ -16,6 +16,8 @@ var builder = WebApplication.CreateBuilder(args);
 
 // Core services
 builder.Services.AddHttpContextAccessor();
+builder.Services.AddHttpClient("SharePointGraph");
+builder.Services.AddScoped<IPresupuestoArchiveRepository, PresupuestoArchiveRepository>();
 builder.Services.AddSingleton<ILocalizationService, LocalizationService>();
 builder.Services.AddSingleton<ICrmClientFactory, CrmClientFactory>();
 builder.Services.AddScoped<ILegacyIdentityService, LegacyIdentityService>();
