@@ -459,7 +459,7 @@ public class ServiceRepository : IServiceRepository
 
         // Each selected provider receives an active new_z offer record. This
         // is the legacy CRM relation used by Provider/GetPendingOrders.
-        foreach (var providerContactId in request.ProviderIds.Where(x => x != Guid.Empty).Distinct())
+        foreach (var providerContactId in (request.ProviderIds ?? new List<Guid>()).Where(x => x != Guid.Empty).Distinct())
         {
             var accountQuery = new QueryExpression("account")
             {
