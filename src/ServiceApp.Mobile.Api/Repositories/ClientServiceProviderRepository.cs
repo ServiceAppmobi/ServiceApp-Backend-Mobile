@@ -9,7 +9,7 @@ namespace RoyalApps.Repositories;
 
 public interface IClientOrderRepository
 {
-    List<OrderSummaryModel> GetOrdersByStatus(Guid contactId, int statusCode);
+    List<OrderSummaryModel> GetOrdersByStatus(Guid contactId, int statusCode, bool? accepted = null);
     BaseOperationResult SetDatesAndIssueDescription(Guid contactId, OrderRealizationDateRequest request);
     BaseOperationResult SetOrderOpinion(Guid contactId, OrderOpinionRequest request);
     BaseOperationResult CloseOrder(Guid contactId, Guid orderId);
@@ -29,7 +29,7 @@ public interface IServiceRepository
 
 public interface IProviderOrderRepository
 {
-    List<OrderSummaryModel> GetProviderOrders(Guid accountId, int infoStatusCode);
+    List<OrderSummaryModel> GetProviderOrders(Guid accountId, int infoStatusCode, bool? accepted = null);
     OrderSummaryModel GetOrderDetails(Guid orderId);
     BaseOperationResult AcceptOrder(Guid accountId, Guid orderId);
     BaseOperationResult RejectOrder(Guid accountId, Guid orderId);
@@ -43,7 +43,7 @@ public class ClientOrderRepository : IClientOrderRepository
 
     public ClientOrderRepository(ICrmClientFactory crmFactory) => _crmFactory = crmFactory;
 
-    public List<OrderSummaryModel> GetOrdersByStatus(Guid contactId, int statusCode)
+    public List<OrderSummaryModel> GetOrdersByStatus(Guid contactId, int statusCode, bool? accepted = null)
     {
         var service = _crmFactory.CreateOrganizationService();
         var query = new QueryExpression("new_zlecenieuslugi")
@@ -59,6 +59,8 @@ public class ClientOrderRepository : IClientOrderRepository
             },
             TopCount = 50
         };
+        if (accepted.HasValue)
+            query.Criteria.AddCondition("new_firmaprzyjmujacazlecenie", accepted.Value ? ConditionOperator.NotNull : ConditionOperator.Null);
         query.AddOrder("createdon", OrderType.Descending);
 
         return service.RetrieveMultiple(query).Entities.Select(MapOrder).ToList();
@@ -217,6 +219,8 @@ public class ServiceRepository : IServiceRepository
                 }
             }
         };
+        if (accepted.HasValue)
+            query.Criteria.AddCondition("new_uslugodawca", accepted.Value ? ConditionOperator.Equal : ConditionOperator.Null, accountId);
         query.AddOrder("createdon", OrderType.Descending);
         return service.RetrieveMultiple(query).Entities.Select(ClientOrderRepository.MapOrder).ToList();
     }
@@ -329,7 +333,7 @@ public class ProviderOrderRepository : IProviderOrderRepository
 
     public ProviderOrderRepository(ICrmClientFactory crmFactory) => _crmFactory = crmFactory;
 
-    public List<OrderSummaryModel> GetProviderOrders(Guid contactId, int statusCode)
+    public List<OrderSummaryModel> GetProviderOrders(Guid contactId, int statusCode, bool? accepted = null)
     {
         var service = _crmFactory.CreateOrganizationService();
         var acctQuery = new QueryExpression("account")
