@@ -13,11 +13,13 @@ public class ProviderController : ApiControllerBase
 {
     private readonly IProviderOrderRepository _providerRepository;
     private readonly IUserDetailsRepository _userDetailsRepository;
+    private readonly IPaymentRepository _paymentRepository;
 
-    public ProviderController(IProviderOrderRepository providerRepository, IUserDetailsRepository userDetailsRepository)
+    public ProviderController(IProviderOrderRepository providerRepository, IUserDetailsRepository userDetailsRepository, IPaymentRepository paymentRepository)
     {
         _providerRepository = providerRepository;
         _userDetailsRepository = userDetailsRepository;
+        _paymentRepository = paymentRepository;
     }
 
     private Guid? GetAccountId()
@@ -49,17 +51,50 @@ public class ProviderController : ApiControllerBase
     }
 
     [HttpPost]
-    public IActionResult AcceptOrder([FromBody] OrderRequestBase request)
+    public async Task<IActionResult> AcceptOrder([FromBody] OrderRequestBase request, CancellationToken ct)
     {
         if (request == null) return ErrorResponse(CommonConsts.E502, HttpStatusCode.BadRequest);
         if (request.OrderId == Guid.Empty && Guid.TryParse(request.id, out var orderId))
             request.OrderId = orderId;
         if (request.OrderId == Guid.Empty) return ErrorResponse(CommonConsts.E502, HttpStatusCode.BadRequest);
-        var accountId = GetAccountId();
-        if (!accountId.HasValue) return ErrorResponse(CommonConsts.E501, HttpStatusCode.Unauthorized);
+        var contactId = GetAccountId();
+        if (!contactId.HasValue) return ErrorResponse(CommonConsts.E501, HttpStatusCode.Unauthorized);
 
-        var result = _providerRepository.AcceptOrder(accountId.Value, request.OrderId);
-        return result.IsSuccess ? NoContent() : BadRequest(result.ErrorMessage);
+        var state = _providerRepository.GetAcceptanceState(contactId.Value, request.OrderId);
+        if (state.AlreadyAccepted) return NoContent();
+        if (!state.Found || !state.BelongsToProvider)
+            return NotFound(new { status = "not_found", message = "Order not found for this provider." });
+        if (state.IsUnavailable || state.IsInactive)
+            return Conflict(new { status = "unavailable", message = "This order is no longer available for this provider." });
+
+        if (state.PaymentRequired)
+        {
+            var details = _userDetailsRepository.GetByUserId(UserId);
+            var verify = await _paymentRepository.VerifyAcceptancePaymentAsync(
+                null, details?.StripeCustomerId, contactId.Value, request.OrderId, state.CountryName, ct);
+            if (verify?.Outcome != "paid")
+                return StatusCode(402, new
+                {
+                    status = verify?.Outcome ?? "pending",
+                    accepted = false,
+                    paid = false,
+                    orderId = request.OrderId,
+                    message = verify?.Message ?? "The acceptance fee must be paid before the order can be accepted."
+                });
+        }
+
+        var result = _providerRepository.AcceptOrder(contactId.Value, request.OrderId);
+        if (result == null || !result.IsSuccess)
+            return BadRequest(result?.ErrorMessage ?? new ErrorMessage { Code = CommonConsts.E258, Message = "The order could not be accepted." });
+
+        if (state.PaymentRequired)
+        {
+            var paid = _providerRepository.MarkOrderAsPaid(contactId.Value, request.OrderId);
+            if (paid == null || !paid.IsSuccess)
+                return Conflict(paid?.ErrorMessage ?? new ErrorMessage { Code = CommonConsts.E258, Message = "The payment was verified but the order could not be completed." });
+        }
+
+        return NoContent();
     }
 
     [HttpPost]
