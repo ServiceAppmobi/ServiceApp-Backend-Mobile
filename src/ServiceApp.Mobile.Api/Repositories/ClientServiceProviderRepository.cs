@@ -33,7 +33,7 @@ public interface IProviderOrderRepository
     OrderSummaryModel GetOrderDetails(Guid orderId);
     BaseOperationResult AcceptOrder(Guid accountId, Guid orderId);
     BaseOperationResult RejectOrder(Guid accountId, Guid orderId);
-    BaseOperationResult MarkOrderAsPaid(Guid orderId);
+    BaseOperationResult MarkOrderAsPaid(Guid contactId, Guid orderId);
     decimal GetOrderAcceptCost(Guid accountId);
 }
 
@@ -371,10 +371,9 @@ public class ProviderOrderRepository : IProviderOrderRepository
 
     public ProviderOrderRepository(ICrmClientFactory crmFactory) => _crmFactory = crmFactory;
 
-    public List<OrderSummaryModel> GetProviderOrders(Guid contactId, int statusCode, bool? accepted = null)
+    private static Guid? ResolveProviderAccountId(IOrganizationService service, Guid contactId)
     {
-        var service = _crmFactory.CreateOrganizationService();
-        var acctQuery = new QueryExpression("account")
+        var query = new QueryExpression("account")
         {
             ColumnSet = new ColumnSet("accountid"),
             TopCount = 1,
@@ -383,8 +382,16 @@ public class ProviderOrderRepository : IProviderOrderRepository
                 Conditions = { new ConditionExpression("primarycontactid", ConditionOperator.Equal, contactId) }
             }
         };
-        var acct = service.RetrieveMultiple(acctQuery).Entities.FirstOrDefault();
-        var filterAccountId = acct != null ? acct.Id : contactId;
+        return service.RetrieveMultiple(query).Entities.FirstOrDefault()?.Id;
+    }
+
+    private static BaseOperationResult Failure(string code, string message) =>
+        new(false, new ErrorMessage { Code = code, Message = message });
+
+    public List<OrderSummaryModel> GetProviderOrders(Guid contactId, int statusCode, bool? accepted = null)
+    {
+        var service = _crmFactory.CreateOrganizationService();
+        var filterAccountId = ResolveProviderAccountId(service, contactId) ?? contactId;
 
         var query = new QueryExpression("new_zlecenieuslugi")
         {
@@ -423,36 +430,41 @@ public class ProviderOrderRepository : IProviderOrderRepository
 
         // The authenticated provider mapping stores the CRM contact id in UserIdCrm.
         // Resolve its related account before writing the account lookup on the order.
-        var accountQuery = new QueryExpression("account")
-        {
-            ColumnSet = new ColumnSet("accountid"),
-            TopCount = 1,
-            Criteria = new FilterExpression
-            {
-                Conditions = { new ConditionExpression("primarycontactid", ConditionOperator.Equal, contactId) }
-            }
-        };
-        var account = service.RetrieveMultiple(accountQuery).Entities.FirstOrDefault();
-        if (account == null)
-            return new BaseOperationResult(false, new ErrorMessage { Code = "501", Message = "The provider CRM account could not be resolved." });
+        var accountId = ResolveProviderAccountId(service, contactId);
+        if (!accountId.HasValue)
+            return Failure("501", "The provider CRM account could not be resolved.");
 
-        var current = service.Retrieve("new_zlecenieuslugi", orderId, new ColumnSet("new_uslugodawca", "statuscode"));
-        if (current.GetAttributeValue<EntityReference>("new_uslugodawca") != null ||
+        var current = service.Retrieve("new_zlecenieuslugi", orderId,
+            new ColumnSet("new_firmaprzyjmujacazlecenie", "new_uslugodawca", "statuscode"));
+        var targetedProvider = current.GetAttributeValue<EntityReference>("new_firmaprzyjmujacazlecenie");
+        if (targetedProvider?.Id != accountId.Value ||
+            current.GetAttributeValue<EntityReference>("new_uslugodawca") != null ||
             current.GetAttributeValue<OptionSetValue>("statuscode")?.Value != 1)
-            return new BaseOperationResult(false, new ErrorMessage { Code = "409", Message = "This request is no longer available for acceptance." });
+            return Failure("409", "This request is no longer available for acceptance.");
 
         var entity = new Entity("new_zlecenieuslugi", orderId)
         {
-            ["new_uslugodawca"] = new EntityReference("account", account.Id),
+            ["new_uslugodawca"] = new EntityReference("account", accountId.Value),
             ["statuscode"] = new OptionSetValue(1)
         };
         service.Update(entity);
         return new BaseOperationResult(true);
     }
 
-    public BaseOperationResult RejectOrder(Guid accountId, Guid orderId)
+    public BaseOperationResult RejectOrder(Guid contactId, Guid orderId)
     {
         var service = _crmFactory.CreateOrganizationService();
+        var accountId = ResolveProviderAccountId(service, contactId);
+        if (!accountId.HasValue)
+            return Failure("501", "The provider CRM account could not be resolved.");
+
+        var current = service.Retrieve("new_zlecenieuslugi", orderId,
+            new ColumnSet("new_firmaprzyjmujacazlecenie", "new_uslugodawca", "statuscode"));
+        if (current.GetAttributeValue<EntityReference>("new_firmaprzyjmujacazlecenie")?.Id != accountId.Value ||
+            current.GetAttributeValue<EntityReference>("new_uslugodawca") != null ||
+            current.GetAttributeValue<OptionSetValue>("statuscode")?.Value != 1)
+            return Failure("409", "This request is not pending for this provider.");
+
         var entity = new Entity("new_zlecenieuslugi", orderId)
         {
             ["statuscode"] = new OptionSetValue(100000002) // Rejected
@@ -461,9 +473,17 @@ public class ProviderOrderRepository : IProviderOrderRepository
         return new BaseOperationResult(true);
     }
 
-    public BaseOperationResult MarkOrderAsPaid(Guid orderId)
+    public BaseOperationResult MarkOrderAsPaid(Guid contactId, Guid orderId)
     {
         var service = _crmFactory.CreateOrganizationService();
+        var accountId = ResolveProviderAccountId(service, contactId);
+        if (!accountId.HasValue)
+            return Failure("501", "The provider CRM account could not be resolved.");
+
+        var current = service.Retrieve("new_zlecenieuslugi", orderId, new ColumnSet("new_uslugodawca"));
+        if (current.GetAttributeValue<EntityReference>("new_uslugodawca")?.Id != accountId.Value)
+            return Failure("409", "This order is not assigned to this provider.");
+
         var entity = new Entity("new_zlecenieuslugi", orderId)
         {
             ["new_oplacone"] = true
