@@ -26,6 +26,25 @@ public class MobileApiCompatibilityTests : IClassFixture<MobileApiCompatibilityT
     }
 
     [Fact]
+    public void EmailMessageModel_UsesLegacyJsonFieldNames()
+    {
+        var json = Newtonsoft.Json.JsonConvert.SerializeObject(new EmailMessageModel
+        {
+            createAt = new DateTime(2026, 12, 22, 10, 30, 0, DateTimeKind.Utc),
+            emailFrom = "sender@example.com",
+            emailTo = "recipient@example.com",
+            topic = "Test",
+            messageBody = "Message"
+        });
+        var parsed = JObject.Parse(json);
+        Assert.NotNull(parsed["createAt"]);
+        Assert.Equal("sender@example.com", parsed["emailFrom"]?.ToString());
+        Assert.Equal("recipient@example.com", parsed["emailTo"]?.ToString());
+        Assert.Equal("Test", parsed["topic"]?.ToString());
+        Assert.Equal("Message", parsed["messageBody"]?.ToString());
+    }
+
+    [Fact]
     public void ServiceEnabledResponse_UsesLegacyValueJsonProperty()
     {
         var json = Newtonsoft.Json.JsonConvert.SerializeObject(new ServiceEnabledResponse { Value = true });
