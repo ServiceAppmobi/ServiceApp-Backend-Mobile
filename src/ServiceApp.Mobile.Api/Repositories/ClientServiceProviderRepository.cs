@@ -53,8 +53,18 @@ public class ClientOrderRepository : IClientOrderRepository
             {
                 Conditions =
                 {
-                    new ConditionExpression("new_klient", ConditionOperator.Equal, contactId),
                     new ConditionExpression("statuscode", ConditionOperator.Equal, statusCode)
+                },
+                Filters =
+                {
+                    new FilterExpression(LogicalOperator.Or)
+                    {
+                        Conditions =
+                        {
+                            new ConditionExpression("new_klient", ConditionOperator.Equal, contactId),
+                            new ConditionExpression("new_uslugazleconaprzez", ConditionOperator.Equal, contactId)
+                        }
+                    }
                 }
             },
             TopCount = 50
@@ -110,7 +120,7 @@ public class ClientOrderRepository : IClientOrderRepository
     internal static OrderSummaryModel MapOrder(Entity e)
     {
         var serviceRef = e.GetAttributeValue<EntityReference>("new_rodzajuslugi") ?? e.GetAttributeValue<EntityReference>("new_typuslugi");
-        var providerRef = e.GetAttributeValue<EntityReference>("new_uslugodawca");
+        var providerRef = e.GetAttributeValue<EntityReference>("new_uslugodawca") ?? e.GetAttributeValue<EntityReference>("new_firmaprzyjmujacazlecenie");
         var countryRef = e.GetAttributeValue<EntityReference>("new_panstwo");
         var startDt = e.GetAttributeValue<DateTime?>("new_datarozpoczeciazlecenia") ?? e.GetAttributeValue<DateTime?>("new_datarealizacji");
         var endDt = e.GetAttributeValue<DateTime?>("new_datazakonczeniazlecenia");
