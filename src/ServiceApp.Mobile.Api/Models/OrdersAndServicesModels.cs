@@ -85,7 +85,6 @@ public class RegisterServiceModel
     public string issueDescription { get; set; }
     public string Address { get; set; }
     public string PlaceType { get; set; }
-    public string placeType { get; set; }
     public string countryId { get; set; }
     public string city { get; set; }
     public string postalCode { get; set; }
@@ -96,8 +95,6 @@ public class RegisterServiceModel
     public List<string> serviceProviders { get; set; } = new();
     public List<string> photos { get; set; } = new();
     public DateTime? EndDateTime { get; set; }
-    public DateTime? startDateTime { get; set; }
-    public DateTime? endDateTime { get; set; }
     public double? Latitude { get; set; }
     public double? Longitude { get; set; }
     public DateTime? RealizationDate { get; set; }
