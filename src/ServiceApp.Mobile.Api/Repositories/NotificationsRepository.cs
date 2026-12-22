@@ -21,6 +21,7 @@ public interface INotificationsRepository
     Task<int> SendServicePromotionPushAsync(Guid providerContactId, Guid serviceId, IEnumerable<Guid> recipientIds, string description, DateTime validUntil, Guid promotionId, CultureInfo culture, CancellationToken ct = default);
     bool IsServicePromotionPushConfigured();
     bool HasActivePromotionRecipientDevice(IEnumerable<Guid> recipientIds);
+    HashSet<Guid> GetActivePromotionRecipientIds(IEnumerable<Guid> recipientIds);
 }
 
 public class NotificationsRepository : INotificationsRepository
@@ -145,29 +146,54 @@ public class NotificationsRepository : INotificationsRepository
         return new BaseOperationResult(true);
     }
 
-    public bool HasActivePromotionRecipientDevice(IEnumerable<Guid> recipientIds)
+    public bool HasActivePromotionRecipientDevice(IEnumerable<Guid> recipientIds) =>
+        GetActivePromotionRecipientIds(recipientIds).Count > 0;
+
+    public HashSet<Guid> GetActivePromotionRecipientIds(IEnumerable<Guid> recipientIds)
     {
         var ids = (recipientIds ?? Enumerable.Empty<Guid>()).Where(x => x != Guid.Empty).Distinct().ToArray();
+        var active = new HashSet<Guid>();
         if (ids.Length == 0)
-            return false;
+            return active;
 
         var service = _crmFactory.CreateOrganizationService();
-        var query = new QueryExpression("new_urzadzenia")
+        foreach (var batch in ids.Chunk(500))
         {
-            ColumnSet = new ColumnSet("new_urzadzeniaid"),
-            TopCount = 1,
-            Criteria = new FilterExpression
+            var query = new QueryExpression("new_urzadzenia")
             {
-                Conditions =
+                ColumnSet = new ColumnSet("new_kontakt"),
+                Criteria = new FilterExpression
                 {
-                    new ConditionExpression("new_kontakt", ConditionOperator.In, ids.Cast<object>().ToArray()),
-                    new ConditionExpression("statuscode", ConditionOperator.Equal, StatusActive),
-                    new ConditionExpression("new_handle", ConditionOperator.NotNull),
-                    new ConditionExpression("new_handle", ConditionOperator.NotEqual, string.Empty)
+                    Conditions =
+                    {
+                        new ConditionExpression("new_kontakt", ConditionOperator.In, batch.Cast<object>().ToArray()),
+                        new ConditionExpression("statuscode", ConditionOperator.Equal, StatusActive),
+                        new ConditionExpression("new_handle", ConditionOperator.NotNull),
+                        new ConditionExpression("new_handle", ConditionOperator.NotEqual, string.Empty)
+                    }
+                },
+                PageInfo = new PagingInfo { Count = 5000, PageNumber = 1 }
+            };
+
+            EntityCollection page;
+            do
+            {
+                page = service.RetrieveMultiple(query);
+                foreach (var device in page.Entities)
+                {
+                    var contact = device.GetAttributeValue<EntityReference>("new_kontakt");
+                    if (contact != null)
+                        active.Add(contact.Id);
                 }
-            }
-        };
-        return service.RetrieveMultiple(query).Entities.Count > 0;
+                if (page.MoreRecords)
+                {
+                    query.PageInfo.PageNumber++;
+                    query.PageInfo.PagingCookie = page.PagingCookie;
+                }
+            } while (page.MoreRecords);
+        }
+
+        return active;
     }
 
     public async Task<int> SendServicePromotionPushAsync(
