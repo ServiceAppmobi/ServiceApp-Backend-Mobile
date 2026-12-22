@@ -903,18 +903,29 @@ public class ServiceRepository : IServiceRepository
 
     private static List<int> ReadProviderRatings(IOrganizationService service, Guid accountId)
     {
-        var query = new QueryExpression("new_opiniaklienta")
+        var query = new QueryExpression("new_zlecenieuslugi")
         {
-            ColumnSet = new ColumnSet("new_poziomzadowolenia"),
+            ColumnSet = new ColumnSet("new_zadowoleniezuslugi"),
+            Criteria = new FilterExpression
+            {
+                Conditions =
+                {
+                    new ConditionExpression("new_firmaprzyjmujacazlecenie", ConditionOperator.Equal, accountId)
+                }
+            }
         };
-        var orderLink = query.AddLink("new_zlecenieuslugi", "new_zlecenieuslugi", "new_zlecenieuslugiid", JoinOperator.Inner);
-        orderLink.LinkCriteria.AddCondition("new_firmaprzyjmujacazlecenie", ConditionOperator.Equal, accountId);
-        orderLink.LinkCriteria.AddCondition("new_potwierdzenieprzyjeciazlecenia", ConditionOperator.Equal, true);
-        orderLink.LinkCriteria.AddCondition("statuscode", ConditionOperator.Equal, 100000000);
+
+        // Legacy GetServiceProviders averages every order assigned to the provider;
+        // unrated orders contribute zero to both the average and the count.
         return CrmValueHelpers.RetrieveAll(service, query)
-            .Select(x => CrmValueHelpers.FromCrmRating(x.GetAttributeValue<OptionSetValue>("new_poziomzadowolenia")))
-            .Where(x => x >= 0).ToList();
+            .Select(order =>
+            {
+                var value = order.GetAttributeValue<OptionSetValue>("new_zadowoleniezuslugi");
+                return value == null ? 0 : CrmValueHelpers.FromCrmRating(value);
+            })
+            .ToList();
     }
+
 
     public async Task<List<ServiceProviderSummaryModel>> GetServiceProvidersAsync(Guid contactId, GetCompaniesModel request, CancellationToken ct = default)
     {
@@ -1030,6 +1041,7 @@ public class ServiceRepository : IServiceRepository
             var number = account.GetAttributeValue<EntityReference>("new_numerbudynku")?.Name;
             var postal = account.GetAttributeValue<EntityReference>("new_kodpocztowy")?.Name;
             var city = account.GetAttributeValue<EntityReference>("new_miejscowosc")?.Name;
+            var averageRating = ratings.Count == 0 ? 0 : ratings.Sum() / ratings.Count;
             results.Add(new ServiceProviderSummaryModel
             {
                 Id = contact.Id,
@@ -1047,8 +1059,8 @@ public class ServiceRepository : IServiceRepository
                     ?? options.FirstOrDefault(o => o.Value == areaValue.Value)?.Label?.LocalizedLabels?.FirstOrDefault()?.Label,
                 Latitude = providerLatitude, Longitude = providerLongitude,
                 lat = providerLatitude.Value, lng = providerLongitude.Value,
-                AverageRating = ratings.Count == 0 ? 0 : Math.Round(ratings.Average(), 2),
-                rating = ratings.Count == 0 ? 0 : (int)Math.Round(ratings.Average(), MidpointRounding.AwayFromZero),
+                AverageRating = averageRating,
+                rating = averageRating,
                 RatingsNumber = ratings.Count, Distance = (int)Math.Round(distanceKm * 1000, 0)
             });
         }
