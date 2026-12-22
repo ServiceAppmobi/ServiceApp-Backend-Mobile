@@ -24,6 +24,11 @@ public interface IPaymentRepository
     Task<bool> DeleteFirstPaymentMethodAsync(string stripeCustomerId, CancellationToken ct = default);
     Task<StripePriceInfo> GetPriceInfoAsync(string countryName, string stripeCustomerId, CancellationToken ct = default);
     Task<StripePriceInfo> GetPromotionPriceInfoAsync(string countryName, CancellationToken ct = default);
+    Task<PaymentIntent> CreatePromotionPaymentIntentAsync(string customerId, Guid providerId, string campaignId, Guid serviceId, int recipientCount, double radiusKm, long amountMinor, string currency, string priceId, DateTime validUntil, string idempotencyKey, CancellationToken ct = default);
+    Task<PaymentIntent> CreatePromotionPixPaymentIntentAsync(string customerId, Guid providerId, string campaignId, Guid serviceId, int recipientCount, double radiusKm, long amountMinor, string currency, string priceId, DateTime validUntil, string payerName, string payerEmail, string taxId, CancellationToken ct = default);
+    Task<List<PaymentIntent>> ListPromotionPaymentIntentsAsync(string customerId, string campaignId, CancellationToken ct = default);
+    Task<PaymentIntent> UpdatePaymentIntentMetadataAsync(string paymentIntentId, Dictionary<string, string> metadata, CancellationToken ct = default);
+    Task<PaymentIntent> CancelPaymentIntentAsync(string paymentIntentId, CancellationToken ct = default);
     Task<PaymentIntent> CreateAcceptancePaymentIntentAsync(string stripeCustomerId, Guid providerId, Guid orderId, string countryName, CancellationToken ct = default);
     Task<string> CreateEphemeralKeyAsync(string stripeCustomerId, CancellationToken ct = default);
     Task<SetupIntent> CreateSetupIntentAsync(string stripeCustomerId, CancellationToken ct = default);
@@ -220,6 +225,103 @@ public class PaymentRepository : IPaymentRepository
             PriceId = price.Id,
             AmountMinor = (long)amountMinor
         };
+    }
+
+    public async Task<PaymentIntent> CreatePromotionPaymentIntentAsync(
+        string customerId, Guid providerId, string campaignId, Guid serviceId, int recipientCount,
+        double radiusKm, long amountMinor, string currency, string priceId, DateTime validUntil,
+        string idempotencyKey, CancellationToken ct = default)
+    {
+        if (string.IsNullOrWhiteSpace(customerId) || string.IsNullOrWhiteSpace(campaignId) ||
+            providerId == Guid.Empty || serviceId == Guid.Empty || amountMinor <= 0 ||
+            string.IsNullOrWhiteSpace(currency) || string.IsNullOrWhiteSpace(idempotencyKey))
+            throw new ArgumentException("Promotion checkout details are incomplete.");
+
+        var metadata = new Dictionary<string, string>
+        {
+            ["purpose"] = "service_promotion",
+            ["campaign_id"] = campaignId,
+            ["provider_id"] = providerId.ToString(),
+            ["service_id"] = serviceId.ToString(),
+            ["recipient_count"] = recipientCount.ToString(CultureInfo.InvariantCulture),
+            ["radius_km"] = radiusKm.ToString(CultureInfo.InvariantCulture),
+            ["price_id"] = priceId ?? string.Empty,
+            ["valid_until"] = validUntil.ToString("O", CultureInfo.InvariantCulture),
+            ["promotion_dispatch_status"] = "pending"
+        };
+        var options = new PaymentIntentCreateOptions
+        {
+            Customer = customerId,
+            Amount = amountMinor,
+            Currency = currency.ToLowerInvariant(),
+            PaymentMethodTypes = new List<string> { "card" },
+            Metadata = metadata
+        };
+        return await new PaymentIntentService(CreateStripeClient()).CreateAsync(
+            options, new RequestOptions { IdempotencyKey = idempotencyKey }, cancellationToken: ct);
+    }
+
+    public async Task<PaymentIntent> CreatePromotionPixPaymentIntentAsync(
+        string customerId, Guid providerId, string campaignId, Guid serviceId, int recipientCount,
+        double radiusKm, long amountMinor, string currency, string priceId, DateTime validUntil,
+        string payerName, string payerEmail, string taxId, CancellationToken ct = default)
+    {
+        if (string.IsNullOrWhiteSpace(customerId) || string.IsNullOrWhiteSpace(campaignId) ||
+            providerId == Guid.Empty || serviceId == Guid.Empty || amountMinor <= 0 ||
+            !string.Equals(currency, "BRL", StringComparison.OrdinalIgnoreCase))
+            throw new ArgumentException("Promotion PIX is only available for a valid BRL campaign.");
+
+        var metadata = new Dictionary<string, string>
+        {
+            ["purpose"] = "service_promotion",
+            ["campaign_id"] = campaignId,
+            ["provider_id"] = providerId.ToString(),
+            ["service_id"] = serviceId.ToString(),
+            ["recipient_count"] = recipientCount.ToString(CultureInfo.InvariantCulture),
+            ["radius_km"] = radiusKm.ToString(CultureInfo.InvariantCulture),
+            ["price_id"] = priceId ?? string.Empty,
+            ["valid_until"] = validUntil.ToString("O", CultureInfo.InvariantCulture),
+            ["promotion_dispatch_status"] = "pending",
+            ["method"] = "pix",
+            ["tax_id"] = taxId ?? string.Empty
+        };
+        var options = new PaymentIntentCreateOptions
+        {
+            Customer = customerId,
+            Amount = amountMinor,
+            Currency = "brl",
+            PaymentMethodTypes = new List<string> { "pix" },
+            Confirm = true,
+            Metadata = metadata
+        };
+        options.AddExtraParam("payment_method_data[type]", "pix");
+        options.AddExtraParam("payment_method_data[billing_details][name]", string.IsNullOrWhiteSpace(payerName) ? "ServiceApp User" : payerName);
+        if (!string.IsNullOrWhiteSpace(payerEmail))
+            options.AddExtraParam("payment_method_data[billing_details][email]", payerEmail);
+
+        return await new PaymentIntentService(CreateStripeClient()).CreateAsync(options, cancellationToken: ct);
+    }
+
+    public async Task<List<PaymentIntent>> ListPromotionPaymentIntentsAsync(string customerId, string campaignId, CancellationToken ct = default)
+    {
+        if (string.IsNullOrWhiteSpace(customerId) || string.IsNullOrWhiteSpace(campaignId))
+            return new List<PaymentIntent>();
+        var service = new PaymentIntentService(CreateStripeClient());
+        var intents = await service.ListAsync(new PaymentIntentListOptions { Customer = customerId, Limit = 100 }, cancellationToken: ct);
+        return intents.Data.Where(x => x.Metadata != null &&
+            x.Metadata.TryGetValue("purpose", out var purpose) && purpose == "service_promotion" &&
+            x.Metadata.TryGetValue("campaign_id", out var id) && id == campaignId).ToList();
+    }
+
+    public async Task<PaymentIntent> UpdatePaymentIntentMetadataAsync(string paymentIntentId, Dictionary<string, string> metadata, CancellationToken ct = default)
+    {
+        return await new PaymentIntentService(CreateStripeClient()).UpdateAsync(paymentIntentId,
+            new PaymentIntentUpdateOptions { Metadata = metadata }, cancellationToken: ct);
+    }
+
+    public async Task<PaymentIntent> CancelPaymentIntentAsync(string paymentIntentId, CancellationToken ct = default)
+    {
+        return await new PaymentIntentService(CreateStripeClient()).CancelAsync(paymentIntentId, cancellationToken: ct);
     }
 
     public async Task<PaymentIntent> CreateAcceptancePaymentIntentAsync(string stripeCustomerId, Guid providerId, Guid orderId, string countryName, CancellationToken ct = default)
