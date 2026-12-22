@@ -3,6 +3,8 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Xrm.Sdk;
 using Microsoft.Xrm.Sdk.Query;
 using RoyalApps.Areas.api.Models.AccountModel;
+using RoyalApps.Areas.API.Models;
+using RoyalApps.Areas.api.Consts;
 using RoyalApps.Areas.api.Models.NotificationsModel;
 using RoyalApps.Infrastructure.Crm;
 using Stripe;
@@ -19,6 +21,7 @@ public interface IAccountRepository
     BaseOperationResult DeleteUserPhoto(Guid contactId);
     ServiceEnabledResponse GetServiceEnabled(Guid contactId);
     List<EmailMessageModel> GetEmails(Guid contactId);
+    BaseOperationResult SendPasswordResetSms(Guid contactId, string login, string email, string newPassword, CultureInfo culture);
     Task<string> AddUserToStripeAsync(Guid contactId, CancellationToken ct = default);
 }
 
@@ -133,6 +136,69 @@ public class AccountRepository : IAccountRepository
     public ServiceEnabledResponse GetServiceEnabled(Guid contactId)
     {
         return new ServiceEnabledResponse { Value = true };
+    }
+
+    public BaseOperationResult SendPasswordResetSms(Guid contactId, string login, string email, string newPassword, CultureInfo culture)
+    {
+        var service = _crmFactory.CreateOrganizationService();
+        Entity contact;
+        try
+        {
+            contact = service.Retrieve("contact", contactId,
+                new ColumnSet("middlename", "emailaddress1", "mobilephone"));
+        }
+        catch
+        {
+            return new BaseOperationResult(false, new ErrorMessage
+            {
+                Code = CommonConsts.E272,
+                Message = "The account contact could not be verified."
+            });
+        }
+
+        var storedEmail = contact.GetAttributeValue<string>("emailaddress1");
+        var storedLogin = contact.GetAttributeValue<string>("middlename");
+        if (!string.Equals(storedEmail, email, StringComparison.OrdinalIgnoreCase) ||
+            !string.Equals(storedLogin, login, StringComparison.Ordinal))
+            return new BaseOperationResult(false, new ErrorMessage
+            {
+                Code = CommonConsts.E272,
+                Message = "The account contact could not be verified."
+            });
+
+        var phone = contact.GetAttributeValue<string>("mobilephone");
+        if (string.IsNullOrWhiteSpace(phone))
+            return new BaseOperationResult(false, new ErrorMessage
+            {
+                Code = CommonConsts.E077,
+                Message = "There is no mobile phone number on this account."
+            });
+
+        var sms = new Entity("posms_smsmessage")
+        {
+            ["posms_phonenumber"] = phone,
+            ["regardingobjectid"] = new EntityReference("contact", contactId),
+            ["subject"] = FormatPasswordResetSms(culture, newPassword)
+        };
+        var smsId = service.Create(sms);
+        service.Update(new Entity("posms_smsmessage", smsId)
+        {
+            ["statecode"] = new OptionSetValue(1) // Completed, as in the legacy WebService
+        });
+
+        return new BaseOperationResult(true);
+    }
+
+    private static string FormatPasswordResetSms(CultureInfo culture, string password)
+    {
+        var template = culture?.TwoLetterISOLanguageName?.ToLowerInvariant() switch
+        {
+            "pl" => "Nowe hasło do konta w systemie ServiceApp to: {0}. Powyższe hasło mogą Państwo zmienić w ustawieniach konta po zalogowaniu się do serwisu.",
+            "es" => "ServiceApp: La nueva contraseña para su cuenta es: {0}. Esta contraseña se puede cambiar después de iniciar sesión en su cuenta en el sitio web.",
+            "fr" => "ServiceApp : le nouveau mot de passe de votre compte est : {0}. Vous pourrez le modifier après vous être connecté.",
+            _ => "New password to your ServiceApp account is: {0}. This password can be changed after login."
+        };
+        return string.Format(CultureInfo.InvariantCulture, template, password);
     }
 
     public List<EmailMessageModel> GetEmails(Guid contactId)
