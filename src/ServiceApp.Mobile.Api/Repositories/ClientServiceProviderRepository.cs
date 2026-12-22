@@ -393,19 +393,19 @@ public class ProviderOrderRepository : IProviderOrderRepository
             {
                 Conditions =
                 {
+                    // This field targets the provider account for the request.
+                    new ConditionExpression("new_firmaprzyjmujacazlecenie", ConditionOperator.Equal, filterAccountId),
                     new ConditionExpression("statuscode", ConditionOperator.Equal, statusCode)
                 }
             },
             TopCount = 50
         };
-        // Accepted jobs belong to this provider. Pending jobs are still unassigned
-        // and must not also be constrained to this provider lookup.
+        // new_uslugodawca is set by AcceptOrder; it distinguishes the accepted
+        // state from a request targeted to this provider but not yet accepted.
         if (accepted == true)
             query.Criteria.AddCondition("new_uslugodawca", ConditionOperator.Equal, filterAccountId);
         else if (accepted == false)
             query.Criteria.AddCondition("new_uslugodawca", ConditionOperator.Null);
-        else
-            query.Criteria.AddCondition("new_uslugodawca", ConditionOperator.Equal, filterAccountId);
         query.AddOrder("createdon", OrderType.Descending);
         return service.RetrieveMultiple(query).Entities.Select(ClientOrderRepository.MapOrder).ToList();
     }
