@@ -36,7 +36,7 @@ public interface ILegacyIdentityService
 
 /// <summary>
 /// Full compatibility layer for the legacy ASP.NET Identity v2 SQL Server database (AspNetUsers).
-/// Preserves PBKDF2-HMAC-SHA1 (v2) password hash verification so existing Android & iOS users
+/// Preserves PBKDF2-HMAC-SHA1 (v2) password hash verification so existing Android &amp; iOS users
 /// can sign in seamlessly without resetting their passwords.
 /// </summary>
 public class LegacyIdentityService : ILegacyIdentityService
