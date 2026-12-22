@@ -344,8 +344,6 @@ public class PaymentController : ApiControllerBase
                 ? storedStatus : "pending";
             if (string.Equals(dispatchStatus, "sent", StringComparison.OrdinalIgnoreCase))
                 return Ok(new { status = "paid", paid = true, campaignId, notificationsSent = paidIntent.Metadata.TryGetValue("promotion_notifications_sent", out var sentText) && int.TryParse(sentText, out var sentCount) ? sentCount : 0 });
-            if (string.Equals(dispatchStatus, "refunded", StringComparison.OrdinalIgnoreCase))
-                return Conflict(new { status = "refunded", paid = false, refunded = true, campaignId, message = "The promotion payment was refunded because notification delivery failed." });
             if (string.Equals(dispatchStatus, "sending", StringComparison.OrdinalIgnoreCase) &&
                 DateTime.TryParse(paidIntent.Metadata.GetValueOrDefault("promotion_dispatch_started_at"), CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var dispatchStartedAt) &&
                 DateTime.UtcNow - dispatchStartedAt < TimeSpan.FromMinutes(5))
@@ -359,8 +357,7 @@ public class PaymentController : ApiControllerBase
                     dispatchStatus = paidIntent.Metadata.GetValueOrDefault("promotion_dispatch_status") ?? "pending";
                     if (string.Equals(dispatchStatus, "sent", StringComparison.OrdinalIgnoreCase))
                         return Ok(new { status = "paid", paid = true, campaignId, notificationsSent = paidIntent.Metadata.TryGetValue("promotion_notifications_sent", out var refreshedSentText) && int.TryParse(refreshedSentText, out var refreshedSentCount) ? refreshedSentCount : 0 });
-                    if (string.Equals(dispatchStatus, "failed", StringComparison.OrdinalIgnoreCase) ||
-                        string.Equals(dispatchStatus, "refunded", StringComparison.OrdinalIgnoreCase))
+                    if (string.Equals(dispatchStatus, "failed", StringComparison.OrdinalIgnoreCase))
                         break;
                 }
                 if (string.Equals(dispatchStatus, "sending", StringComparison.OrdinalIgnoreCase))
@@ -415,26 +412,9 @@ public class PaymentController : ApiControllerBase
             {
                 metadata["promotion_dispatch_status"] = "failed";
                 metadata["promotion_dispatch_error"] = ex.Message.Length > 400 ? ex.Message[..400] : ex.Message;
-                if (sent == 0)
-                {
-                    try
-                    {
-                        var refund = await _paymentRepository.RefundPaymentIntentAsync(paidIntent.Id, ct);
-                        metadata["promotion_refund_status"] = "refunded";
-                        metadata["promotion_refund_id"] = refund.Id;
-                        metadata["promotion_dispatch_status"] = "refunded";
-                    }
-                    catch (Exception refundError)
-                    {
-                        metadata["promotion_refund_status"] = "failed";
-                        metadata["promotion_refund_error"] = refundError.Message.Length > 400
-                            ? refundError.Message[..400] : refundError.Message;
-                    }
-                }
                 await _paymentRepository.UpdatePaymentIntentMetadataAsync(paidIntent.Id, metadata, ct);
-                var refunded = string.Equals(metadata.GetValueOrDefault("promotion_refund_status"), "refunded", StringComparison.OrdinalIgnoreCase);
                 return StatusCode(StatusCodes.Status502BadGateway,
-                    new { status = refunded ? "refunded" : "dispatch_failed", paid = !refunded, refunded, campaignId, message = ex.Message });
+                    new { status = "dispatch_failed", paid = true, campaignId, message = ex.Message });
             }
         }
         catch (StripeException ex)
@@ -1316,24 +1296,6 @@ public class PaymentController : ApiControllerBase
         {
             metadata["promotion_dispatch_status"] = "failed";
             metadata["promotion_dispatch_error"] = ex.Message.Length > 400 ? ex.Message[..400] : ex.Message;
-            if (sent == 0)
-            {
-                try
-                {
-                    var refund = await _paymentRepository.RefundPaymentIntentAsync(paidIntent.Id, ct);
-                    metadata["promotion_refund_status"] = "refunded";
-                    metadata["promotion_refund_id"] = refund.Id;
-                    metadata["promotion_dispatch_status"] = "refunded";
-                    await _paymentRepository.UpdatePaymentIntentMetadataAsync(paidIntent.Id, metadata, ct);
-                    return true;
-                }
-                catch (Exception refundError)
-                {
-                    metadata["promotion_refund_status"] = "failed";
-                    metadata["promotion_refund_error"] = refundError.Message.Length > 400
-                        ? refundError.Message[..400] : refundError.Message;
-                }
-            }
             await _paymentRepository.UpdatePaymentIntentMetadataAsync(paidIntent.Id, metadata, ct);
             return false;
         }
