@@ -479,7 +479,7 @@ public class ProviderOrderRepository : IProviderOrderRepository
 
         var infoQuery = new QueryExpression("new_z")
         {
-            ColumnSet = new ColumnSet("new_zid", "new_potwierdzenieprzyjecia", "new_osobazglaszajaca", "statuscode"),
+            ColumnSet = new ColumnSet("new_potwierdzenieprzyjecia", "new_osobazglaszajaca", "statuscode"),
             TopCount = 1,
             Criteria = new FilterExpression
             {
@@ -519,7 +519,7 @@ public class ProviderOrderRepository : IProviderOrderRepository
 
         var otherOffers = service.RetrieveMultiple(new QueryExpression("new_z")
         {
-            ColumnSet = new ColumnSet("new_zid"),
+            ColumnSet = new ColumnSet(false),
             Criteria = new FilterExpression
             {
                 Conditions = { new ConditionExpression("new_informacjawysanadofirmid", ConditionOperator.Equal, orderId) },
