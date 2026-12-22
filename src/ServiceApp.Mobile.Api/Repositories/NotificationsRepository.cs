@@ -20,6 +20,7 @@ public interface INotificationsRepository
     List<DeviceRegistration> GetUserDeviceRegistrations(Guid contactId);
     Task<int> SendServicePromotionPushAsync(Guid providerContactId, Guid serviceId, IEnumerable<Guid> recipientIds, string description, DateTime validUntil, Guid promotionId, CultureInfo culture, CancellationToken ct = default);
     bool IsServicePromotionPushConfigured();
+    bool HasActivePromotionRecipientDevice(IEnumerable<Guid> recipientIds);
 }
 
 public class NotificationsRepository : INotificationsRepository
@@ -142,6 +143,30 @@ public class NotificationsRepository : INotificationsRepository
         registration["statuscode"] = new OptionSetValue(StatusInactive);
         service.Update(registration);
         return new BaseOperationResult(true);
+    }
+
+    public bool HasActivePromotionRecipientDevice(IEnumerable<Guid> recipientIds)
+    {
+        var ids = (recipientIds ?? Enumerable.Empty<Guid>()).Where(x => x != Guid.Empty).Distinct().ToArray();
+        if (ids.Length == 0)
+            return false;
+
+        var service = _crmFactory.CreateOrganizationService();
+        var query = new QueryExpression("new_urzadzenia")
+        {
+            ColumnSet = new ColumnSet("new_urzadzeniaid"),
+            TopCount = 1,
+            Criteria = new FilterExpression
+            {
+                Conditions =
+                {
+                    new ConditionExpression("new_kontakt", ConditionOperator.In, ids.Cast<object>().ToArray()),
+                    new ConditionExpression("statuscode", ConditionOperator.Equal, StatusActive),
+                    new ConditionExpression("new_handle", ConditionOperator.NotNull)
+                }
+            }
+        };
+        return service.RetrieveMultiple(query).Entities.Count > 0;
     }
 
     public async Task<int> SendServicePromotionPushAsync(
