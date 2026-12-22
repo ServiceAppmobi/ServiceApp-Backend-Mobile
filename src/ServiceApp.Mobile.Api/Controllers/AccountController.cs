@@ -138,6 +138,17 @@ public class AccountController : ApiControllerBase
 
     [HttpGet]
     [ApiAuthorize]
+    public IActionResult GetEmails()
+    {
+        var userDetail = _userDetailsRepository.GetByUserId(UserId);
+        if (userDetail == null || !Guid.TryParse(userDetail.UserIdCrm, out var contactId))
+            return ErrorResponse(CommonConsts.E501, HttpStatusCode.Unauthorized);
+
+        return Ok(_accountRepository.GetEmails(contactId));
+    }
+
+    [HttpGet]
+    [ApiAuthorize]
     [Route("/api/Account/contact/serviceEnabled")]
     public IActionResult GetServiceEnabled()
     {
