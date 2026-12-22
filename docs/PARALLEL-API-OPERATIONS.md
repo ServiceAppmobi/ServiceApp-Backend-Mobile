@@ -37,6 +37,10 @@ The old Windows configuration's APNs certificate file is only a 52-byte placehol
 
 Arrival GPS updates use the existing `dbo.ServiceAppArrivalState` table in `izarzadcaprod2`; no new database or schema migration is required. The endpoint verifies that the authenticated provider owns an accepted, active order, rejects simulated/stale/low-accuracy fixes, and stores the latest fix in the existing JSON state row. SQL upsert syntax was smoke-tested inside a transaction that was rolled back.
 
+## Client cutover is intentionally pending
+
+The current iOS and Android builds still use the legacy EU API host `api-mobile-eu.propertiesplatform.com`. This PR does not change either client or switch DNS/traffic. The iOS repository also contains an unused Canada URL constant; it is not used as a target for this migration. The intended parallel API host is `api.serviceapp.mobi`, and client cutover must wait for endpoint parity, credentials, and end-to-end validation.
+
 ## Current production boundary
 
 - ECS service remains on task definition revision 10.
