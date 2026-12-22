@@ -25,7 +25,7 @@ public interface IPaymentRepository
     Task<StripePriceInfo> GetPriceInfoAsync(string countryName, string stripeCustomerId, CancellationToken ct = default);
     Task<PaymentIntent> CreateAcceptancePaymentIntentAsync(string stripeCustomerId, Guid providerId, Guid orderId, string countryName, CancellationToken ct = default);
     Task<string> CreateEphemeralKeyAsync(string stripeCustomerId, CancellationToken ct = default);
-    Task<object> CreateAndConfirmPaymentIntentAsync(string stripeCustomerId, Guid providerId, string countryName, string paymentMethodId, CancellationToken ct = default);
+    Task<object> CreateAndConfirmPaymentIntentAsync(string stripeCustomerId, Guid providerId, Guid orderId, string countryName, string paymentMethodId, CancellationToken ct = default);
     Task<AcceptanceVerifyResult> VerifyAcceptancePaymentAsync(string acceptanceId, string stripeCustomerId, Guid providerId, Guid orderId, string countryName, CancellationToken ct = default);
     Task<AcceptanceCancelResult> CancelAcceptancePaymentAsync(string acceptanceId, string stripeCustomerId, Guid providerId, Guid orderId, CancellationToken ct = default);
     Task<AcceptancePixData> CreateAcceptancePixPaymentIntentAsync(string stripeCustomerId, Guid providerId, Guid orderId, string countryName, string payerName, string payerEmail, string taxId, CancellationToken ct = default);
@@ -213,7 +213,7 @@ public class PaymentRepository : IPaymentRepository
     public Task<string> CreateEphemeralKeyAsync(string stripeCustomerId, CancellationToken ct = default) =>
         Task.FromResult(CreateEphemeralKey(stripeCustomerId));
 
-    public async Task<object> CreateAndConfirmPaymentIntentAsync(string stripeCustomerId, Guid providerId, string countryName, string paymentMethodId, CancellationToken ct = default)
+    public async Task<object> CreateAndConfirmPaymentIntentAsync(string stripeCustomerId, Guid providerId, Guid orderId, string countryName, string paymentMethodId, CancellationToken ct = default)
     {
         if (string.IsNullOrWhiteSpace(stripeCustomerId) || string.IsNullOrWhiteSpace(paymentMethodId))
             throw new ArgumentException("A Stripe customer and saved payment method are required.");
@@ -235,6 +235,7 @@ public class PaymentRepository : IPaymentRepository
             {
                 ["purpose"] = "service_request_acceptance",
                 ["provider_id"] = providerId.ToString(),
+                ["order_id"] = orderId.ToString(),
                 ["country"] = countryName
             }
         };
