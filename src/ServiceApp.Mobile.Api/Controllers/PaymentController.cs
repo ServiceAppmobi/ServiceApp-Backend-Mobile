@@ -1202,7 +1202,7 @@ public class PaymentController : ApiControllerBase
         var profile = _accountRepository.GetUserData(contactId, Culture);
         var audience = GetDeliverablePromotionRecipients(contactId, resolvedRadius);
         var recipientCount = audience.Count;
-        var hasActiveDevices = recipientCount > 0;
+        var hasActiveDevices = recipientCount > 0 && _notificationsRepository.IsServicePromotionPushConfigured();
         return Ok(new
         {
             recipientCount,
