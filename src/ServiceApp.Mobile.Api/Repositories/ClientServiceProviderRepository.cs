@@ -739,7 +739,23 @@ public class ServiceRepository : IServiceRepository
         }).ToList();
     }
 
-        public async Task<List<ServiceProviderSummaryModel>> GetServiceProvidersAsync(Guid contactId, GetCompaniesModel request, CancellationToken ct = default)
+        private static List<int> ReadProviderRatings(IOrganizationService service, Guid accountId)
+    {
+        var query = new QueryExpression("new_opiniaklienta")
+        {
+            ColumnSet = new ColumnSet("new_poziomzadowolenia"),
+            TopCount = 1000
+        };
+        var orderLink = query.AddLink("new_zlecenieuslugi", "new_zlecenieuslugi", "new_zlecenieuslugiid", JoinOperator.Inner);
+        orderLink.LinkCriteria.AddCondition("new_firmaprzyjmujacazlecenie", ConditionOperator.Equal, accountId);
+        orderLink.LinkCriteria.AddCondition("new_potwierdzenieprzyjeciazlecenia", ConditionOperator.Equal, true);
+        orderLink.LinkCriteria.AddCondition("statuscode", ConditionOperator.Equal, 100000000);
+        return service.RetrieveMultiple(query).Entities
+            .Select(x => CrmValueHelpers.FromCrmRating(x.GetAttributeValue<OptionSetValue>("new_poziomzadowolenia")))
+            .Where(x => x >= 0).ToList();
+    }
+
+    public async Task<List<ServiceProviderSummaryModel>> GetServiceProvidersAsync(Guid contactId, GetCompaniesModel request, CancellationToken ct = default)
     {
         var serviceTypeId = request?.ServiceTypeId;
         if (!serviceTypeId.HasValue && Guid.TryParse(request?.serviceId, out var parsedServiceId))
@@ -848,8 +864,7 @@ public class ServiceRepository : IServiceRepository
             var distanceKm = CrmValueHelpers.DistanceKm(userLatitude.Value, userLongitude.Value, providerLatitude.Value, providerLongitude.Value);
             if (distanceKm > providerRadiusKm) continue;
 
-            var ratings = ReadProviderOpinions(service, account.Id, account.GetAttributeValue<string>("name"))
-                .Select(x => x.rating).Where(x => x >= 0).ToList();
+            var ratings = ReadProviderRatings(service, account.Id);
 
             var street = account.GetAttributeValue<EntityReference>("new_ulica")?.Name;
             var number = account.GetAttributeValue<EntityReference>("new_numerbudynku")?.Name;
