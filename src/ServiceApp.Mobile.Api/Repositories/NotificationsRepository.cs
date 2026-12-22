@@ -19,6 +19,7 @@ public interface INotificationsRepository
     BaseOperationResult DeleteDevice(string deviceId, Guid contactId, CultureInfo culture);
     List<DeviceRegistration> GetUserDeviceRegistrations(Guid contactId);
     Task<int> SendServicePromotionPushAsync(Guid providerContactId, Guid serviceId, IEnumerable<Guid> recipientIds, string description, DateTime validUntil, Guid promotionId, CultureInfo culture, CancellationToken ct = default);
+    bool IsServicePromotionPushConfigured();
 }
 
 public class NotificationsRepository : INotificationsRepository
@@ -247,6 +248,23 @@ public class NotificationsRepository : INotificationsRepository
             }
         }
         return sent;
+    }
+
+    public bool IsServicePromotionPushConfigured()
+    {
+        var path = _configuration["AppSettings:FirebaseCredentialsPath"]
+            ?? _configuration["Firebase:CredentialsPath"];
+        if (string.IsNullOrWhiteSpace(path))
+            return false;
+
+        try
+        {
+            return File.Exists(Path.GetFullPath(path));
+        }
+        catch
+        {
+            return false;
+        }
     }
 
     private FirebaseMessaging GetFirebaseMessaging()
