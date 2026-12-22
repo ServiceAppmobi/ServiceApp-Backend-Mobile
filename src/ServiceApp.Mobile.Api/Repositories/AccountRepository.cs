@@ -131,7 +131,7 @@ public class AccountRepository : IAccountRepository
 
     public ServiceEnabledResponse GetServiceEnabled(Guid contactId)
     {
-        return new ServiceEnabledResponse { ServiceEnabled = true };
+        return new ServiceEnabledResponse { Value = true };
     }
 
     public async Task<string> AddUserToStripeAsync(Guid contactId, CancellationToken ct = default)
