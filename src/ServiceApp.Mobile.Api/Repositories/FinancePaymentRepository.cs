@@ -25,7 +25,7 @@ public interface IPaymentRepository
     Task<StripePriceInfo> GetPriceInfoAsync(string countryName, string stripeCustomerId, CancellationToken ct = default);
     Task<StripePriceInfo> GetPromotionPriceInfoAsync(string countryName, CancellationToken ct = default);
     Task<PaymentIntent> CreatePromotionPaymentIntentAsync(string customerId, Guid providerId, string campaignId, Guid serviceId, int recipientCount, double radiusKm, long amountMinor, string currency, string priceId, DateTime validUntil, string idempotencyKey, string description = null, CancellationToken ct = default);
-    Task<PaymentIntent> CreatePromotionPixPaymentIntentAsync(string customerId, Guid providerId, string campaignId, Guid serviceId, int recipientCount, double radiusKm, long amountMinor, string currency, string priceId, DateTime validUntil, string payerName, string payerEmail, string taxId, string idempotencyKey, CancellationToken ct = default);
+    Task<PaymentIntent> CreatePromotionPixPaymentIntentAsync(string customerId, Guid providerId, string campaignId, Guid serviceId, int recipientCount, double radiusKm, long amountMinor, string currency, string priceId, DateTime validUntil, string payerName, string payerEmail, string taxId, string idempotencyKey, string description = null, CancellationToken ct = default);
     Task<List<PaymentIntent>> ListPromotionPaymentIntentsAsync(string customerId, string campaignId, CancellationToken ct = default);
     Task<PaymentIntent> UpdatePaymentIntentMetadataAsync(string paymentIntentId, Dictionary<string, string> metadata, CancellationToken ct = default);
     Task<PaymentIntent> CancelPaymentIntentAsync(string paymentIntentId, CancellationToken ct = default);
@@ -266,7 +266,7 @@ public class PaymentRepository : IPaymentRepository
     public async Task<PaymentIntent> CreatePromotionPixPaymentIntentAsync(
         string customerId, Guid providerId, string campaignId, Guid serviceId, int recipientCount,
         double radiusKm, long amountMinor, string currency, string priceId, DateTime validUntil,
-        string payerName, string payerEmail, string taxId, string idempotencyKey, CancellationToken ct = default)
+        string payerName, string payerEmail, string taxId, string idempotencyKey, string description = null, CancellationToken ct = default)
     {
         if (string.IsNullOrWhiteSpace(customerId) || string.IsNullOrWhiteSpace(campaignId) ||
             providerId == Guid.Empty || serviceId == Guid.Empty || amountMinor <= 0 ||
@@ -282,6 +282,7 @@ public class PaymentRepository : IPaymentRepository
             ["recipient_count"] = recipientCount.ToString(CultureInfo.InvariantCulture),
             ["radius_km"] = radiusKm.ToString(CultureInfo.InvariantCulture),
             ["price_id"] = priceId ?? string.Empty,
+            ["description"] = description ?? string.Empty,
             ["valid_until"] = validUntil.ToString("O", CultureInfo.InvariantCulture),
             ["promotion_dispatch_status"] = "pending",
             ["method"] = "pix",
