@@ -2,6 +2,21 @@ using Newtonsoft.Json;
 
 namespace RoyalApps.Areas.api.Models.AccountModel;
 
+public class ServiceAreaUpdateRequest
+{
+    public long? companyBusinessAreaId { get; set; }
+    public double? distance { get; set; }
+    public double? radiusKm { get; set; }
+}
+
+public class ServiceAreaResponse
+{
+    public int? companyBusinessAreaId { get; set; }
+    public double? distance { get; set; }
+    public double? radiusKm { get; set; }
+    public string label { get; set; }
+}
+
 public class UserProfileExtend
 {
     public string UserId { get; set; }
