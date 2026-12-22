@@ -503,7 +503,7 @@ public class ServiceRepository : IServiceRepository
 
         var contactQuery = new QueryExpression("contact")
         {
-            ColumnSet = new ColumnSet("contactid", "firstname", "lastname", "new_miejscowosc", "new_latgeo", "new_lnggeo"),
+            ColumnSet = new ColumnSet("contactid", "firstname", "lastname", "new_miejscowosc", "new_latgeo", "new_lnggeo", "new_stanowisko"),
             Criteria = new FilterExpression
             {
                 Conditions =
@@ -511,6 +511,17 @@ public class ServiceRepository : IServiceRepository
                     new ConditionExpression("contactid", ConditionOperator.NotEqual, providerContactId),
                     new ConditionExpression("new_latgeo", ConditionOperator.NotNull),
                     new ConditionExpression("new_lnggeo", ConditionOperator.NotNull)
+                },
+                Filters =
+                {
+                    new FilterExpression(LogicalOperator.Or)
+                    {
+                        Conditions =
+                        {
+                            new ConditionExpression("new_stanowisko", ConditionOperator.Equal, (int)AccountType.AppUser),
+                            new ConditionExpression("new_stanowisko", ConditionOperator.Null)
+                        }
+                    }
                 }
             },
             PageInfo = new PagingInfo { Count = 5000, PageNumber = 1 }
