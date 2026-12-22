@@ -11,7 +11,6 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <PackageReference Include="Braintree" Version="5.30.0" />
     <PackageReference Include="Microsoft.Bcl.Cryptography" Version="10.0.16" />
     <PackageReference Include="Dapper" Version="2.1.66" />
     <PackageReference Include="FirebaseAdmin" Version="3.1.0" />
