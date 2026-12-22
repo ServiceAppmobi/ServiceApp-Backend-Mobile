@@ -231,7 +231,32 @@ public class ServiceRepository : IServiceRepository
             ColumnSet = new ColumnSet("accountid", "name", "description", "telephone1", "emailaddress1", "address1_line1", "address1_city", "address1_latitude", "address1_longitude"),
             TopCount = 100
         };
-        return service.RetrieveMultiple(query).Entities.Select(MapProvider).ToList();
+        var providers = service.RetrieveMultiple(query).Entities.Select(MapProvider).ToList();
+
+        // The Android/iOS request supplies coordinates and an optional radius.
+        // Apply the radius only when the caller supplied a complete location.
+        if (request?.Latitude is double latitude && request.Longitude is double longitude &&
+            request.RadiusKm is double radiusKm && radiusKm > 0)
+        {
+            providers = providers
+                .Where(p => p.Latitude.HasValue && p.Longitude.HasValue &&
+                    DistanceKm(latitude, longitude, p.Latitude.Value, p.Longitude.Value) <= radiusKm)
+                .ToList();
+        }
+
+        return providers;
+    }
+
+    private static double DistanceKm(double lat1, double lon1, double lat2, double lon2)
+    {
+        const double earthRadiusKm = 6371.0088;
+        static double ToRadians(double degrees) => degrees * Math.PI / 180d;
+        var dLat = ToRadians(lat2 - lat1);
+        var dLon = ToRadians(lon2 - lon1);
+        var a = Math.Pow(Math.Sin(dLat / 2), 2) +
+                Math.Cos(ToRadians(lat1)) * Math.Cos(ToRadians(lat2)) *
+                Math.Pow(Math.Sin(dLon / 2), 2);
+        return earthRadiusKm * 2 * Math.Atan2(Math.Sqrt(a), Math.Sqrt(1 - a));
     }
 
     public List<ServiceGroupModel> GetServicesGroups(CultureInfo culture)
