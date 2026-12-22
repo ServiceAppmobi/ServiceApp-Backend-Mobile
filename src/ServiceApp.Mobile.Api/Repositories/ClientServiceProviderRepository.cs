@@ -41,6 +41,7 @@ public interface IProviderOrderRepository
     BaseOperationResult MarkOrderAsPaid(Guid contactId, Guid orderId);
     OrderAcceptCost GetOrderAcceptCost(Guid contactId);
     AcceptanceOrderState GetAcceptanceState(Guid contactId, Guid orderId);
+    List<OpenRequestMapPin> GetOpenRequestsMap(Guid providerContactId);
 }
 
 internal static class CrmValueHelpers
@@ -80,6 +81,16 @@ internal static class CrmValueHelpers
             Math.Cos(lat1 * Math.PI / 180d) * Math.Cos(lat2 * Math.PI / 180d) *
             Math.Pow(Math.Sin(dLon / 2d), 2d);
         return earthRadiusKm * 2d * Math.Atan2(Math.Sqrt(a), Math.Sqrt(1d - a));
+    }
+
+    public static double? ParseRadiusKm(string label)
+    {
+        if (string.IsNullOrWhiteSpace(label)) return null;
+        var match = Regex.Match(label, @"([0-9]+(?:[.,][0-9]+)?)");
+        if (!match.Success) return null;
+        var normalized = match.Groups[1].Value.Replace(',', '.');
+        return double.TryParse(normalized, NumberStyles.Float, CultureInfo.InvariantCulture, out var radius)
+            ? radius : null;
     }
 
     public static int FromCrmRating(OptionSetValue value) => value?.Value switch
@@ -1131,6 +1142,143 @@ public class ProviderOrderRepository : IProviderOrderRepository
 
     private static BaseOperationResult Failure(string code, string message) =>
         new(false, new ErrorMessage { Code = code, Message = message });
+
+    public List<OpenRequestMapPin> GetOpenRequestsMap(Guid providerContactId)
+    {
+        var service = _crmFactory.CreateOrganizationService();
+        var accountId = CrmValueHelpers.ResolveProviderAccountId(service, providerContactId);
+        if (!accountId.HasValue)
+            return new List<OpenRequestMapPin>();
+
+        var provider = service.Retrieve("contact", providerContactId, new ColumnSet("new_latgeo", "new_lnggeo"));
+        var providerLat = CrmValueHelpers.ParseCoordinate(provider.GetAttributeValue<string>("new_latgeo"));
+        var providerLng = CrmValueHelpers.ParseCoordinate(provider.GetAttributeValue<string>("new_lnggeo"));
+        if (!providerLat.HasValue || !providerLng.HasValue)
+            return new List<OpenRequestMapPin>();
+
+        var account = service.Retrieve("account", accountId.Value, new ColumnSet("new_obszardzialalnosci"));
+        var areaValue = account.GetAttributeValue<OptionSetValue>("new_obszardzialalnosci")?.Value;
+        if (!areaValue.HasValue)
+            return new List<OpenRequestMapPin>();
+
+        var metadata = (RetrieveAttributeResponse)service.Execute(new RetrieveAttributeRequest
+        {
+            EntityLogicalName = "account",
+            LogicalName = "new_obszardzialalnosci",
+            RetrieveAsIfPublished = true
+        });
+        var areaOption = ((EnumAttributeMetadata)metadata.AttributeMetadata).OptionSet.Options
+            .FirstOrDefault(x => x.Value == areaValue.Value);
+        var areaLabel = areaOption?.Label?.UserLocalizedLabel?.Label ??
+            areaOption?.Label?.LocalizedLabels?.FirstOrDefault()?.Label;
+        var radiusKm = CrmValueHelpers.ParseRadiusKm(areaLabel);
+        if (!radiusKm.HasValue || radiusKm.Value <= 0)
+            return new List<OpenRequestMapPin>();
+
+        var serviceQuery = new QueryExpression("new_swiadczona_usuga")
+        {
+            ColumnSet = new ColumnSet("new_swiadczona_usluga"),
+            Criteria = new FilterExpression
+            {
+                Conditions = { new ConditionExpression("new_klient", ConditionOperator.Equal, accountId.Value) }
+            },
+            PageInfo = new PagingInfo { Count = 5000, PageNumber = 1 }
+        };
+        var serviceIds = new HashSet<Guid>();
+        EntityCollection servicePage;
+        do
+        {
+            servicePage = service.RetrieveMultiple(serviceQuery);
+            foreach (var link in servicePage.Entities)
+            {
+                var serviceRef = link.GetAttributeValue<EntityReference>("new_swiadczona_usluga");
+                if (serviceRef != null) serviceIds.Add(serviceRef.Id);
+            }
+            if (servicePage.MoreRecords)
+            {
+                serviceQuery.PageInfo.PageNumber++;
+                serviceQuery.PageInfo.PagingCookie = servicePage.PagingCookie;
+            }
+        } while (servicePage.MoreRecords);
+
+        if (serviceIds.Count == 0)
+            return new List<OpenRequestMapPin>();
+
+        var orderQuery = new QueryExpression("new_zlecenieuslugi")
+        {
+            ColumnSet = new ColumnSet(
+                "new_rodzajuslugi", "new_typuslugi", "new_miejscowosc",
+                "new_latgeo", "new_lnggeo", "new_firmaprzyjmujacazlecenie",
+                "new_potwierdzenieprzyjeciazlecenia", "statuscode"),
+            Criteria = new FilterExpression
+            {
+                Conditions =
+                {
+                    new ConditionExpression("statuscode", ConditionOperator.Equal, 1),
+                    new ConditionExpression("new_firmaprzyjmujacazlecenie", ConditionOperator.Null),
+                    new ConditionExpression("new_latgeo", ConditionOperator.NotNull),
+                    new ConditionExpression("new_lnggeo", ConditionOperator.NotNull)
+                },
+                Filters =
+                {
+                    new FilterExpression(LogicalOperator.Or)
+                    {
+                        Conditions =
+                        {
+                            new ConditionExpression("new_potwierdzenieprzyjeciazlecenia", ConditionOperator.Null),
+                            new ConditionExpression("new_potwierdzenieprzyjeciazlecenia", ConditionOperator.Equal, false)
+                        }
+                    }
+                }
+            },
+            PageInfo = new PagingInfo { Count = 5000, PageNumber = 1 }
+        };
+
+        var pins = new List<OpenRequestMapPin>();
+        EntityCollection orderPage;
+        do
+        {
+            orderPage = service.RetrieveMultiple(orderQuery);
+            foreach (var order in orderPage.Entities)
+            {
+                var serviceRef = order.GetAttributeValue<EntityReference>("new_rodzajuslugi")
+                    ?? order.GetAttributeValue<EntityReference>("new_typuslugi");
+                if (serviceRef == null || !serviceIds.Contains(serviceRef.Id))
+                    continue;
+
+                var lat = CrmValueHelpers.ParseCoordinate(order.GetAttributeValue<string>("new_latgeo"));
+                var lng = CrmValueHelpers.ParseCoordinate(order.GetAttributeValue<string>("new_lnggeo"));
+                if (!lat.HasValue || !lng.HasValue)
+                    continue;
+
+                var distance = CrmValueHelpers.DistanceKm(providerLat.Value, providerLng.Value, lat.Value, lng.Value);
+                if (distance > radiusKm.Value)
+                    continue;
+
+                var city = order.GetAttributeValue<EntityReference>("new_miejscowosc")?.Name
+                    ?? order.GetAttributeValue<string>("new_miejscowosc");
+                pins.Add(new OpenRequestMapPin
+                {
+                    id = order.Id,
+                    serviceType = serviceRef.Name ?? "Service request",
+                    city = city ?? string.Empty,
+                    // Round to roughly kilometre precision; exact customer coordinates
+                    // remain hidden until the provider's acceptance payment completes.
+                    lat = Math.Round(lat.Value, 2),
+                    lng = Math.Round(lng.Value, 2),
+                    distanceKm = Math.Round(distance, 1)
+                });
+            }
+
+            if (orderPage.MoreRecords)
+            {
+                orderQuery.PageInfo.PageNumber++;
+                orderQuery.PageInfo.PagingCookie = orderPage.PagingCookie;
+            }
+        } while (orderPage.MoreRecords);
+
+        return pins.OrderBy(x => x.distanceKm).ToList();
+    }
 
     public AcceptanceOrderState GetAcceptanceState(Guid contactId, Guid orderId)
     {
