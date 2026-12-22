@@ -10,6 +10,17 @@ The existing legacy Windows WebService has a valid service-account JSON under it
 
 Until the secret is present and validated, the promotion policy correctly reports delivery unavailable and does not create a payment.
 
+## Live Stripe promotion catalog verification
+
+A read-only check of the connected live Stripe catalog found:
+- Brazil: `Brazil - Divulgue meus serviços`, BRL 0.99, one-time, tax-inclusive.
+- Mexico: `Mexico - Promociona mis servicios`, MXN 3.00, one-time, tax-inclusive.
+- Poland: `Polska - Promocja usługi`, PLN 1.35, one-time, tax-exclusive; this API intentionally does not select it until the configured price is tax-inclusive.
+- Philippines currently has an order-acceptance product, but no promotion product. No promotion product was found for Vietnam or Indonesia.
+- USA and Canada promotion-named products currently have recurring prices, so they are excluded from one-time promotion checkout.
+
+The API now resolves the localized Brazil/Mexico/Poland catalog names, selects only active one-time prices, and requires `tax_behavior=inclusive`. It keeps the existing generic `Service Promotion` + country unit-label convention as a fallback.
+
 ## iOS push delivery is a separate prerequisite
 
 The current iOS registration code sends the raw APNs device token and the iOS project does not include Firebase Messaging or a bundled `GoogleService-Info.plist`. The .NET 10 promotion sender currently sends FCM messages, so it must not treat raw APNs tokens as FCM registration tokens.
