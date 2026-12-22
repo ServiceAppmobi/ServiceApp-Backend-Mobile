@@ -39,7 +39,8 @@ public class OrderSummaryModel
     public DateTime? CreatedOn { get; set; }
     public DateTime? RealizationDate { get; set; }
     public int? StatusCode { get; set; }
-    public int rating { get; set; } = -1;
+    public int rating { get; set; }
+    public string opinion { get; set; } = -1;
     public string opinion { get; set; }
     public bool IsPaid { get; set; }
 }
