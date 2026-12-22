@@ -826,7 +826,15 @@ public class ProviderOrderRepository : IProviderOrderRepository
                 Conditions = { new ConditionExpression("primarycontactid", ConditionOperator.Equal, contactId) }
             }
         };
-        return service.RetrieveMultiple(query).Entities.FirstOrDefault()?.Id;
+        var account = service.RetrieveMultiple(query).Entities.FirstOrDefault();
+        if (account != null) return account.Id;
+
+        // Current registration creates the contact with parentcustomerid and
+        // then backfills primarycontactid; this fallback supports existing rows
+        // created before that mapping was fixed.
+        var contact = service.Retrieve("contact", contactId, new ColumnSet("parentcustomerid"));
+        var parent = contact.GetAttributeValue<EntityReference>("parentcustomerid");
+        return parent?.LogicalName == "account" ? parent.Id : null;
     }
 
     private static BaseOperationResult Failure(string code, string message) =>
