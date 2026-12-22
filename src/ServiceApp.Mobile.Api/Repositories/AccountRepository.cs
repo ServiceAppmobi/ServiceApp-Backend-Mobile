@@ -10,6 +10,7 @@ using RoyalApps.Areas.api.Consts;
 using RoyalApps.Areas.api.Models.NotificationsModel;
 using RoyalApps.Infrastructure.Crm;
 using Stripe;
+using AccountType = RoyalApps.Areas.api.Models.AccountModel.AccountType;
 
 namespace RoyalApps.Repositories;
 
