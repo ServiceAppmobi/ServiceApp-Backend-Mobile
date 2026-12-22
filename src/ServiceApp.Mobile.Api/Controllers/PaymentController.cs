@@ -519,6 +519,77 @@ public class PaymentController : ApiControllerBase
         }
     }
 
+    [HttpPost]
+    [ApiAuthorize(AccountType.ServiceProvider)]
+    [Route("/api/Payment/promotion-quote")]
+    public async Task<IActionResult> GetPromotionQuote([FromBody] PromotionQuoteRequest request, CancellationToken ct)
+    {
+        if (request == null || request.RecipientCount < 10 || request.RecipientCount > 1000)
+            return ErrorResponse(CommonConsts.E502, HttpStatusCode.BadRequest);
+        if (!TryGetProviderContact(out var contactId))
+            return ErrorResponse(CommonConsts.E501, HttpStatusCode.Unauthorized);
+
+        var profile = _accountRepository.GetUserData(contactId, Culture);
+        if (profile == null || string.IsNullOrWhiteSpace(profile.Country))
+            return ErrorResponse(CommonConsts.E560, HttpStatusCode.BadRequest);
+
+        var area = _accountRepository.GetServiceArea(contactId);
+        var radiusKm = area?.radiusKm ?? area?.distance ?? 10d;
+        if (!double.IsFinite(radiusKm) || radiusKm <= 0 || radiusKm > 1000)
+            return ErrorResponse(CommonConsts.E502, HttpStatusCode.BadRequest);
+
+        var availableRecipients = _serviceRepository.GetPromotionRecipients(contactId, radiusKm).Count;
+        if (request.RecipientCount > availableRecipients)
+            return Conflict(new
+            {
+                status = "quote_conflict",
+                recipientCount = availableRecipients,
+                message = "The selected audience is larger than the current eligible audience."
+            });
+
+        var price = await _paymentRepository.GetPromotionPriceInfoAsync(profile.Country, ct);
+        if (price == null || price.AmountMinor <= 0 || string.IsNullOrWhiteSpace(price.CurrencyCode))
+            return StatusCode(StatusCodes.Status503ServiceUnavailable, new
+            {
+                status = "payment_unavailable",
+                paymentAvailable = false,
+                message = "No active Service Promotion price is configured for this country."
+            });
+
+        var currency = price.CurrencyCode.ToUpperInvariant();
+        var minimumTotal = price.AmountMinor * 10L;
+        var configuredMinimum = _configuration[$"Promotion:MinimumTotalAmountMinor:{currency}"];
+        if (long.TryParse(configuredMinimum, NumberStyles.Integer, CultureInfo.InvariantCulture, out var configuredMinor) && configuredMinor > minimumTotal)
+            minimumTotal = configuredMinor;
+        if (currency is "EUR" or "USD" or "CAD" or "GBP")
+            minimumTotal = Math.Max(minimumTotal, 250L);
+        else if (currency == "PLN")
+            minimumTotal = Math.Max(minimumTotal, 1000L);
+        else if (currency == "MXN")
+            minimumTotal = Math.Max(minimumTotal, 5000L);
+
+        var minRecipients = (int)Math.Max(10L, (minimumTotal + price.AmountMinor - 1L) / price.AmountMinor);
+        var decimals = currency is "BIF" or "CLP" or "DJF" or "GNF" or "HUF" or "JPY" or "KMF" or "KRW" or
+            "MGA" or "PYG" or "RWF" or "UGX" or "VND" or "VUV" or "XAF" or "XOF" or "XPF" ? 0 : 2;
+        return Ok(new
+        {
+            recipientCount = request.RecipientCount,
+            unitAmountMinor = price.AmountMinor,
+            pricePerRecipientMinor = price.AmountMinor,
+            totalAmountMinor = checked(price.AmountMinor * request.RecipientCount),
+            minimumTotalAmountMinor = minimumTotal,
+            minTotalAmountMinor = minimumTotal,
+            minRecipients,
+            minimumRecipients = minRecipients,
+            currency = currency.ToLowerInvariant(),
+            currencyDecimals = decimals,
+            priceId = price.PriceId,
+            productId = price.ProductId,
+            paymentRequired = true,
+            paymentAvailable = true
+        });
+    }
+
     [HttpGet]
     [ApiAuthorize]
     [Route("/api/Payment/promotion-policy")]
