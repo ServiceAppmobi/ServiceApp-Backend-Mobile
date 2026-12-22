@@ -642,9 +642,24 @@ public class ServiceRepository : IServiceRepository
             new ColumnSet("new_latgeo", "new_lnggeo", "mobilephone", "emailaddress1"));
         var opinions = GetServiceProviderOpinions(providerId);
         var ratings = opinions.Select(x => x.rating).Where(x => x >= 0).ToList();
+        var areaValue = account.GetAttributeValue<OptionSetValue>("new_obszardzialalnosci")?.Value;
+        string areaLabel = null;
+        if (areaValue.HasValue)
+        {
+            var metadata = (RetrieveAttributeResponse)service.Execute(new RetrieveAttributeRequest
+            {
+                EntityLogicalName = "account",
+                LogicalName = "new_obszardzialalnosci",
+                RetrieveAsIfPublished = true
+            });
+            areaLabel = ((EnumAttributeMetadata)metadata.AttributeMetadata).OptionSet.Options
+                .FirstOrDefault(o => o.Value == areaValue.Value)?.Label?.UserLocalizedLabel?.Label;
+        }
 
         var street = account.GetAttributeValue<EntityReference>("new_ulica")?.Name;
         var number = account.GetAttributeValue<EntityReference>("new_numerbudynku")?.Name;
+        var latitude = CrmValueHelpers.ParseCoordinate(contact.GetAttributeValue<string>("new_latgeo"));
+        var longitude = CrmValueHelpers.ParseCoordinate(contact.GetAttributeValue<string>("new_lnggeo"));
         return new ServiceProviderSummaryModel
         {
             Id = providerId,
