@@ -248,8 +248,9 @@ public class ServiceRepository : IServiceRepository
 
         // The Android/iOS request supplies coordinates and an optional radius.
         // Apply the radius only when the caller supplied a complete location.
-        if (request?.Latitude is double latitude && request.Longitude is double longitude &&
-            request.RadiusKm is double radiusKm && radiusKm > 0)
+        if (request?.Latitude is double latitude && double.IsFinite(latitude) && latitude is >= -90 and <= 90 &&
+            request.Longitude is double longitude && double.IsFinite(longitude) && longitude is >= -180 and <= 180 &&
+            request.RadiusKm is double radiusKm && double.IsFinite(radiusKm) && radiusKm > 0 && radiusKm <= 1000)
         {
             providers = providers
                 .Where(p => p.Latitude.HasValue && p.Longitude.HasValue &&
@@ -269,7 +270,8 @@ public class ServiceRepository : IServiceRepository
         var a = Math.Pow(Math.Sin(dLat / 2), 2) +
                 Math.Cos(ToRadians(lat1)) * Math.Cos(ToRadians(lat2)) *
                 Math.Pow(Math.Sin(dLon / 2), 2);
-        return earthRadiusKm * 2 * Math.Atan2(Math.Sqrt(a), Math.Sqrt(1 - a));
+        var boundedA = Math.Clamp(a, 0d, 1d);
+        return earthRadiusKm * 2 * Math.Atan2(Math.Sqrt(boundedA), Math.Sqrt(1 - boundedA));
     }
 
     public List<ServiceGroupModel> GetServicesGroups(CultureInfo culture)
