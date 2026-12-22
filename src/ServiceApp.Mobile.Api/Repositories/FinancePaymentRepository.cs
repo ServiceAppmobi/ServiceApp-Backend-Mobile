@@ -27,6 +27,7 @@ public interface IPaymentRepository
     Task<PaymentIntent> CreatePromotionPaymentIntentAsync(string customerId, Guid providerId, string campaignId, Guid serviceId, int recipientCount, double radiusKm, long amountMinor, string currency, string priceId, DateTime validUntil, string idempotencyKey, string description = null, CancellationToken ct = default);
     Task<PaymentIntent> CreatePromotionPixPaymentIntentAsync(string customerId, Guid providerId, string campaignId, Guid serviceId, int recipientCount, double radiusKm, long amountMinor, string currency, string priceId, DateTime validUntil, string payerName, string payerEmail, string taxId, string idempotencyKey, string description = null, CancellationToken ct = default);
     Task<List<PaymentIntent>> ListPromotionPaymentIntentsAsync(string customerId, string campaignId, CancellationToken ct = default);
+    Task<PaymentIntent> GetPaymentIntentAsync(string paymentIntentId, CancellationToken ct = default);
     Task<PaymentIntent> UpdatePaymentIntentMetadataAsync(string paymentIntentId, Dictionary<string, string> metadata, CancellationToken ct = default);
     Task<PaymentIntent> CancelPaymentIntentAsync(string paymentIntentId, CancellationToken ct = default);
     Task<Refund> RefundPaymentIntentAsync(string paymentIntentId, CancellationToken ct = default);
@@ -316,6 +317,13 @@ public class PaymentRepository : IPaymentRepository
         return intents.Data.Where(x => x.Metadata != null &&
             x.Metadata.TryGetValue("purpose", out var purpose) && purpose == "service_promotion" &&
             x.Metadata.TryGetValue("campaign_id", out var id) && id == campaignId).ToList();
+    }
+
+    public async Task<PaymentIntent> GetPaymentIntentAsync(string paymentIntentId, CancellationToken ct = default)
+    {
+        if (string.IsNullOrWhiteSpace(paymentIntentId))
+            throw new ArgumentException("PaymentIntent ID is required.", nameof(paymentIntentId));
+        return await new PaymentIntentService(CreateStripeClient()).GetAsync(paymentIntentId, cancellationToken: ct);
     }
 
     public async Task<PaymentIntent> UpdatePaymentIntentMetadataAsync(string paymentIntentId, Dictionary<string, string> metadata, CancellationToken ct = default)
