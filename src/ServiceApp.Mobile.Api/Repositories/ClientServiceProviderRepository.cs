@@ -785,8 +785,9 @@ public class ServiceRepository : IServiceRepository
                 "new_numerbudynku", "new_miejscowosc", "new_kodpocztowy", "new_panstwo", "new_obszardzialalnosci"));
         var contact = service.Retrieve("contact", providerId,
             new ColumnSet("new_latgeo", "new_lnggeo", "mobilephone", "emailaddress1", "entityimage"));
-        var opinions = GetServiceProviderOpinions(providerId);
-        var ratings = opinions.Select(x => x.rating).Where(x => x >= 0).ToList();
+        // Provider profile ratings must aggregate orders assigned to this provider account.
+        // GetServiceProviderOpinions is the client-facing history endpoint and expects a client contact ID.
+        var ratings = ReadProviderRatings(service, accountId.Value);
         var areaValue = account.GetAttributeValue<OptionSetValue>("new_obszardzialalnosci")?.Value;
         string areaLabel = null;
         if (areaValue.HasValue)
