@@ -27,6 +27,8 @@ public interface IAccountRepository
     ServiceAreaResponse GetServiceArea(Guid contactId);
     BaseOperationResult UpdateServiceArea(Guid contactId, ServiceAreaUpdateRequest request);
     List<EmailMessageModel> GetEmails(Guid contactId);
+    List<ApartmentInfo> GetUserApartmentsList(Guid contactId);
+    HomeScreenModel GetHomeScreenData(Guid contactId, Guid apartmentId);
     BaseOperationResult SendPasswordResetSms(Guid contactId, string login, string email, string newPassword, CultureInfo culture);
     Task<string> AddUserToStripeAsync(Guid contactId, CancellationToken ct = default);
 }
@@ -595,6 +597,120 @@ public class AccountRepository : IAccountRepository
                 messageBody = email.GetAttributeValue<string>("description") ?? string.Empty
             };
         }).ToList();
+    }
+
+
+    public List<ApartmentInfo> GetUserApartmentsList(Guid contactId)
+    {
+        var service = _crmFactory.CreateOrganizationService();
+        var query = new QueryExpression("new_lokal")
+        {
+            ColumnSet = new ColumnSet("new_name", "new_najemca1", "new_wasciciel", "new_wlasciciel2", "new_wasciciel3"),
+            Criteria = new FilterExpression(LogicalOperator.Or)
+            {
+                Conditions =
+                {
+                    new ConditionExpression("new_najemca1", ConditionOperator.Equal, contactId),
+                    new ConditionExpression("new_wasciciel", ConditionOperator.Equal, contactId),
+                    new ConditionExpression("new_wlasciciel2", ConditionOperator.Equal, contactId),
+                    new ConditionExpression("new_wasciciel3", ConditionOperator.Equal, contactId)
+                }
+            }
+        };
+        query.AddOrder("new_name", OrderType.Ascending);
+        return service.RetrieveMultiple(query).Entities.Select(apartment =>
+        {
+            var tenant = apartment.GetAttributeValue<EntityReference>("new_najemca1");
+            var role = tenant?.Id == contactId ? "Tenant" : "Owner";
+            return new ApartmentInfo
+            {
+                Id = apartment.Id.ToString(),
+                Name = apartment.GetAttributeValue<string>("new_name"),
+                Role = role
+            };
+        }).ToList();
+    }
+
+    public HomeScreenModel GetHomeScreenData(Guid contactId, Guid apartmentId)
+    {
+        var service = _crmFactory.CreateOrganizationService();
+        var apartment = service.Retrieve("new_lokal", apartmentId,
+            new ColumnSet("new_name", "new_saldo", "new_sumalaczna", "new_terminplatnosci",
+                "new_najemca1", "new_wasciciel", "new_wasciciel2", "new_wasciciel3",
+                "new_ulica", "new_kodpocztowy", "new_pastwo", "new_wspolnota"));
+        var relatedContactIds = new[]
+        {
+            apartment.GetAttributeValue<EntityReference>("new_najemca1")?.Id,
+            apartment.GetAttributeValue<EntityReference>("new_wasciciel")?.Id,
+            apartment.GetAttributeValue<EntityReference>("new_wasciciel2")?.Id,
+            apartment.GetAttributeValue<EntityReference>("new_wasciciel3")?.Id
+        };
+        if (!relatedContactIds.Contains(contactId))
+            throw new UnauthorizedAccessException("The apartment does not belong to the authenticated user.");
+
+        var countryRef = apartment.GetAttributeValue<EntityReference>("new_pastwo");
+        var currency = _configuration["AppSettings:Currency"] ?? _configuration["Currency"] ?? "EUR";
+        if (countryRef != null)
+        {
+            try
+            {
+                var country = service.Retrieve("new_panstwo", countryRef.Id, new ColumnSet("new_kodpanstwa"));
+                var code = country.GetAttributeValue<string>("new_kodpanstwa");
+                currency = code?.ToUpperInvariant() switch
+                {
+                    "BR" or "BRA" => "BRL", "MX" or "MEX" => "MXN",
+                    "PL" or "POL" => "PLN", "IE" or "IRL" => "EUR",
+                    "ES" or "ESP" => "EUR", "GB" or "GBR" => "GBP",
+                    "US" or "USA" => "USD", _ => currency
+                };
+            }
+            catch { }
+        }
+        var balance = apartment.GetAttributeValue<Money>("new_saldo")?.Value ?? 0m;
+        var rent = apartment.GetAttributeValue<Money>("new_sumalaczna")?.Value ?? 0m;
+        var paymentDay = apartment.GetAttributeValue<OptionSetValue>("new_terminplatnosci")?.Value ?? -1;
+        var day = paymentDay switch
+        {
+            100000000 => 2, 100000001 => 5, 100000002 => 7, 100000003 => 10,
+            100000004 => 14, 100000005 => 21, 100000006 => 25, 100000007 => 30, _ => 0
+        };
+        var now = DateTime.Now;
+        var due = day == 30 ? new DateTime(now.Year, now.Month, 1).AddMonths(1)
+            : new DateTime(now.Year, now.Month, 1).AddDays(day);
+        if (due < now) due = due.AddMonths(1);
+
+        var payments = service.RetrieveMultiple(new QueryExpression("new_wplatyzaliczkiczynszowej")
+        {
+            ColumnSet = new ColumnSet("createdon", "new_kwotawplaty"),
+            Criteria = new FilterExpression
+            {
+                Conditions =
+                {
+                    new ConditionExpression("new_kontakt", ConditionOperator.Equal, contactId),
+                    new ConditionExpression("new_lokal", ConditionOperator.Equal, apartmentId)
+                }
+            },
+            Orders = { new OrderExpression("createdon", OrderType.Descending) },
+            TopCount = 100
+        }).Entities.Select(payment => new ApartmentPayment
+        {
+            Date = payment.GetAttributeValue<DateTime?>("createdon")?.Date.ToString() ?? string.Empty,
+            Amount = $"{(payment.GetAttributeValue<Money>("new_kwotawplaty")?.Value ?? 0m):N2} {currency}"
+        }).ToList();
+
+        var street = apartment.GetAttributeValue<EntityReference>("new_ulica")?.Name ?? string.Empty;
+        var postal = apartment.GetAttributeValue<EntityReference>("new_kodpocztowy")?.Name ?? string.Empty;
+        var countryName = countryRef?.Name ?? string.Empty;
+        return new HomeScreenModel
+        {
+            ApartmentName = apartment.GetAttributeValue<string>("new_name"),
+            ApartmentAddress = $"{postal}, {countryName}, {street}".Trim(' ', ','),
+            PropertyBalance = $"{-balance:N2} {currency}",
+            MonthlyRent = $"{rent:N2} {currency}",
+            PaymentDueDate = due.ToString(),
+            Payments = payments,
+            MeetingDate = null
+        };
     }
 
     public async Task<string> AddUserToStripeAsync(Guid contactId, CancellationToken ct = default)
