@@ -161,7 +161,7 @@ public class ClientOrderRepository : IClientOrderRepository
         var issueDescription = request.IssueDescription ?? request.Description;
         if (!start.HasValue)
             return ClientFailure(CommonConsts.E252, "Start date is required.");
-        if (!end.HasValue || end.Value <= start.Value)
+        if (end.HasValue && end.Value <= start.Value)
             return ClientFailure(CommonConsts.E202, "End date must be later than start date.");
 
         var service = _crmFactory.CreateOrganizationService();
@@ -178,7 +178,7 @@ public class ClientOrderRepository : IClientOrderRepository
         service.Update(new Entity("new_zlecenieuslugi", request.OrderId)
         {
             ["new_datarozpoczeciazlecenia"] = start.Value,
-            ["new_datazakonczeniazlecenia"] = end.Value
+            ["new_datazakonczeniazlecenia"] = end
         });
 
         var issue = service.RetrieveMultiple(new QueryExpression("annotation")
