@@ -10,6 +10,16 @@ public class FinanceItemModel
     public bool IsPaid { get; set; }
 }
 
+public class StripePriceInfo
+{
+    public string Currency { get; set; }
+    public decimal? Amount { get; set; }
+    public string ProductId { get; set; }
+    public string PriceId { get; set; }
+    public string Last4 { get; set; }
+    public string Brand { get; set; }
+}
+
 public class RentBalanceModel
 {
     public decimal Balance { get; set; }
