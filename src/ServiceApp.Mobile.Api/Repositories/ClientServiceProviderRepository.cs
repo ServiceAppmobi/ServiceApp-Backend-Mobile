@@ -188,7 +188,7 @@ public class ClientOrderRepository : IClientOrderRepository
         }).Entities;
 
         var issue = annotations.FirstOrDefault(a =>
-            string.Equals(a.GetAttributeValue<string>("subject"), "Issue Description", StringComparison.OrdinalIgnoreCase));
+            string.Equals(a.GetAttributeValue<string>("subject"), "Opis problemu", StringComparison.OrdinalIgnoreCase));
         if (issue != null)
         {
             model.issueDescription = issue.GetAttributeValue<string>("notetext");
@@ -274,7 +274,7 @@ public class ServiceRepository : IServiceRepository
             service.Create(new Entity("annotation")
             {
                 ["objectid"] = new EntityReference("new_zlecenieuslugi", orderId),
-                ["subject"] = "Issue Description",
+                ["subject"] = "Opis problemu",
                 ["notetext"] = request.Description
             });
         }
