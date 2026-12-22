@@ -432,11 +432,12 @@ public class ProviderOrderRepository : IProviderOrderRepository
         };
         var account = service.RetrieveMultiple(accountQuery).Entities.FirstOrDefault();
         if (account == null)
-            return new BaseOperationResult(false);
+            return new BaseOperationResult(false, new ErrorMessage { Code = "501", Message = "The provider CRM account could not be resolved." });
 
         var current = service.Retrieve("new_zlecenieuslugi", orderId, new ColumnSet("new_uslugodawca", "statuscode"));
-        if (current.GetAttributeValue<EntityReference>("new_uslugodawca") != null)
-            return new BaseOperationResult(false);
+        if (current.GetAttributeValue<EntityReference>("new_uslugodawca") != null ||
+            current.GetAttributeValue<OptionSetValue>("statuscode")?.Value != 1)
+            return new BaseOperationResult(false, new ErrorMessage { Code = "409", Message = "This request is no longer available for acceptance." });
 
         var entity = new Entity("new_zlecenieuslugi", orderId)
         {
