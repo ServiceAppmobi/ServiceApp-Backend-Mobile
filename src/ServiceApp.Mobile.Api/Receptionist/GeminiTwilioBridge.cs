@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.Configuration;
 using System.Linq;
-using System.Net;
 using System.Net.WebSockets;
 using System.Text;
 using System.Threading;
@@ -45,7 +44,6 @@ namespace RoyalApps.Areas.api.Receptionist
 
         public async Task RunAsync()
         {
-            ServicePointManager.SecurityProtocol |= SecurityProtocolType.Tls12;
             var apiKey = GeminiLiveHelper.GetGeminiApiKey();
             if (string.IsNullOrEmpty(apiKey))
             {
