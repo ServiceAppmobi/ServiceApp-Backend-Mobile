@@ -86,6 +86,7 @@ public class RegisterServiceModel
     public double? Latitude { get; set; }
     public double? Longitude { get; set; }
     public DateTime? RealizationDate { get; set; }
+    public DateTime? StartDateTime { get; set; }
     public List<Guid> ProviderIds { get; set; } = new();
 }
 
