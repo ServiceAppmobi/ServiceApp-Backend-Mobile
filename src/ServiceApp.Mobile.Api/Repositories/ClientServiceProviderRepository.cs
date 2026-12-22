@@ -701,24 +701,25 @@ public class ServiceRepository : IServiceRepository
         var service = _crmFactory.CreateOrganizationService();
         var accountId = CrmValueHelpers.ResolveProviderAccountId(service, providerId);
         if (!accountId.HasValue) return new List<ProviderOpinionModel>();
-
         var account = service.Retrieve("account", accountId.Value, new ColumnSet("name"));
-        var query = new QueryExpression("new_zlecenieuslugi")
+        return ReadProviderOpinions(service, accountId.Value, account.GetAttributeValue<string>("name"));
+    }
+
+    private static List<ProviderOpinionModel> ReadProviderOpinions(
+        IOrganizationService service, Guid accountId, string accountName)
+    {
+        var query = new QueryExpression("new_opiniaklienta")
         {
-            ColumnSet = new ColumnSet("new_zadowoleniezuslugi", "new_potwierdzenieprzyjeciazlecenia", "createdon"),
-            Criteria = new FilterExpression
-            {
-                Conditions =
-                {
-                    new ConditionExpression("new_firmaprzyjmujacazlecenie", ConditionOperator.Equal, accountId.Value),
-                    new ConditionExpression("new_zadowoleniezuslugi", ConditionOperator.NotNull),
-                    new ConditionExpression("new_potwierdzenieprzyjeciazlecenia", ConditionOperator.Equal, true)
-                }
-            },
-            TopCount = 100
+            ColumnSet = new ColumnSet("new_poziomzadowolenia", "new_zlecenieuslugi"),
+            TopCount = 500
         };
+        var orderLink = query.AddLink("new_zlecenieuslugi", "new_zlecenieuslugi", "new_zlecenieuslugiid", JoinOperator.Inner);
+        orderLink.LinkCriteria.AddCondition("new_firmaprzyjmujacazlecenie", ConditionOperator.Equal, accountId);
+        orderLink.LinkCriteria.AddCondition("new_potwierdzenieprzyjeciazlecenia", ConditionOperator.Equal, true);
+        orderLink.LinkCriteria.AddCondition("statuscode", ConditionOperator.Equal, 100000000);
         query.AddOrder("createdon", OrderType.Descending);
-        return service.RetrieveMultiple(query).Entities.Select(order =>
+
+        return service.RetrieveMultiple(query).Entities.Select(opinion =>
         {
             var note = service.RetrieveMultiple(new QueryExpression("annotation")
             {
@@ -726,19 +727,19 @@ public class ServiceRepository : IServiceRepository
                 TopCount = 1,
                 Criteria = new FilterExpression
                 {
-                    Conditions = { new ConditionExpression("objectid", ConditionOperator.Equal, order.Id) }
+                    Conditions = { new ConditionExpression("objectid", ConditionOperator.Equal, opinion.Id) }
                 }
             }).Entities.FirstOrDefault();
             return new ProviderOpinionModel
             {
-                name = account.GetAttributeValue<string>("name") ?? string.Empty,
-                rating = CrmValueHelpers.FromCrmRating(order.GetAttributeValue<OptionSetValue>("new_zadowoleniezuslugi")),
+                name = accountName ?? string.Empty,
+                rating = CrmValueHelpers.FromCrmRating(opinion.GetAttributeValue<OptionSetValue>("new_poziomzadowolenia")),
                 opinion = note?.GetAttributeValue<string>("notetext") ?? string.Empty
             };
         }).ToList();
     }
 
-    public async Task<List<ServiceProviderSummaryModel>> GetServiceProvidersAsync(Guid contactId, GetCompaniesModel request, CancellationToken ct = default)
+        public async Task<List<ServiceProviderSummaryModel>> GetServiceProvidersAsync(Guid contactId, GetCompaniesModel request, CancellationToken ct = default)
     {
         var serviceTypeId = request?.ServiceTypeId;
         if (!serviceTypeId.HasValue && Guid.TryParse(request?.serviceId, out var parsedServiceId))
@@ -847,21 +848,8 @@ public class ServiceRepository : IServiceRepository
             var distanceKm = CrmValueHelpers.DistanceKm(userLatitude.Value, userLongitude.Value, providerLatitude.Value, providerLongitude.Value);
             if (distanceKm > providerRadiusKm) continue;
 
-            var ratingRows = service.RetrieveMultiple(new QueryExpression("new_zlecenieuslugi")
-            {
-                ColumnSet = new ColumnSet("new_zadowoleniezuslugi"),
-                Criteria = new FilterExpression
-                {
-                    Conditions =
-                    {
-                        new ConditionExpression("new_firmaprzyjmujacazlecenie", ConditionOperator.Equal, account.Id),
-                        new ConditionExpression("new_zadowoleniezuslugi", ConditionOperator.NotNull)
-                    }
-                },
-                TopCount = 500
-            }).Entities;
-            var ratings = ratingRows.Select(x => CrmValueHelpers.FromCrmRating(
-                x.GetAttributeValue<OptionSetValue>("new_zadowoleniezuslugi"))).Where(x => x >= 0).ToList();
+            var ratings = ReadProviderOpinions(service, account.Id, account.GetAttributeValue<string>("name"))
+                .Select(x => x.rating).Where(x => x >= 0).ToList();
 
             var street = account.GetAttributeValue<EntityReference>("new_ulica")?.Name;
             var number = account.GetAttributeValue<EntityReference>("new_numerbudynku")?.Name;
