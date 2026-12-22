@@ -855,7 +855,7 @@ public class ServiceRepository : IServiceRepository
         orderLink.LinkCriteria.AddCondition("statuscode", ConditionOperator.Equal, 100000000);
         query.AddOrder("createdon", OrderType.Descending);
 
-        return service.RetrieveMultiple(query).Entities.Select(opinion =>
+        return CrmValueHelpers.RetrieveAll(service, query).Select(opinion =>
         {
             var note = service.RetrieveMultiple(new QueryExpression("annotation")
             {
@@ -1843,7 +1843,7 @@ public class ProviderOrderRepository : IProviderOrderRepository
         if (priceList == null)
             return null;
 
-        var priceLevels = service.RetrieveMultiple(new QueryExpression("productpricelevel")
+        var priceLevelQuery = new QueryExpression("productpricelevel")
         {
             ColumnSet = new ColumnSet("amount", "productid", "transactioncurrencyid"),
             Criteria = new FilterExpression
@@ -1853,9 +1853,9 @@ public class ProviderOrderRepository : IProviderOrderRepository
                     new ConditionExpression("pricelevelid", ConditionOperator.Equal, priceList.Id),
                     new ConditionExpression("productid", ConditionOperator.NotNull)
                 }
-            },
-            TopCount = 100
-        }).Entities;
+            }
+        };
+        var priceLevels = CrmValueHelpers.RetrieveAll(service, priceLevelQuery);
 
         foreach (var level in priceLevels)
         {
