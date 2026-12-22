@@ -79,23 +79,148 @@ public class AccountRepository : IAccountRepository
 
     public BaseOperationResult UpdateUserData(Guid contactId, UserProfileExtend profile, CultureInfo culture)
     {
+        if (profile == null) return new BaseOperationResult(false, new ErrorMessage { Code = CommonConsts.E502 });
         var service = _crmFactory.CreateOrganizationService();
-        var entity = new Entity("contact", contactId);
 
-        var firstName = profile.Name ?? profile.FirstName;
-        if (firstName != null) entity["firstname"] = firstName;
-        if (profile.LastName != null) entity["lastname"] = profile.LastName;
-        if (profile.Email != null) entity["emailaddress1"] = profile.Email;
-        if (profile.Phone != null) entity["mobilephone"] = profile.Phone;
-        if (profile.Street != null) entity["new_ulica"] = profile.Street;
-        if (profile.Number != null) entity["new_budynek"] = profile.Number;
-        if (profile.City != null) entity["new_miejscowosc"] = profile.City;
-        if (profile.PostalCode != null) entity["new_kodpocztowy"] = profile.PostalCode;
-        if (Guid.TryParse(profile.CountryId, out var countryId))
-            entity["new_kraj"] = new EntityReference("new_panstwo", countryId);
+        var current = service.Retrieve("contact", contactId,
+            new ColumnSet("new_stanowisko", "new_kraj", "new_latgeo", "new_lnggeo"));
+        var currentType = current.GetAttributeValue<OptionSetValue>("new_stanowisko")?.Value ?? (int)AccountType.AppUser;
+        var accountType = profile.AccountType == 0 ? currentType : profile.AccountType;
+        if (accountType == (int)AccountType.AppUser && currentType == (int)AccountType.ServiceProvider)
+            return new BaseOperationResult(false, new ErrorMessage
+            {
+                Code = CommonConsts.E268,
+                Message = _configuration["Errors:E268"] ?? "A service provider account cannot be changed to a customer account."
+            });
 
-        service.Update(entity);
+        var countryId = Guid.TryParse(profile.CountryId, out var parsedCountryId)
+            ? parsedCountryId : current.GetAttributeValue<EntityReference>("new_kraj")?.Id ?? Guid.Empty;
+        if (countryId == Guid.Empty)
+            return new BaseOperationResult(false, new ErrorMessage { Code = CommonConsts.E083 });
+
+        var country = service.Retrieve("new_panstwo", countryId, new ColumnSet("new_cennik"));
+        var postalId = CreateOrGetLookup(service, "new_kodpocztowy", profile.PostalCode);
+        var cityId = CreateOrGetLookup(service, "new_miejscowosc", profile.City);
+        var streetId = CreateOrGetLookup(service, "new_adres", profile.Street);
+        if (!postalId.HasValue || !cityId.HasValue || !streetId.HasValue)
+            return new BaseOperationResult(false, new ErrorMessage { Code = CommonConsts.E502 });
+
+        var contactUpdate = new Entity("contact", contactId)
+        {
+            ["firstname"] = profile.Name ?? profile.FirstName ?? string.Empty,
+            ["lastname"] = profile.LastName ?? string.Empty,
+            ["emailaddress1"] = profile.Email ?? string.Empty,
+            ["telephone1"] = profile.Phone ?? string.Empty,
+            ["mobilephone"] = profile.Phone ?? string.Empty,
+            ["new_budynek"] = profile.Number ?? string.Empty,
+            ["new_miejscowosc"] = new EntityReference("new_miejscowosc", cityId.Value),
+            ["new_kraj"] = new EntityReference("new_panstwo", countryId),
+            ["new_kodpocztowy"] = new EntityReference("new_kodpocztowy", postalId.Value),
+            ["new_ulica"] = new EntityReference("new_adres", streetId.Value),
+            ["new_stanowisko"] = new OptionSetValue(accountType)
+        };
+        if (profile.Lat.HasValue) contactUpdate["new_latgeo"] = profile.Lat.Value.ToString(CultureInfo.InvariantCulture);
+        if (profile.Lng.HasValue) contactUpdate["new_lnggeo"] = profile.Lng.Value.ToString(CultureInfo.InvariantCulture);
+        service.Update(contactUpdate);
+
+        if (accountType != (int)AccountType.ServiceProvider)
+            return new BaseOperationResult(true);
+
+        var accountId = CrmValueHelpers.ResolveProviderAccountId(service, contactId);
+        Entity account = accountId.HasValue
+            ? service.Retrieve("account", accountId.Value, new ColumnSet("new_cennik", "primarycontactid"))
+            : new Entity("account");
+        var numberId = CreateOrGetLookup(service, "new_numerbloku", profile.Number);
+        if (!numberId.HasValue)
+            return new BaseOperationResult(false, new ErrorMessage { Code = CommonConsts.E502 });
+
+        var area = profile.CompanyBusinessAreaId;
+        if (area <= 0)
+            return new BaseOperationResult(false, new ErrorMessage { Code = CommonConsts.E114 });
+
+        account["name"] = profile.CompanyName ?? $"{profile.Name ?? profile.FirstName} {profile.LastName}".Trim();
+        account["new_nip"] = profile.Nip ?? string.Empty;
+        account["description"] = profile.CompanyDescription ?? string.Empty;
+        account["new_obszardzialalnosci"] = new OptionSetValue(area);
+        account["emailaddress1"] = profile.Email ?? string.Empty;
+        account["new_telefonkomrkowy"] = profile.Phone ?? string.Empty;
+        account["primarycontactid"] = new EntityReference("contact", contactId);
+        account["new_ulica"] = new EntityReference("new_adres", streetId.Value);
+        account["new_miejscowosc"] = new EntityReference("new_miejscowosc", cityId.Value);
+        account["new_numerbudynku"] = new EntityReference("new_numerbloku", numberId.Value);
+        account["new_kodpocztowy"] = new EntityReference("new_kodpocztowy", postalId.Value);
+        account["new_pastwo"] = new EntityReference("new_panstwo", countryId);
+        account["businesstypecode"] = new OptionSetValue(100000001);
+        if (account.GetAttributeValue<EntityReference>("new_cennik") == null)
+        {
+            var priceList = country.GetAttributeValue<EntityReference>("new_cennik");
+            if (priceList != null) account["new_cennik"] = priceList;
+        }
+        if (account.Id == Guid.Empty)
+        {
+            account["new_produkt"] = new EntityReference("product", Guid.Parse("16E0FAD5-357B-E511-80F0-3863BB358FA8"));
+            account["new_jednostkabiznesowa"] = new EntityReference("businessunit", Guid.Parse("D4CBD43D-E24D-E111-91F8-1CC1DE6D1BD7"));
+            account["new_ty"] = new OptionSetValue(100000003);
+            account["new_statuskonta"] = new OptionSetValue(100000004);
+            account["new_typkonta"] = new OptionSetValue(100000000);
+            service.Create(account);
+        }
+        else
+        {
+            service.Update(account);
+        }
+
+        var savedAccountId = account.Id;
+        if (savedAccountId == Guid.Empty)
+            savedAccountId = CrmValueHelpers.ResolveProviderAccountId(service, contactId) ?? Guid.Empty;
+        if (savedAccountId == Guid.Empty)
+            return new BaseOperationResult(false, new ErrorMessage { Code = CommonConsts.E214 });
+
+        var existingLinks = service.RetrieveMultiple(new QueryExpression("new_swiadczona_usuga")
+        {
+            ColumnSet = new ColumnSet("new_swiadczona_usluga"),
+            Criteria = new FilterExpression
+            {
+                Conditions = { new ConditionExpression("new_klient", ConditionOperator.Equal, savedAccountId) }
+            },
+            TopCount = 1000
+        }).Entities;
+        var requestedServices = (profile.ProvidedServices ?? new List<ProvidedServiceModel>())
+            .Select(x => Guid.TryParse(x?.serviceId, out var id) ? id : Guid.Empty)
+            .Where(x => x != Guid.Empty).Distinct().ToHashSet();
+        foreach (var link in existingLinks)
+        {
+            var serviceRef = link.GetAttributeValue<EntityReference>("new_swiadczona_usluga");
+            if (serviceRef != null && !requestedServices.Contains(serviceRef.Id))
+                service.Delete("new_swiadczona_usuga", link.Id);
+        }
+        foreach (var serviceId in requestedServices)
+        {
+            if (existingLinks.Any(x => x.GetAttributeValue<EntityReference>("new_swiadczona_usluga")?.Id == serviceId))
+                continue;
+            service.Retrieve("subject", serviceId, new ColumnSet("subjectid"));
+            service.Create(new Entity("new_swiadczona_usuga")
+            {
+                ["new_klient"] = new EntityReference("account", savedAccountId),
+                ["new_swiadczona_usluga"] = new EntityReference("subject", serviceId)
+            });
+        }
         return new BaseOperationResult(true);
+    }
+
+    private static Guid? CreateOrGetLookup(IOrganizationService service, string entityName, string value)
+    {
+        if (string.IsNullOrWhiteSpace(value)) return null;
+        var existing = service.RetrieveMultiple(new QueryExpression(entityName)
+        {
+            ColumnSet = new ColumnSet("new_name"),
+            TopCount = 1,
+            Criteria = new FilterExpression
+            {
+                Conditions = { new ConditionExpression("new_name", ConditionOperator.Equal, value.Trim()) }
+            }
+        }).Entities.FirstOrDefault();
+        return existing?.Id ?? service.Create(new Entity(entityName) { ["new_name"] = value.Trim() });
     }
 
     public BaseOperationResult DeleteContact(Guid contactId)
