@@ -476,7 +476,7 @@ public class PaymentController : ApiControllerBase
             return ErrorResponse(CommonConsts.E502, HttpStatusCode.BadRequest);
 
         var taxId = Regex.Replace(request.TaxId ?? string.Empty, @"[^0-9]", string.Empty);
-        if (taxId.Length is not (11 or 14))
+        if (!IsValidBrazilianTaxId(taxId))
             return ErrorResponse(CommonConsts.E502, HttpStatusCode.BadRequest);
         if (!TryGetProviderContact(out var providerId))
             return ErrorResponse(CommonConsts.E501, HttpStatusCode.Unauthorized);
@@ -1289,5 +1289,45 @@ public class PaymentController : ApiControllerBase
             await _paymentRepository.UpdatePaymentIntentMetadataAsync(paidIntent.Id, metadata, ct);
             return false;
         }
+    }
+
+    private static bool IsValidBrazilianTaxId(string digits)
+    {
+        if (string.IsNullOrWhiteSpace(digits) || digits.All(x => x == digits[0]))
+            return false;
+        var numbers = digits.Select(x => x - '0').ToArray();
+        if (numbers.Length == 11)
+        {
+            var sum1 = 0;
+            for (var i = 0; i < 9; i++) sum1 += numbers[i] * (10 - i);
+            var first = 11 - (sum1 % 11);
+            if (first >= 10) first = 0;
+            if (numbers[9] != first) return false;
+
+            var sum2 = 0;
+            for (var i = 0; i < 10; i++) sum2 += numbers[i] * (11 - i);
+            var second = 11 - (sum2 % 11);
+            if (second >= 10) second = 0;
+            return numbers[10] == second;
+        }
+
+        if (numbers.Length == 14)
+        {
+            var firstWeights = new[] { 5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2 };
+            var sum1 = 0;
+            for (var i = 0; i < 12; i++) sum1 += numbers[i] * firstWeights[i];
+            var remainder1 = sum1 % 11;
+            var first = remainder1 < 2 ? 0 : 11 - remainder1;
+            if (numbers[12] != first) return false;
+
+            var secondWeights = new[] { 6, 5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2 };
+            var sum2 = 0;
+            for (var i = 0; i < 13; i++) sum2 += numbers[i] * secondWeights[i];
+            var remainder2 = sum2 % 11;
+            var second = remainder2 < 2 ? 0 : 11 - remainder2;
+            return numbers[13] == second;
+        }
+
+        return false;
     }
 }
