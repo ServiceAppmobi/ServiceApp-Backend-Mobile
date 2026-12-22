@@ -336,6 +336,10 @@ public class PaymentController : ApiControllerBase
             if (paidIntent == null)
                 return Accepted(new { status = "pending", paid = false, campaignId });
 
+            var refundStatus = paidIntent.Metadata.GetValueOrDefault("promotion_refund_status");
+            if (string.Equals(refundStatus, "refunded", StringComparison.OrdinalIgnoreCase))
+                return Ok(new { status = "refunded", paid = false, refunded = true, campaignId });
+
             var dispatchStatus = paidIntent.Metadata.TryGetValue("promotion_dispatch_status", out var storedStatus)
                 ? storedStatus : "pending";
             if (string.Equals(dispatchStatus, "sent", StringComparison.OrdinalIgnoreCase))
@@ -350,6 +354,7 @@ public class PaymentController : ApiControllerBase
             metadata["promotion_dispatch_started_at"] = DateTime.UtcNow.ToString("O", CultureInfo.InvariantCulture);
             await _paymentRepository.UpdatePaymentIntentMetadataAsync(paidIntent.Id, metadata, ct);
 
+            var sent = 0;
             try
             {
                 if (!Guid.TryParse(metadata.GetValueOrDefault("service_id"), out var serviceId) ||
@@ -367,7 +372,7 @@ public class PaymentController : ApiControllerBase
                     throw new InvalidOperationException("No eligible recipients are available for this promotion.");
 
                 var description = metadata.GetValueOrDefault("description") ?? string.Empty;
-                var sent = await _notificationsRepository.SendServicePromotionPushAsync(
+                sent = await _notificationsRepository.SendServicePromotionPushAsync(
                     providerId, serviceId, recipients.Select(x => x.id), description,
                     validUntil, campaignGuid, Culture, ct);
                 if (sent <= 0)
@@ -392,9 +397,26 @@ public class PaymentController : ApiControllerBase
             {
                 metadata["promotion_dispatch_status"] = "failed";
                 metadata["promotion_dispatch_error"] = ex.Message.Length > 400 ? ex.Message[..400] : ex.Message;
+                if (sent == 0)
+                {
+                    try
+                    {
+                        var refund = await _paymentRepository.RefundPaymentIntentAsync(paidIntent.Id, ct);
+                        metadata["promotion_refund_status"] = "refunded";
+                        metadata["promotion_refund_id"] = refund.Id;
+                        metadata["promotion_dispatch_status"] = "refunded";
+                    }
+                    catch (Exception refundError)
+                    {
+                        metadata["promotion_refund_status"] = "failed";
+                        metadata["promotion_refund_error"] = refundError.Message.Length > 400
+                            ? refundError.Message[..400] : refundError.Message;
+                    }
+                }
                 await _paymentRepository.UpdatePaymentIntentMetadataAsync(paidIntent.Id, metadata, ct);
+                var refunded = string.Equals(metadata.GetValueOrDefault("promotion_refund_status"), "refunded", StringComparison.OrdinalIgnoreCase);
                 return StatusCode(StatusCodes.Status502BadGateway,
-                    new { status = "dispatch_failed", paid = true, campaignId, message = ex.Message });
+                    new { status = refunded ? "refunded" : "dispatch_failed", paid = !refunded, refunded, campaignId, message = ex.Message });
             }
         }
         catch (StripeException ex)
