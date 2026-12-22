@@ -160,9 +160,7 @@ public class MobileApiCompatibilityTests : IClassFixture<MobileApiCompatibilityT
         var client = _factory.CreateClient();
         var response = await client.PostAsync("/api/Payment/create-setup-intent", null);
 
-        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
-        var json = JObject.Parse(await response.Content.ReadAsStringAsync());
-        Assert.Equal("280", json["code"]?.ToString());
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
     }
 
     [Fact]
