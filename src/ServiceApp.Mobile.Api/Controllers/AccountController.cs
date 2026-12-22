@@ -18,19 +18,22 @@ public class AccountController : ApiControllerBase
     private readonly ILegacyIdentityService _identityService;
     private readonly IHomeAccountLookupRepository _homeRepository;
     private readonly IOAuthTokenService _tokenService;
+    private readonly IAppleIdentityTokenValidator _appleTokenValidator;
 
     public AccountController(
         IAccountRepository accountRepository,
         IUserDetailsRepository userDetailsRepository,
         ILegacyIdentityService identityService,
         IHomeAccountLookupRepository homeRepository,
-        IOAuthTokenService tokenService)
+        IOAuthTokenService tokenService,
+        IAppleIdentityTokenValidator appleTokenValidator)
     {
         _accountRepository = accountRepository;
         _userDetailsRepository = userDetailsRepository;
         _identityService = identityService;
         _homeRepository = homeRepository;
         _tokenService = tokenService;
+        _appleTokenValidator = appleTokenValidator;
     }
 
     [HttpGet]
@@ -51,6 +54,41 @@ public class AccountController : ApiControllerBase
 
         var profile = _accountRepository.GetUserData(contactId, Culture);
         return Ok(profile);
+    }
+
+    [HttpPost]
+    [AllowAnonymous]
+    [Route("/api/Account/AppleLogin")]
+    public async Task<IActionResult> AppleLogin([FromBody] string userToken, CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(userToken))
+            return BadRequest(new { code = "608", message = "Apple identity token is missing." });
+
+        System.Security.Claims.ClaimsPrincipal principal;
+        try
+        {
+            principal = await _appleTokenValidator.ValidateAsync(userToken, ct);
+        }
+        catch (InvalidOperationException ex)
+        {
+            return StatusCode((int)HttpStatusCode.ServiceUnavailable, new { code = "503", message = ex.Message });
+        }
+        catch
+        {
+            return Unauthorized(new { code = "401", message = "Apple identity token validation failed." });
+        }
+
+        var email = principal?.FindFirst("email")?.Value;
+        if (string.IsNullOrWhiteSpace(email))
+            return BadRequest(new { code = "608", message = "Apple identity token does not contain an email claim." });
+
+        var user = await _identityService.FindByEmailAsync(email, ct);
+        if (user == null)
+            return StatusCode((int)HttpStatusCode.InternalServerError,
+                new { code = "500", message = "No ServiceApp account is linked to this Apple email. Registration is required." });
+
+        var accountModel = _homeRepository.GetUserCrmAccountType(user.UserName);
+        return Ok(_tokenService.CreateToken(user.Id, user.UserName, accountModel.id));
     }
 
     [HttpGet]
