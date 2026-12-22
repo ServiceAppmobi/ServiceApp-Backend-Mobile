@@ -728,7 +728,7 @@ public class PaymentController : ApiControllerBase
 
         var dispatched = await DispatchPromotionAsync(intent, providerId, campaignId, ct);
         return dispatched
-            ? Ok(new { received = true, status = "promotion_dispatched", campaignId })
+            ? Ok(new { received = true, status = "promotion_processed", campaignId })
             : StatusCode(StatusCodes.Status500InternalServerError, new { received = false, status = "promotion_dispatch_failed", campaignId });
     }
 
