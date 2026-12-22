@@ -386,7 +386,7 @@ public class AccountController : ApiControllerBase
         var info = JsonNode.Parse(await response.Content.ReadAsStringAsync(ct));
         var issuer = info?["iss"]?.GetValue<string>();
         var aud = info?["aud"]?.GetValue<string>();
-        var audiences = (_configuration["Google:Audiences"] ?? _configuration["GoogleAudience"] ?? _configuration["GoogleAppId"] ?? "")
+        var audiences = (_configuration["Google:Audiences"] ?? _configuration["GoogleAudience"] ?? _configuration["GoogleAppId"] ?? "678055923177-jn1ttmiriookng3cm6jvfuqtj0goofrs.apps.googleusercontent.com")
             .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
         if ((issuer != "accounts.google.com" && issuer != "https://accounts.google.com")
             || string.IsNullOrWhiteSpace(aud) || !audiences.Contains(aud, StringComparer.Ordinal)
@@ -416,7 +416,7 @@ public class AccountController : ApiControllerBase
         var debugResponse = await http.GetAsync(debugUrl, ct);
         if (!debugResponse.IsSuccessStatusCode) return Unauthorized(new { code = "610", message = "Facebook token is invalid." });
         var debug = JsonNode.Parse(await debugResponse.Content.ReadAsStringAsync(ct))?["data"];
-        if (debug?["is_valid"]?.GetValue<bool>() != true || debug?["app_id"]?.ToString() != appId)
+        if (debug?["is_valid"]?.GetValue<bool>() != true || !string.Equals(debug?["app_id"]?.ToString(), appId.Trim(), StringComparison.Ordinal))
             return Unauthorized(new { code = "610", message = "Facebook token was not issued for this application." });
         if (long.TryParse(debug?["expires_at"]?.ToString(), out var expiry) && expiry > 0
             && DateTimeOffset.FromUnixTimeSeconds(expiry) <= DateTimeOffset.UtcNow)
