@@ -203,6 +203,32 @@ public class PaymentController : ApiControllerBase
 
     [HttpPost]
     [ApiAuthorize]
+    [Route("/api/Payment/create-setup-intent")]
+    public async Task<IActionResult> CreateSetupIntent(CancellationToken ct)
+    {
+        if (!TryGetProviderContact(out var contactId))
+            return ErrorResponse(CommonConsts.E501, HttpStatusCode.Unauthorized);
+
+        var customerId = await EnsureStripeCustomerAsync(contactId, ct);
+        if (string.IsNullOrWhiteSpace(customerId))
+            return StatusCode(StatusCodes.Status502BadGateway, new { message = "Could not create a Stripe customer for this account." });
+
+        var setupIntent = await _paymentRepository.CreateSetupIntentAsync(customerId, ct);
+        var ephemeralKey = await _paymentRepository.CreateEphemeralKeyAsync(customerId, ct);
+        return Ok(new
+        {
+            setupIntentId = setupIntent.Id,
+            clientSecret = setupIntent.ClientSecret,
+            setupIntentClientSecret = setupIntent.ClientSecret,
+            customerId,
+            ephemeralKey,
+            ephemeralKeySecret = ephemeralKey,
+            publishableKey = _configuration["AppSettings:StripePublishableKey"] ?? _configuration["Stripe:PublishableKey"]
+        });
+    }
+
+    [HttpPost]
+    [ApiAuthorize]
     [Route("/api/Account/CreditCard")]
     public IActionResult AddLegacyCreditCard()
     {
