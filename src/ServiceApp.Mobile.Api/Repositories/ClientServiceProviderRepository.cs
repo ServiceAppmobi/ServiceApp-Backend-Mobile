@@ -73,51 +73,199 @@ public class ClientOrderRepository : IClientOrderRepository
             },
             TopCount = 50
         };
-        if (accepted.HasValue)
-            query.Criteria.AddCondition("new_potwierdzenieprzyjeciazlecenia", ConditionOperator.Equal, accepted.Value);
+        if (accepted == true)
+            query.Criteria.AddCondition("new_potwierdzenieprzyjeciazlecenia", ConditionOperator.Equal, true);
+        else if (accepted == false)
+            query.Criteria.AddFilter(new FilterExpression(LogicalOperator.Or)
+            {
+                Conditions =
+                {
+                    new ConditionExpression("new_potwierdzenieprzyjeciazlecenia", ConditionOperator.Null),
+                    new ConditionExpression("new_potwierdzenieprzyjeciazlecenia", ConditionOperator.Equal, false)
+                }
+            });
         query.AddOrder("createdon", OrderType.Descending);
 
         return service.RetrieveMultiple(query).Entities.Select(e => MapOrder(service, e)).ToList();
     }
 
+    private static BaseOperationResult ClientFailure(string code, string message) =>
+        new(false, new ErrorMessage { Code = code, Message = message });
+
     public BaseOperationResult SetDatesAndIssueDescription(Guid contactId, OrderRealizationDateRequest request)
     {
+        var start = request.StartDateTime ?? request.RealizationDate;
+        var end = request.EndDateTime;
+        var issueDescription = request.IssueDescription ?? request.Description;
+        if (!start.HasValue)
+            return ClientFailure(CommonConsts.E252, "Start date is required.");
+        if (!end.HasValue || end.Value <= start.Value)
+            return ClientFailure(CommonConsts.E202, "End date must be later than start date.");
+
         var service = _crmFactory.CreateOrganizationService();
-        var entity = new Entity("new_zlecenieuslugi", request.OrderId);
-        if (request.RealizationDate.HasValue) entity["new_datarozpoczeciazlecenia"] = request.RealizationDate.Value;
-        service.Update(entity);
+        Entity order;
+        try { order = service.Retrieve("new_zlecenieuslugi", request.OrderId,
+            new ColumnSet("new_uslugazleconaprzez", "new_potwierdzenieprzyjeciazlecenia", "statuscode")); }
+        catch { return ClientFailure(CommonConsts.E039, "The service request cannot be updated."); }
+
+        if (order.GetAttributeValue<EntityReference>("new_uslugazleconaprzez")?.Id != contactId ||
+            order.GetAttributeValue<bool?>("new_potwierdzenieprzyjeciazlecenia") == true ||
+            order.GetAttributeValue<OptionSetValue>("statuscode")?.Value != 1)
+            return ClientFailure(CommonConsts.E039, "The service request cannot be updated.");
+
+        service.Update(new Entity("new_zlecenieuslugi", request.OrderId)
+        {
+            ["new_datarozpoczeciazlecenia"] = start.Value,
+            ["new_datazakonczeniazlecenia"] = end.Value
+        });
+
+        var issue = service.RetrieveMultiple(new QueryExpression("annotation")
+        {
+            ColumnSet = new ColumnSet("notetext"),
+            TopCount = 1,
+            Criteria = new FilterExpression
+            {
+                Conditions =
+                {
+                    new ConditionExpression("objectid", ConditionOperator.Equal, request.OrderId),
+                    new ConditionExpression("subject", ConditionOperator.Equal, "Opis problemu")
+                }
+            }
+        }).Entities.FirstOrDefault();
+
+        if (issue == null && !string.IsNullOrWhiteSpace(issueDescription))
+        {
+            service.Create(new Entity("annotation")
+            {
+                ["objectid"] = new EntityReference("new_zlecenieuslugi", request.OrderId),
+                ["subject"] = "Opis problemu",
+                ["notetext"] = issueDescription
+            });
+        }
+        else if (issue != null && string.IsNullOrWhiteSpace(issueDescription))
+        {
+            service.Delete("annotation", issue.Id);
+        }
+        else if (issue != null)
+        {
+            service.Update(new Entity("annotation", issue.Id) { ["notetext"] = issueDescription });
+        }
+
         return new BaseOperationResult(true);
     }
 
     public BaseOperationResult SetOrderOpinion(Guid contactId, OrderOpinionRequest request)
     {
         var service = _crmFactory.CreateOrganizationService();
-        var entity = new Entity("new_zlecenieuslugi", request.OrderId);
+        Entity order;
+        try { order = service.Retrieve("new_zlecenieuslugi", request.OrderId,
+            new ColumnSet("statuscode", "new_uslugazleconaprzez", "new_firmaprzyjmujacazlecenie")); }
+        catch { return ClientFailure(CommonConsts.E039, "The completed service request was not found."); }
+
+        if (order.GetAttributeValue<OptionSetValue>("statuscode")?.Value != 100000000 ||
+            order.GetAttributeValue<EntityReference>("new_uslugazleconaprzez")?.Id != contactId)
+            return ClientFailure(CommonConsts.E039, "Only your completed service requests can be rated.");
+
+        var existing = service.RetrieveMultiple(new QueryExpression("new_opiniaklienta")
+        {
+            ColumnSet = new ColumnSet(false),
+            TopCount = 1,
+            Criteria = new FilterExpression
+            {
+                Conditions = { new ConditionExpression("new_zlecenieuslugi", ConditionOperator.Equal, request.OrderId) }
+            }
+        }).Entities.FirstOrDefault();
+        if (existing != null)
+            return ClientFailure(CommonConsts.E253, "An opinion has already been submitted for this request.");
+
         var crmRating = ToCrmRating(request.Rating);
-        if (crmRating != null) entity["new_zadowoleniezuslugi"] = crmRating;
-        service.Update(entity);
-        return new BaseOperationResult(true);
+        if (crmRating == null)
+            return ClientFailure(CommonConsts.E502, "Rating must be between 0 and 5.");
+
+        var customer = service.Retrieve("contact", contactId, new ColumnSet("firstname", "lastname"));
+        var companyRef = order.GetAttributeValue<EntityReference>("new_firmaprzyjmujacazlecenie");
+        var opinion = new Entity("new_opiniaklienta")
+        {
+            ["new_zlecenieuslugi"] = new EntityReference("new_zlecenieuslugi", request.OrderId),
+            ["new_poziomzadowolenia"] = crmRating,
+            ["new_firma"] = companyRef,
+            ["new_name"] = string.Join(" ", new[]
+            {
+                customer.GetAttributeValue<string>("firstname"),
+                customer.GetAttributeValue<string>("lastname")
+            }.Where(x => !string.IsNullOrWhiteSpace(x))),
+            ["new_kontakt"] = new EntityReference("contact", contactId)
+        };
+        var opinionId = service.Create(opinion);
+
+        if (!string.IsNullOrWhiteSpace(request.Opinion))
+        {
+            service.Create(new Entity("annotation")
+            {
+                ["objectid"] = new EntityReference("new_opiniaklienta", opinionId),
+                ["notetext"] = request.Opinion
+            });
+        }
+
+        var providerContactId = Guid.Empty;
+        if (companyRef != null)
+        {
+            var provider = service.Retrieve("account", companyRef.Id, new ColumnSet("primarycontactid"));
+            providerContactId = provider.GetAttributeValue<EntityReference>("primarycontactid")?.Id ?? Guid.Empty;
+        }
+        return new BaseOperationResult(true, new ErrorMessage { Message = providerContactId.ToString() });
     }
 
     public BaseOperationResult CloseOrder(Guid contactId, Guid orderId)
     {
         var service = _crmFactory.CreateOrganizationService();
-        var entity = new Entity("new_zlecenieuslugi", orderId)
-        {
-            ["statuscode"] = new OptionSetValue(100000000) // Closed
-        };
-        service.Update(entity);
+        Entity order;
+        try { order = service.Retrieve("new_zlecenieuslugi", orderId,
+            new ColumnSet("new_uslugazleconaprzez", "new_potwierdzenieprzyjeciazlecenia",
+                "new_firmaprzyjmujacazlecenie", "statuscode")); }
+        catch { return ClientFailure(CommonConsts.E039, "The service request cannot be closed."); }
+
+        var status = order.GetAttributeValue<OptionSetValue>("statuscode")?.Value;
+        if (order.GetAttributeValue<EntityReference>("new_uslugazleconaprzez")?.Id != contactId ||
+            order.GetAttributeValue<bool?>("new_potwierdzenieprzyjeciazlecenia") != true ||
+            order.GetAttributeValue<EntityReference>("new_firmaprzyjmujacazlecenie") == null ||
+            status == 100000000 || status == 100000001)
+            return ClientFailure(CommonConsts.E039, "The service request cannot be closed.");
+
+        service.Update(new Entity("new_zlecenieuslugi", orderId) { ["statuscode"] = new OptionSetValue(100000000) });
+        var updated = service.Retrieve("new_zlecenieuslugi", orderId, new ColumnSet("modifiedon"));
+        var modifiedOn = updated.GetAttributeValue<DateTime?>("modifiedon");
+        if (modifiedOn.HasValue)
+            service.Update(new Entity("new_zlecenieuslugi", orderId) { ["new_datazamknieciazlecenia"] = modifiedOn.Value });
         return new BaseOperationResult(true);
     }
 
     public BaseOperationResult DeletePendingOrder(Guid contactId, Guid orderId)
     {
         var service = _crmFactory.CreateOrganizationService();
-        var entity = new Entity("new_zlecenieuslugi", orderId)
+        Entity order;
+        try { order = service.Retrieve("new_zlecenieuslugi", orderId,
+            new ColumnSet("new_uslugazleconaprzez", "new_potwierdzenieprzyjeciazlecenia", "statuscode")); }
+        catch { return ClientFailure(CommonConsts.E039, "The pending service request cannot be deleted."); }
+
+        var status = order.GetAttributeValue<OptionSetValue>("statuscode")?.Value;
+        if (order.GetAttributeValue<EntityReference>("new_uslugazleconaprzez")?.Id != contactId ||
+            order.GetAttributeValue<bool?>("new_potwierdzenieprzyjeciazlecenia") == true ||
+            status == 100000000 || status == 100000001)
+            return ClientFailure(CommonConsts.E039, "The pending service request cannot be deleted.");
+
+        service.Update(new Entity("new_zlecenieuslugi", orderId) { ["statuscode"] = new OptionSetValue(100000001) });
+        var infos = service.RetrieveMultiple(new QueryExpression("new_z")
         {
-            ["statuscode"] = new OptionSetValue(100000001) // Deleted
-        };
-        service.Update(entity);
+            ColumnSet = new ColumnSet(false),
+            Criteria = new FilterExpression
+            {
+                Conditions = { new ConditionExpression("new_informacjawysanadofirmid", ConditionOperator.Equal, orderId) }
+            }
+        }).Entities;
+        foreach (var info in infos)
+            service.Update(new Entity("new_z", info.Id) { ["statuscode"] = new OptionSetValue(100000000) });
+
         return new BaseOperationResult(true);
     }
 
