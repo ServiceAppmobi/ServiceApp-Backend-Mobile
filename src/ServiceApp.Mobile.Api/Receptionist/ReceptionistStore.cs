@@ -12,8 +12,8 @@ namespace RoyalApps.Areas.api.Receptionist
 {
     /// <summary>
     /// SQL Server-backed store for AI Receptionist tenants, configs, calls, and bookings.
-    /// Automatically creates tables in DefaultConnection on first access and falls back to
-    /// thread-safe in-memory storage if SQL is unavailable in local dev.
+    /// Validates the existing DefaultConnection schema without changing the database and falls back to
+    /// thread-safe in-memory storage only when SQL is not configured (local dev).
     /// </summary>
     public sealed class ReceptionistStore
     {
@@ -335,104 +335,45 @@ namespace RoyalApps.Areas.api.Receptionist
 
                 try
                 {
+                    // ECS must never create or alter tables in the shared production SQL
+                    // database. Windows remains the schema owner. This read-only probe
+                    // verifies connectivity and that the three existing tables are visible.
                     using (var conn = new SqlConnection(connStr))
                     {
                         conn.Open();
-                        var ddl = @"
-IF OBJECT_ID('dbo.ReceptionistTenants', 'U') IS NULL
-BEGIN
-    CREATE TABLE dbo.ReceptionistTenants (
-        TenantId NVARCHAR(64) NOT NULL PRIMARY KEY,
-        OwnerUserId NVARCHAR(128) NULL,
-        ApiKey NVARCHAR(128) NOT NULL,
-        TwilioNumber NVARCHAR(32) NULL,
-        PlanId NVARCHAR(32) NOT NULL DEFAULT 'free',
-        MinutesUsed INT NOT NULL DEFAULT 0,
-        MinutesLimit INT NOT NULL DEFAULT 15,
-        StripeCustomerId NVARCHAR(128) NULL,
-        StripeSubscriptionId NVARCHAR(128) NULL,
-        PaymentFailed BIT NOT NULL DEFAULT 0,
-        ApnsToken NVARCHAR(256) NULL,
-        FcmToken NVARCHAR(256) NULL,
-        ConfigJson NVARCHAR(MAX) NULL,
-        PaidUntilUtc DATETIME2 NULL,
-        CreatedAtUtc DATETIME2 NOT NULL DEFAULT SYSUTCDATETIME(),
-        UpdatedAtUtc DATETIME2 NOT NULL DEFAULT SYSUTCDATETIME()
-    );
-    CREATE INDEX IX_ReceptionistTenants_Owner ON dbo.ReceptionistTenants(OwnerUserId);
-    CREATE INDEX IX_ReceptionistTenants_Twilio ON dbo.ReceptionistTenants(TwilioNumber);
-END
-
-IF COL_LENGTH('dbo.ReceptionistTenants', 'PaidUntilUtc') IS NULL
-    ALTER TABLE dbo.ReceptionistTenants ADD PaidUntilUtc DATETIME2 NULL;
-IF COL_LENGTH('dbo.ReceptionistTenants', 'ProcessedStripePaymentIntentIds') IS NULL
-    ALTER TABLE dbo.ReceptionistTenants ADD ProcessedStripePaymentIntentIds NVARCHAR(MAX) NULL;
-IF COL_LENGTH('dbo.ReceptionistTenants', 'HasNativeOneOffPlan') IS NULL
-    ALTER TABLE dbo.ReceptionistTenants ADD HasNativeOneOffPlan BIT NOT NULL CONSTRAINT DF_ReceptionistTenants_HasNativeOneOffPlan DEFAULT (0);
-IF COL_LENGTH('dbo.ReceptionistTenants', 'StripePriceId') IS NULL
-    ALTER TABLE dbo.ReceptionistTenants ADD StripePriceId NVARCHAR(128) NULL;
-IF COL_LENGTH('dbo.ReceptionistTenants', 'SubscriptionStatus') IS NULL
-    ALTER TABLE dbo.ReceptionistTenants ADD SubscriptionStatus NVARCHAR(64) NULL;
-IF COL_LENGTH('dbo.ReceptionistTenants', 'CurrentPeriodEndUtc') IS NULL
-    ALTER TABLE dbo.ReceptionistTenants ADD CurrentPeriodEndUtc DATETIME2 NULL;
-IF COL_LENGTH('dbo.ReceptionistTenants', 'CancelAtPeriodEnd') IS NULL
-    ALTER TABLE dbo.ReceptionistTenants ADD CancelAtPeriodEnd BIT NOT NULL DEFAULT 0;
-IF COL_LENGTH('dbo.ReceptionistTenants', 'Country') IS NULL
-    ALTER TABLE dbo.ReceptionistTenants ADD Country NVARCHAR(8) NULL;
-IF COL_LENGTH('dbo.ReceptionistTenants', 'Region') IS NULL
-    ALTER TABLE dbo.ReceptionistTenants ADD Region NVARCHAR(16) NULL;
-IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = 'IX_ReceptionistTenants_StripeSubscription' AND object_id = OBJECT_ID('dbo.ReceptionistTenants'))
-    CREATE INDEX IX_ReceptionistTenants_StripeSubscription ON dbo.ReceptionistTenants(StripeSubscriptionId);
-IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = 'IX_ReceptionistTenants_StripeCustomer' AND object_id = OBJECT_ID('dbo.ReceptionistTenants'))
-    CREATE INDEX IX_ReceptionistTenants_StripeCustomer ON dbo.ReceptionistTenants(StripeCustomerId);
-
-IF OBJECT_ID('dbo.ReceptionistCalls', 'U') IS NULL
-BEGIN
-    CREATE TABLE dbo.ReceptionistCalls (
-        CallId NVARCHAR(64) NOT NULL PRIMARY KEY,
-        TenantId NVARCHAR(64) NOT NULL,
-        CallerName NVARCHAR(128) NOT NULL,
-        CallerPhone NVARCHAR(64) NULL,
-        ServiceName NVARCHAR(256) NULL,
-        StartedAtUtc DATETIME2 NOT NULL DEFAULT SYSUTCDATETIME(),
-        DateLabel NVARCHAR(128) NULL,
-        Status NVARCHAR(32) NOT NULL DEFAULT 'answered',
-        DurationSeconds INT NOT NULL DEFAULT 0,
-        Summary NVARCHAR(MAX) NULL,
-        CalendarNote NVARCHAR(512) NULL,
-        RecordingUrl NVARCHAR(512) NULL,
-        TranscriptJson NVARCHAR(MAX) NULL
-    );
-    CREATE INDEX IX_ReceptionistCalls_Tenant ON dbo.ReceptionistCalls(TenantId, StartedAtUtc DESC);
-END
-
-IF OBJECT_ID('dbo.ReceptionistBookings', 'U') IS NULL
-BEGIN
-    CREATE TABLE dbo.ReceptionistBookings (
-        BookingId NVARCHAR(64) NOT NULL PRIMARY KEY,
-        TenantId NVARCHAR(64) NOT NULL,
-        CallerName NVARCHAR(128) NOT NULL,
-        CallerPhone NVARCHAR(64) NOT NULL,
-        CallerEmail NVARCHAR(128) NULL,
-        StartsAtIso NVARCHAR(64) NOT NULL,
-        Mode NVARCHAR(32) NOT NULL DEFAULT 'ai_phone',
-        Status NVARCHAR(32) NOT NULL DEFAULT 'confirmed',
-        Notes NVARCHAR(MAX) NULL,
-        CreatedAtUtc DATETIME2 NOT NULL DEFAULT SYSUTCDATETIME()
-    );
-    CREATE INDEX IX_ReceptionistBookings_Tenant ON dbo.ReceptionistBookings(TenantId, CreatedAtUtc DESC);
-END";
-                        using (var cmd = new SqlCommand(ddl, conn))
+                        const string schemaProbe = @"
+SELECT TOP (0) * FROM dbo.ReceptionistTenants;
+SELECT TOP (0) * FROM dbo.ReceptionistCalls;
+SELECT TOP (0) * FROM dbo.ReceptionistBookings;";
+                        using (var cmd = new SqlCommand(schemaProbe, conn))
                         {
                             cmd.CommandTimeout = SqlCommandTimeoutSeconds;
-                            cmd.ExecuteNonQuery();
+                            using (var reader = cmd.ExecuteReader())
+                            {
+                                while (reader.NextResult()) { }
+                            }
                         }
                     }
                     _sqlAvailable = true;
+                    Log.Info("ReceptionistStore: SQL connectivity and existing schema probe succeeded (read-only).");
+                }
+                catch (SqlException ex)
+                {
+                    Log.Error(ex, "ReceptionistStore: read-only SQL schema probe failed; store unavailable until retry.");
+                    // NLog is not guaranteed to have a file/console target in the
+                    // Linux container. Write a sanitized SQL diagnostic to stderr,
+                    // which ECS captures in CloudWatch. Never log the connection string.
+                    Console.Error.WriteLine(
+                        "ReceptionistStore SQL failure: Number={0}; State={1}; Class={2}; Message={3}",
+                        ex.Number, ex.State, ex.Class, ex.Message);
+                    _sqlAvailable = false;
                 }
                 catch (Exception ex)
                 {
-                    Log.Error(ex, "ReceptionistStore: SQL schema initialization failed; store unavailable until retry.");
+                    Log.Error(ex, "ReceptionistStore: read-only SQL schema probe failed; store unavailable until retry.");
+                    Console.Error.WriteLine(
+                        "ReceptionistStore initialization failure: Type={0}; Message={1}",
+                        ex.GetType().FullName, ex.Message);
                     _sqlAvailable = false;
                 }
                 finally
