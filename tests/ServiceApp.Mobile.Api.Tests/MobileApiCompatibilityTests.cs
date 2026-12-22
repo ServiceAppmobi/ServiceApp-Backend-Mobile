@@ -297,6 +297,7 @@ public class MobileApiCompatibilityTests : IClassFixture<MobileApiCompatibilityT
         public AcceptanceOrderState GetAcceptanceState(Guid contactId, Guid orderId) =>
             new() { Found = true, BelongsToProvider = true, PaymentRequired = false };
         public List<OpenRequestMapPin> GetOpenRequestsMap(Guid providerContactId) => new();
+        public List<OpenRequestMapPin> GetOpenRequestsMap(Guid providerContactId) => new();
     }
 
     private sealed class FakeCheckoutRepository : ICheckoutRepository
