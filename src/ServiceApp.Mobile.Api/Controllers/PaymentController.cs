@@ -102,9 +102,20 @@ public class PaymentController : ApiControllerBase
     [HttpGet]
     [ApiAuthorize]
     [Route("/api/Payment/info-credit-card")]
-    public IActionResult GetPriceInfo()
+    public async Task<IActionResult> GetPriceInfo(CancellationToken ct)
     {
-        return Ok(new { currency = "eur" });
+        var details = _userDetailsRepository.GetByUserId(UserId);
+        if (details == null || !Guid.TryParse(details.UserIdCrm, out var contactId))
+            return ErrorResponse(CommonConsts.E515, HttpStatusCode.Unauthorized);
+
+        var profile = _accountRepository.GetUserData(contactId, Culture);
+        if (profile == null || string.IsNullOrWhiteSpace(profile.Country))
+            return ErrorResponse(CommonConsts.E560, HttpStatusCode.BadRequest);
+
+        var result = await _paymentRepository.GetPriceInfoAsync(profile.Country, profile.StripeCustomerId, ct);
+        return result == null
+            ? ErrorResponse(CommonConsts.E560, HttpStatusCode.BadRequest)
+            : Ok(result);
     }
 
     [HttpGet]
