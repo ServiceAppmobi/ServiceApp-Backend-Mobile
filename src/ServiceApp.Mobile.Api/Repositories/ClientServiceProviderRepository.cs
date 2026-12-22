@@ -77,7 +77,7 @@ public class ClientOrderRepository : IClientOrderRepository
             query.Criteria.AddCondition("new_potwierdzenieprzyjeciazlecenia", ConditionOperator.Equal, accepted.Value);
         query.AddOrder("createdon", OrderType.Descending);
 
-        return service.RetrieveMultiple(query).Entities.Select(MapOrder).ToList();
+        return service.RetrieveMultiple(query).Entities.Select(e => MapOrder(service, e)).ToList();
     }
 
     public BaseOperationResult SetDatesAndIssueDescription(Guid contactId, OrderRealizationDateRequest request)
@@ -125,15 +125,23 @@ public class ClientOrderRepository : IClientOrderRepository
     {
         var serviceRef = e.GetAttributeValue<EntityReference>("new_rodzajuslugi") ?? e.GetAttributeValue<EntityReference>("new_typuslugi");
         var providerRef = e.GetAttributeValue<EntityReference>("new_firmaprzyjmujacazlecenie") ?? e.GetAttributeValue<EntityReference>("new_uslugodawca");
+        var customerRef = e.GetAttributeValue<EntityReference>("new_uslugazleconaprzez");
         var countryRef = e.GetAttributeValue<EntityReference>("new_panstwo");
         var startDt = e.GetAttributeValue<DateTime?>("new_datarozpoczeciazlecenia") ?? e.GetAttributeValue<DateTime?>("new_datarealizacji");
         var endDt = e.GetAttributeValue<DateTime?>("new_datazakonczeniazlecenia");
         var closedDt = e.GetAttributeValue<DateTime?>("new_datazamknieciazlecenia");
-        var street = e.GetAttributeValue<string>("new_ulica");
-        var fullAddress = e.GetAttributeValue<string>("new_adres");
-        var number = e.GetAttributeValue<string>("new_numer");
-        var city = e.GetAttributeValue<string>("new_miejscowosc");
-        var postal = e.GetAttributeValue<string>("new_kodpocztowy");
+        var streetRef = e.GetAttributeValue<EntityReference>("new_ulica");
+        var numberRef = e.GetAttributeValue<EntityReference>("new_numerbudynku");
+        var cityRef = e.GetAttributeValue<EntityReference>("new_miejscowosc");
+        var postalRef = e.GetAttributeValue<EntityReference>("new_kodpocztowy");
+        var street = streetRef?.Name ?? e.GetAttributeValue<string>("new_ulica");
+        var number = e.GetAttributeValue<string>("new_numer") ?? numberRef?.Name;
+        var city = cityRef?.Name ?? e.GetAttributeValue<string>("new_miejscowosc");
+        var postal = postalRef?.Name ?? e.GetAttributeValue<string>("new_kodpocztowy");
+        var fullAddress = e.GetAttributeValue<string>("new_lokalizacjazgps") ?? e.GetAttributeValue<string>("new_adres");
+        var latitude = ParseCoordinate(e.GetAttributeValue<string>("new_latgeo"));
+        var longitude = ParseCoordinate(e.GetAttributeValue<string>("new_lnggeo"));
+        var issueDescription = e.GetAttributeValue<string>("new_opis");
 
         return new OrderSummaryModel
         {
@@ -152,13 +160,57 @@ public class ClientOrderRepository : IClientOrderRepository
             countryId = countryRef?.Id.ToString(),
             Subject = e.GetAttributeValue<string>("new_name"),
             Address = !string.IsNullOrWhiteSpace(fullAddress) ? fullAddress : $"{street} {number}, {city}".Trim(' ', ','),
-            Description = e.GetAttributeValue<string>("new_opis"),
+            Description = issueDescription,
+            issueDescription = issueDescription,
+            lat = latitude,
+            lng = longitude,
+            paymentStarted = e.GetAttributeValue<bool?>("new_rozpoczeta_platnosc"),
+            customerId = customerRef?.Id,
             IsPaid = e.GetAttributeValue<bool?>("new_oplacone") == true,
             CreatedOn = e.GetAttributeValue<DateTime?>("createdon"),
             RealizationDate = startDt,
             StatusCode = e.GetAttributeValue<OptionSetValue>("statuscode")?.Value,
             rating = FromCrmRating(e.GetAttributeValue<OptionSetValue>("new_zadowoleniezuslugi"))
         };
+    }
+
+    internal static OrderSummaryModel MapOrder(IOrganizationService service, Entity e)
+    {
+        var model = MapOrder(e);
+        var annotations = service.RetrieveMultiple(new QueryExpression("annotation")
+        {
+            ColumnSet = new ColumnSet("subject", "notetext", "documentbody", "filename"),
+            Criteria = new FilterExpression
+            {
+                Conditions = { new ConditionExpression("objectid", ConditionOperator.Equal, e.Id) }
+            },
+            TopCount = 100
+        }).Entities;
+
+        var issue = annotations.FirstOrDefault(a =>
+            string.Equals(a.GetAttributeValue<string>("subject"), "Issue Description", StringComparison.OrdinalIgnoreCase));
+        if (issue != null)
+        {
+            model.issueDescription = issue.GetAttributeValue<string>("notetext");
+            model.Description = model.issueDescription;
+        }
+
+        model.photos = annotations
+            .Where(a => !string.IsNullOrWhiteSpace(a.GetAttributeValue<string>("documentbody")))
+            .Select(a => a.GetAttributeValue<string>("documentbody"))
+            .ToList();
+
+        var customerRef = e.GetAttributeValue<EntityReference>("new_uslugazleconaprzez");
+        if (customerRef != null)
+        {
+            var customer = service.Retrieve("contact", customerRef.Id,
+                new ColumnSet("firstname", "lastname", "mobilephone"));
+            model.name = customer.GetAttributeValue<string>("firstname");
+            model.lastname = customer.GetAttributeValue<string>("lastname");
+            model.phone = customer.GetAttributeValue<string>("mobilephone");
+        }
+
+        return model;
     }
 
     private static int FromCrmRating(OptionSetValue val) => val?.Value switch
@@ -281,7 +333,7 @@ public class ServiceRepository : IServiceRepository
         var service = _crmFactory.CreateOrganizationService();
         var entity = service.Retrieve("new_zlecenieuslugi", orderId,
             new ColumnSet("new_zlecenieuslugiid", "new_name", "new_opis", "new_adres", "createdon", "new_datarealizacji", "statuscode", "new_poziomzadowolenia", "new_opinia", "new_oplacone"));
-        return ClientOrderRepository.MapOrder(entity);
+        return ClientOrderRepository.MapOrder(service, entity);
     }
 
     public ServiceProviderSummaryModel GetServiceProvider(Guid providerId)
@@ -308,7 +360,7 @@ public class ServiceRepository : IServiceRepository
             }
         };
         query.AddOrder("createdon", OrderType.Descending);
-        return service.RetrieveMultiple(query).Entities.Select(ClientOrderRepository.MapOrder).ToList();
+        return service.RetrieveMultiple(query).Entities.Select(e => ClientOrderRepository.MapOrder(service, e)).ToList();
     }
 
     public List<ServiceProviderSummaryModel> GetServiceProviders(Guid contactId, GetCompaniesModel request)
@@ -613,7 +665,7 @@ public class ProviderOrderRepository : IProviderOrderRepository
                     && (infoAccepted == false || (infoAccepted == true && paymentStarted == true));
 
                 if (stillPending)
-                    pending.Add(ClientOrderRepository.MapOrder(order));
+                    pending.Add(ClientOrderRepository.MapOrder(service, order));
             }
 
             return pending.OrderByDescending(x => x.CreatedOn).ToList();
@@ -639,7 +691,7 @@ public class ProviderOrderRepository : IProviderOrderRepository
             query.Criteria.AddCondition("new_panstwo", ConditionOperator.NotNull);
 
         query.AddOrder("new_datarozpoczeciazlecenia", OrderType.Descending);
-        return service.RetrieveMultiple(query).Entities.Select(ClientOrderRepository.MapOrder).ToList();
+        return service.RetrieveMultiple(query).Entities.Select(e => ClientOrderRepository.MapOrder(service, e)).ToList();
     }
 
     public OrderSummaryModel GetOrderDetails(Guid orderId)
