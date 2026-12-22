@@ -22,11 +22,11 @@ public interface IClientOrderRepository
 
 public interface IServiceRepository
 {
-    Guid RegisterServiceRequest(Guid contactId, RegisterServiceModel request);
+    Task<Guid> RegisterServiceRequestAsync(Guid contactId, RegisterServiceModel request, CancellationToken ct = default);
     OrderSummaryModel GetServiceRequest(Guid orderId);
     ServiceProviderSummaryModel GetServiceProvider(Guid providerId);
     List<OrderSummaryModel> GetServiceProviderOpinions(Guid providerId);
-    List<ServiceProviderSummaryModel> GetServiceProviders(Guid contactId, GetCompaniesModel request);
+    Task<List<ServiceProviderSummaryModel>> GetServiceProvidersAsync(Guid contactId, GetCompaniesModel request, CancellationToken ct = default);
     List<ServiceGroupModel> GetServicesGroups(CultureInfo culture);
     List<ServiceIdModel> GetServices(Guid? groupId, CultureInfo culture);
 }
@@ -455,13 +455,70 @@ public class ClientOrderRepository : IClientOrderRepository
 public class ServiceRepository : IServiceRepository
 {
     private readonly ICrmClientFactory _crmFactory;
+    private readonly IConfiguration _configuration;
+    private readonly IHttpClientFactory _httpClientFactory;
 
-    public ServiceRepository(ICrmClientFactory crmFactory) => _crmFactory = crmFactory;
+    public ServiceRepository(ICrmClientFactory crmFactory, IConfiguration configuration, IHttpClientFactory httpClientFactory)
+    {
+        _crmFactory = crmFactory;
+        _configuration = configuration;
+        _httpClientFactory = httpClientFactory;
+    }
 
-    public Guid RegisterServiceRequest(Guid contactId, RegisterServiceModel request)
+    public async Task<Guid> RegisterServiceRequestAsync(Guid contactId, RegisterServiceModel request, CancellationToken ct = default)
     {
         var service = _crmFactory.CreateOrganizationService();
         var subject = service.Retrieve("subject", request.ServiceTypeId, new ColumnSet("title"));
+
+        var placeTypeText = request.PlaceType;
+        var latitude = request.Latitude;
+        var longitude = request.Longitude;
+        Guid? countryId = Guid.TryParse(request.countryId, out var parsedCountry) ? parsedCountry : null;
+        Guid? cityId = null;
+        Guid? streetId = null;
+        Guid? postalId = null;
+        string number = request.number;
+
+        if (placeTypeText == "100000001")
+        {
+            var user = service.Retrieve("contact", contactId,
+                new ColumnSet("new_latgeo", "new_lnggeo", "new_ulica", "new_miejscowosc", "new_kodpocztowy", "new_budynek", "new_kraj"));
+            latitude ??= CrmValueHelpers.ParseCoordinate(user.GetAttributeValue<string>("new_latgeo"));
+            longitude ??= CrmValueHelpers.ParseCoordinate(user.GetAttributeValue<string>("new_lnggeo"));
+            streetId = user.GetAttributeValue<EntityReference>("new_ulica")?.Id;
+            cityId = user.GetAttributeValue<EntityReference>("new_miejscowosc")?.Id;
+            postalId = user.GetAttributeValue<EntityReference>("new_kodpocztowy")?.Id;
+            countryId ??= user.GetAttributeValue<EntityReference>("new_kraj")?.Id;
+            number ??= user.GetAttributeValue<string>("new_budynek");
+        }
+        else
+        {
+            cityId = CreateNamedLookup(service, "new_miejscowosc", request.city);
+            postalId = CreateNamedLookup(service, "new_kodpocztowy", request.postalCode);
+            streetId = CreateNamedLookup(service, "new_ulica", request.street);
+        }
+
+        if (!latitude.HasValue || !longitude.HasValue)
+        {
+            if (placeTypeText == "100000000")
+            {
+                var point = await GeocodeAddressAsync(service, countryId, request.street, request.number,
+                    request.postalCode, request.city, ct);
+                latitude = point?.Latitude;
+                longitude = point?.Longitude;
+            }
+        }
+
+        if (!latitude.HasValue || !longitude.HasValue ||
+            !double.IsFinite(latitude.Value) || !double.IsFinite(longitude.Value) ||
+            latitude.Value is < -90 or > 90 || longitude.Value is < -180 or > 180)
+            throw new InvalidOperationException("The service request location could not be resolved.");
+
+        var address = string.Join(", ", new[] {
+            string.Join(" ", new[] { request.street, number }.Where(x => !string.IsNullOrWhiteSpace(x))),
+            request.postalCode, request.city
+        }.Where(x => !string.IsNullOrWhiteSpace(x)));
+
         var order = new Entity("new_zlecenieuslugi")
         {
             ["new_rodzajuslugi"] = new EntityReference("subject", request.ServiceTypeId),
@@ -469,36 +526,57 @@ public class ServiceRepository : IServiceRepository
             ["new_uslugazleconaprzez"] = new EntityReference("contact", contactId),
             ["new_usugaprzyjetaprzez"] = new EntityReference("contact", contactId),
             ["new_potwierdzenieprzyjeciazlecenia"] = false,
+            ["new_latgeo"] = latitude.Value.ToString(CultureInfo.InvariantCulture),
+            ["new_lnggeo"] = longitude.Value.ToString(CultureInfo.InvariantCulture),
             ["statuscode"] = new OptionSetValue(1)
         };
-
-        if (!string.IsNullOrWhiteSpace(request.Address))
-            order["new_lokalizacjazgps"] = request.Address;
-        if (request.Latitude is double latitude && double.IsFinite(latitude) && latitude is >= -90 and <= 90)
-            order["new_latgeo"] = latitude.ToString(CultureInfo.InvariantCulture);
-        if (request.Longitude is double longitude && double.IsFinite(longitude) && longitude is >= -180 and <= 180)
-            order["new_lnggeo"] = longitude.ToString(CultureInfo.InvariantCulture);
-        if (int.TryParse(request.PlaceType, NumberStyles.Integer, CultureInfo.InvariantCulture, out var placeType))
+        if (countryId.HasValue) order["new_panstwo"] = new EntityReference("new_panstwo", countryId.Value);
+        if (streetId.HasValue) order["new_ulica"] = new EntityReference("new_ulica", streetId.Value);
+        if (cityId.HasValue) order["new_miejscowosc"] = new EntityReference("new_miejscowosc", cityId.Value);
+        if (postalId.HasValue) order["new_kodpocztowy"] = new EntityReference("new_kodpocztowy", postalId.Value);
+        if (!string.IsNullOrWhiteSpace(number)) order["new_numer"] = number;
+        if (!string.IsNullOrWhiteSpace(address)) order["new_lokalizacjazgps"] = address;
+        if (int.TryParse(placeTypeText, NumberStyles.Integer, CultureInfo.InvariantCulture, out var placeType))
             order["new_typlokalicacji"] = new OptionSetValue(placeType);
         var startDate = request.StartDateTime ?? request.RealizationDate;
-        if (startDate.HasValue)
-            order["new_datarozpoczeciazlecenia"] = startDate.Value;
+        if (startDate.HasValue) order["new_datarozpoczeciazlecenia"] = startDate.Value;
+        if (request.EndDateTime.HasValue) order["new_datazakonczeniazlecenia"] = request.EndDateTime.Value;
 
         var orderId = service.Create(order);
-
-        if (!string.IsNullOrWhiteSpace(request.Description))
+        var description = request.issueDescription ?? request.Description;
+        if (!string.IsNullOrWhiteSpace(description))
         {
             service.Create(new Entity("annotation")
             {
                 ["objectid"] = new EntityReference("new_zlecenieuslugi", orderId),
                 ["subject"] = "Opis problemu",
-                ["notetext"] = request.Description
+                ["notetext"] = description
             });
         }
 
-        // Each selected provider receives an active new_z offer record. This
-        // is the legacy CRM relation used by Provider/GetPendingOrders.
-        foreach (var providerContactId in (request.ProviderIds ?? new List<Guid>()).Where(x => x != Guid.Empty).Distinct())
+        foreach (var photo in request.photos ?? new List<string>())
+        {
+            if (string.IsNullOrWhiteSpace(photo)) continue;
+            var base64 = photo.Contains(',') && photo[..photo.IndexOf(',')].Contains("base64", StringComparison.OrdinalIgnoreCase)
+                ? photo[(photo.IndexOf(',') + 1)..] : photo;
+            try { Convert.FromBase64String(base64); }
+            catch (FormatException) { continue; }
+            service.Create(new Entity("annotation")
+            {
+                ["objectid"] = new EntityReference("new_zlecenieuslugi", orderId),
+                ["subject"] = "Service request photo",
+                ["documentbody"] = base64,
+                ["filename"] = $"{Guid.NewGuid():N}.jpg",
+                ["mimetype"] = "image/jpeg"
+            });
+        }
+
+        var providerIds = (request.ProviderIds ?? new List<Guid>())
+            .Concat((request.serviceProviders ?? new List<string>())
+                .Select(x => Guid.TryParse(x, out var id) ? id : Guid.Empty))
+            .Where(x => x != Guid.Empty).Distinct();
+
+        foreach (var providerContactId in providerIds)
         {
             var accountQuery = new QueryExpression("account")
             {
@@ -529,8 +607,7 @@ public class ServiceRepository : IServiceRepository
                     }
                 }
             };
-            if (service.RetrieveMultiple(serviceLinkQuery).Entities.Count == 0)
-                continue;
+            if (service.RetrieveMultiple(serviceLinkQuery).Entities.Count == 0) continue;
 
             service.Create(new Entity("new_z")
             {
@@ -542,11 +619,10 @@ public class ServiceRepository : IServiceRepository
                 ["new_informacjawysanado"] = new EntityReference("account", providerAccount.Id)
             });
         }
-
         return orderId;
     }
 
-    public OrderSummaryModel GetServiceRequest(Guid orderId)
+        public OrderSummaryModel GetServiceRequest(Guid orderId)
     {
         var service = _crmFactory.CreateOrganizationService();
         var entity = service.Retrieve("new_zlecenieuslugi", orderId, new ColumnSet(true));
@@ -613,15 +689,26 @@ public class ServiceRepository : IServiceRepository
         return service.RetrieveMultiple(query).Entities.Select(e => ClientOrderRepository.MapOrder(service, e)).ToList();
     }
 
-    public List<ServiceProviderSummaryModel> GetServiceProviders(Guid contactId, GetCompaniesModel request)
+    public async Task<List<ServiceProviderSummaryModel>> GetServiceProvidersAsync(Guid contactId, GetCompaniesModel request, CancellationToken ct = default)
     {
-        if (request?.ServiceTypeId is not Guid serviceTypeId || serviceTypeId == Guid.Empty)
+        var serviceTypeId = request?.ServiceTypeId;
+        if (!serviceTypeId.HasValue && Guid.TryParse(request?.serviceId, out var parsedServiceId))
+            serviceTypeId = parsedServiceId;
+        if (!serviceTypeId.HasValue || serviceTypeId.Value == Guid.Empty)
             return new List<ServiceProviderSummaryModel>();
 
         var service = _crmFactory.CreateOrganizationService();
-        var userLatitude = request.Latitude;
-        var userLongitude = request.Longitude;
-        if (!userLatitude.HasValue || !userLongitude.HasValue)
+        var userLatitude = request.Latitude ?? CrmValueHelpers.ParseCoordinate(request.lat);
+        var userLongitude = request.Longitude ?? CrmValueHelpers.ParseCoordinate(request.lng);
+        if ((!userLatitude.HasValue || !userLongitude.HasValue) && request.placeType == "100000000")
+        {
+            var point = await GeocodeAddressAsync(service,
+                Guid.TryParse(request.countryId, out var countryId) ? countryId : null,
+                request.street, request.number, request.postalCode, request.city, ct);
+            userLatitude = point?.Latitude;
+            userLongitude = point?.Longitude;
+        }
+        if ((!userLatitude.HasValue || !userLongitude.HasValue) && request.placeType != "100000002")
         {
             var user = service.Retrieve("contact", contactId, new ColumnSet("new_latgeo", "new_lnggeo"));
             userLatitude = CrmValueHelpers.ParseCoordinate(user.GetAttributeValue<string>("new_latgeo"));
@@ -647,11 +734,10 @@ public class ServiceRepository : IServiceRepository
         };
         var serviceLink = query.AddLink("new_swiadczona_usuga", "accountid", "new_klient", JoinOperator.Inner);
         serviceLink.Columns = new ColumnSet(false);
-        serviceLink.LinkCriteria.AddCondition("new_swiadczona_usluga", ConditionOperator.Equal, serviceTypeId);
+        serviceLink.LinkCriteria.AddCondition("new_swiadczona_usluga", ConditionOperator.Equal, serviceTypeId.Value);
 
         var accounts = service.RetrieveMultiple(query).Entities;
-        if (accounts.Count == 0)
-            return new List<ServiceProviderSummaryModel>();
+        if (accounts.Count == 0) return new List<ServiceProviderSummaryModel>();
 
         var metadata = (RetrieveAttributeResponse)service.Execute(new RetrieveAttributeRequest
         {
@@ -660,8 +746,7 @@ public class ServiceRepository : IServiceRepository
             RetrieveAsIfPublished = true
         });
         var options = ((EnumAttributeMetadata)metadata.AttributeMetadata).OptionSet.Options;
-        var radiusByValue = options
-            .Where(o => o.Value.HasValue)
+        var radiusByValue = options.Where(o => o.Value.HasValue)
             .Select(o => new
             {
                 Value = o.Value.Value,
@@ -677,7 +762,6 @@ public class ServiceRepository : IServiceRepository
             var areaValue = account.GetAttributeValue<OptionSetValue>("new_obszardzialalnosci")?.Value;
             if (!areaValue.HasValue || !radiusByValue.TryGetValue(areaValue.Value, out var providerRadiusKm))
                 continue;
-
             if (request.RadiusKm is double requestedRadius && double.IsFinite(requestedRadius) &&
                 requestedRadius > 0 && requestedRadius <= 1000)
                 providerRadiusKm = Math.Min(providerRadiusKm, requestedRadius);
@@ -685,12 +769,8 @@ public class ServiceRepository : IServiceRepository
             var contactRef = account.GetAttributeValue<EntityReference>("primarycontactid");
             Entity contact;
             if (contactRef != null)
-            {
-                contact = service.Retrieve("contact", contactRef.Id,
-                    new ColumnSet("new_latgeo", "new_lnggeo", "mobilephone", "emailaddress1"));
-            }
+                contact = service.Retrieve("contact", contactRef.Id, new ColumnSet("new_latgeo", "new_lnggeo", "mobilephone", "emailaddress1"));
             else
-            {
                 contact = service.RetrieveMultiple(new QueryExpression("contact")
                 {
                     ColumnSet = new ColumnSet("new_latgeo", "new_lnggeo", "mobilephone", "emailaddress1"),
@@ -704,17 +784,13 @@ public class ServiceRepository : IServiceRepository
                         }
                     }
                 }).Entities.FirstOrDefault();
-            }
             if (contact == null) continue;
+
             var providerLatitude = CrmValueHelpers.ParseCoordinate(contact.GetAttributeValue<string>("new_latgeo"));
             var providerLongitude = CrmValueHelpers.ParseCoordinate(contact.GetAttributeValue<string>("new_lnggeo"));
-            if (!providerLatitude.HasValue || !providerLongitude.HasValue)
-                continue;
-
-            var distanceKm = CrmValueHelpers.DistanceKm(userLatitude.Value, userLongitude.Value,
-                providerLatitude.Value, providerLongitude.Value);
-            if (distanceKm > providerRadiusKm)
-                continue;
+            if (!providerLatitude.HasValue || !providerLongitude.HasValue) continue;
+            var distanceKm = CrmValueHelpers.DistanceKm(userLatitude.Value, userLongitude.Value, providerLatitude.Value, providerLongitude.Value);
+            if (distanceKm > providerRadiusKm) continue;
 
             var ratingRows = service.RetrieveMultiple(new QueryExpression("new_zlecenieuslugi")
             {
@@ -729,10 +805,8 @@ public class ServiceRepository : IServiceRepository
                 },
                 TopCount = 500
             }).Entities;
-            var ratings = ratingRows
-                .Select(x => CrmValueHelpers.FromCrmRating(x.GetAttributeValue<OptionSetValue>("new_zadowoleniezuslugi")))
-                .Where(x => x >= 0)
-                .ToList();
+            var ratings = ratingRows.Select(x => CrmValueHelpers.FromCrmRating(
+                x.GetAttributeValue<OptionSetValue>("new_zadowoleniezuslugi"))).Where(x => x >= 0).ToList();
 
             var street = account.GetAttributeValue<EntityReference>("new_ulica")?.Name;
             var number = account.GetAttributeValue<EntityReference>("new_numerbudynku")?.Name;
@@ -746,21 +820,63 @@ public class ServiceRepository : IServiceRepository
                 Phone = contact.GetAttributeValue<string>("mobilephone"),
                 Email = contact.GetAttributeValue<string>("emailaddress1"),
                 Address = $"{street} {number}, {city}".Trim(' ', ','),
-                Street = street,
-                StreetNumber = number,
-                PostalCode = postal,
-                City = city,
+                Street = street, StreetNumber = number, PostalCode = postal, City = city,
                 Country = account.GetAttributeValue<EntityReference>("new_panstwo")?.Name,
-                DistanceArea = areaValue,
-                Latitude = providerLatitude,
-                Longitude = providerLongitude,
+                DistanceArea = areaValue, Latitude = providerLatitude, Longitude = providerLongitude,
                 AverageRating = ratings.Count == 0 ? 0 : Math.Round(ratings.Average(), 2),
-                RatingsNumber = ratings.Count,
-                Distance = Math.Round(distanceKm * 1000, 0)
+                RatingsNumber = ratings.Count, Distance = Math.Round(distanceKm * 1000, 0)
             });
         }
-
         return results.OrderBy(x => x.Distance).ToList();
+    }
+
+        private static Guid? CreateNamedLookup(IOrganizationService service, string entityName, string value)
+    {
+        if (string.IsNullOrWhiteSpace(value)) return null;
+        var existing = service.RetrieveMultiple(new QueryExpression(entityName)
+        {
+            ColumnSet = new ColumnSet("new_name"),
+            TopCount = 1,
+            Criteria = new FilterExpression
+            {
+                Conditions = { new ConditionExpression("new_name", ConditionOperator.Equal, value.Trim()) }
+            }
+        }).Entities.FirstOrDefault();
+        return existing?.Id ?? service.Create(new Entity(entityName) { ["new_name"] = value.Trim() });
+    }
+
+    private async Task<(double Latitude, double Longitude)?> GeocodeAddressAsync(
+        IOrganizationService service, Guid? countryId, string street, string number,
+        string postalCode, string city, CancellationToken ct)
+    {
+        var apiKey = _configuration["AppSettings:GoogleAPIkey"] ?? _configuration["GoogleAPIkey"];
+        if (string.IsNullOrWhiteSpace(apiKey) || apiKey.Contains("REPLACE_ON_SERVER", StringComparison.OrdinalIgnoreCase))
+            return null;
+        var countryName = countryId.HasValue
+            ? service.Retrieve("new_panstwo", countryId.Value, new ColumnSet("new_name")).GetAttributeValue<string>("new_name")
+            : null;
+        var address = string.Join(", ", new[]
+        {
+            string.Join(" ", new[] { street, number }.Where(x => !string.IsNullOrWhiteSpace(x))),
+            postalCode, city, countryName
+        }.Where(x => !string.IsNullOrWhiteSpace(x)));
+        if (string.IsNullOrWhiteSpace(address)) return null;
+
+        var url = "https://maps.googleapis.com/maps/api/geocode/json?address=" +
+            Uri.EscapeDataString(address) + "&key=" + Uri.EscapeDataString(apiKey);
+        using var response = await _httpClientFactory.CreateClient().GetAsync(url, ct);
+        if (!response.IsSuccessStatusCode) return null;
+        using var document = System.Text.Json.JsonDocument.Parse(await response.Content.ReadAsStringAsync(ct));
+        var root = document.RootElement;
+        if (!root.TryGetProperty("status", out var status) || status.GetString() != "OK" ||
+            !root.TryGetProperty("results", out var results) || results.GetArrayLength() == 0)
+            return null;
+        var location = results[0].GetProperty("geometry").GetProperty("location");
+        var lat = location.GetProperty("lat").GetDouble();
+        var lng = location.GetProperty("lng").GetDouble();
+        if (!double.IsFinite(lat) || !double.IsFinite(lng) || lat is < -90 or > 90 || lng is < -180 or > 180)
+            return null;
+        return (lat, lng);
     }
 
     private static double? ParseRadiusKm(string label)
