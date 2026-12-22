@@ -267,6 +267,20 @@ public class NotificationsRepository : INotificationsRepository
 
     public bool IsServicePromotionPushConfigured()
     {
+        var serviceAccountJson = _configuration["Firebase:ServiceAccountJson"];
+        if (!string.IsNullOrWhiteSpace(serviceAccountJson))
+        {
+            try
+            {
+                _ = GoogleCredential.FromJson(serviceAccountJson);
+                return true;
+            }
+            catch
+            {
+                return false;
+            }
+        }
+
         var path = _configuration["AppSettings:FirebaseCredentialsPath"]
             ?? _configuration["Firebase:CredentialsPath"]
             ?? _configuration["FirebaseCredentialsPath"];
@@ -297,21 +311,31 @@ public class NotificationsRepository : INotificationsRepository
             if (_firebaseMessaging != null)
                 return _firebaseMessaging;
 
-            var path = _configuration["AppSettings:FirebaseCredentialsPath"]
-                ?? _configuration["Firebase:CredentialsPath"]
-                ?? _configuration["FirebaseCredentialsPath"];
-            if (string.IsNullOrWhiteSpace(path) || path.Contains("REPLACE_ON_SERVER", StringComparison.OrdinalIgnoreCase))
-                throw new InvalidOperationException("FirebaseCredentialsPath is not configured.");
+            GoogleCredential credential;
+            var serviceAccountJson = _configuration["Firebase:ServiceAccountJson"];
+            if (!string.IsNullOrWhiteSpace(serviceAccountJson))
+            {
+                credential = GoogleCredential.FromJson(serviceAccountJson);
+            }
+            else
+            {
+                var path = _configuration["AppSettings:FirebaseCredentialsPath"]
+                    ?? _configuration["Firebase:CredentialsPath"]
+                    ?? _configuration["FirebaseCredentialsPath"];
+                if (string.IsNullOrWhiteSpace(path) || path.Contains("REPLACE_ON_SERVER", StringComparison.OrdinalIgnoreCase))
+                    throw new InvalidOperationException("Firebase service-account JSON or credentials path is not configured.");
 
-            var fullPath = Path.IsPathRooted(path) ? path : Path.Combine(AppContext.BaseDirectory, path);
-            if (!File.Exists(fullPath))
-                throw new FileNotFoundException("Firebase service-account credentials file was not found.", fullPath);
+                var fullPath = Path.IsPathRooted(path) ? path : Path.Combine(AppContext.BaseDirectory, path);
+                if (!File.Exists(fullPath))
+                    throw new FileNotFoundException("Firebase service-account credentials file was not found.", fullPath);
+                credential = GoogleCredential.FromFile(fullPath);
+            }
 
             FirebaseApp app;
             try { app = FirebaseApp.DefaultInstance; }
             catch (InvalidOperationException) { app = null; }
             if (app == null)
-                app = FirebaseApp.Create(new AppOptions { Credential = GoogleCredential.FromFile(fullPath) });
+                app = FirebaseApp.Create(new AppOptions { Credential = credential });
             _firebaseMessaging = FirebaseMessaging.GetMessaging(app);
             return _firebaseMessaging;
         }
