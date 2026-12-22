@@ -1,0 +1,34 @@
+# Parallel .NET 10 API — operational prerequisites
+
+This branch is intentionally kept separate from the live service. Do not switch the ECS service until the checks below are complete.
+
+## Firebase / Android promotion delivery
+
+The API accepts the Firebase Admin service-account JSON from the configuration key `Firebase:ServiceAccountJson` (ECS environment/secret name: `Firebase__ServiceAccountJson`). The value must be the full service-account JSON for Firebase project `service-app-d0fbe`. Store it in AWS Secrets Manager; never commit it to this repository or put it in ordinary task-definition environment values.
+
+The existing legacy Windows WebService has a valid service-account JSON under its application `App_Data/service-firebase.json`. The parallel ECS task currently does not have this credential. After the secret is created, add it as a Secrets Manager reference in a new task-definition revision and run a test task before changing the ECS service.
+
+Until the secret is present and validated, the promotion policy correctly reports delivery unavailable and does not create a payment.
+
+## iOS push delivery is a separate prerequisite
+
+The current iOS registration code sends the raw APNs device token and the iOS project does not include Firebase Messaging or a bundled `GoogleService-Info.plist`. The .NET 10 promotion sender currently sends FCM messages, so it must not treat raw APNs tokens as FCM registration tokens.
+
+Promotion audience selection therefore counts only active Android FCM registrations. iOS recipients are excluded rather than being charged for a notification the server cannot deliver.
+
+To enable iOS promotion pushes, choose and configure one complete path:
+- Firebase Messaging on iOS, including a registered iOS Firebase app, `GoogleService-Info.plist`, the Firebase Messaging SDK, and registration of the FCM token; or
+- direct APNs delivery with an APNs authentication key (.p8), Key ID, Team ID, bundle ID, and production environment.
+
+The old Windows configuration's APNs certificate file is only a 52-byte placeholder and its password is not configured; it is not usable as an APNs credential.
+
+## SQL arrival-state storage
+
+Arrival GPS updates use the existing `dbo.ServiceAppArrivalState` table in `izarzadcaprod2`; no new database or schema migration is required. The endpoint verifies that the authenticated provider owns an accepted, active order, rejects simulated/stale/low-accuracy fixes, and stores the latest fix in the existing JSON state row. SQL upsert syntax was smoke-tested inside a transaction that was rolled back.
+
+## Current production boundary
+
+- ECS service remains on task definition revision 10.
+- Revision 11 was registered only to remove the obsolete Braintree environment variable; the service was not updated.
+- No production traffic was switched.
+- Braintree code and package references are removed from this branch. Stripe remains the active payment integration.
