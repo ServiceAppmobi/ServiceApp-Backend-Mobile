@@ -241,3 +241,13 @@ public sealed class ArrivalLocationRequest
     public DateTimeOffset? CapturedUtc { get; set; }
     public bool Mock { get; set; }
 }
+
+public sealed class NearbyPartnerMapPin
+{
+    public Guid id { get; set; }
+    public string name { get; set; }
+    public double lat { get; set; }
+    public double lng { get; set; }
+    public int openFrom { get; set; } = 0;
+    public int openTo { get; set; } = 24;
+}
