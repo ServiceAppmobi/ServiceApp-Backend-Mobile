@@ -252,7 +252,10 @@ public class MobileApiCompatibilityTests : IClassFixture<MobileApiCompatibilityT
             return Task.FromResult<LegacyIdentityUser?>(null);
         }
 
-        public Task<LegacyIdentityUser?> FindByNameAsync(string userName, CancellationToken ct = default) => Task.FromResult<LegacyIdentityUser?>(null);
+        public Task<LegacyIdentityUser?> FindByNameAsync(string userName, CancellationToken ct = default) =>
+            Task.FromResult<LegacyIdentityUser?>(userName == "appleuser"
+                ? new LegacyIdentityUser { Id = "apple-user-guid", UserName = "appleuser", Email = "apple@example.com", PasswordHash = _validHash }
+                : null);
         public Task<LegacyIdentityUser?> FindByEmailAsync(string email, CancellationToken ct = default) =>
             Task.FromResult<LegacyIdentityUser?>(string.Equals(email, "apple@example.com", StringComparison.OrdinalIgnoreCase)
                 ? new LegacyIdentityUser { Id = "apple-user-guid", UserName = "appleuser", Email = email, PasswordHash = _validHash }
@@ -269,7 +272,10 @@ public class MobileApiCompatibilityTests : IClassFixture<MobileApiCompatibilityT
     private sealed class FakeUserDetailsRepository : IUserDetailsRepository
     {
         public AspNetUserDetails GetByUserId(string userId) => null;
-        public AspNetUserDetails GetByLoginOrEmail(string login, string email) => null;
+        public AspNetUserDetails GetByLoginOrEmail(string login, string email) =>
+            string.Equals(email, "apple@example.com", StringComparison.OrdinalIgnoreCase)
+                ? new AspNetUserDetails { UserId = "apple-user-guid", UserIdCrm = "apple-contact-guid", UserName = "appleuser", UserEmail = email }
+                : null;
     }
 
     private sealed class FakeAppleIdentityTokenValidator : IAppleIdentityTokenValidator
@@ -279,7 +285,11 @@ public class MobileApiCompatibilityTests : IClassFixture<MobileApiCompatibilityT
             if (identityToken != "valid-apple-token")
                 return Task.FromResult<ClaimsPrincipal?>(null);
 
-            var identity = new ClaimsIdentity(new[] { new Claim("email", "apple@example.com") }, "Apple");
+            var identity = new ClaimsIdentity(new[]
+            {
+                new Claim("email", "apple@example.com"),
+                new Claim("email_verified", "true")
+            }, "Apple");
             return Task.FromResult<ClaimsPrincipal?>(new ClaimsPrincipal(identity));
         }
     }
