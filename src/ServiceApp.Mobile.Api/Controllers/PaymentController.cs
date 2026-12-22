@@ -201,6 +201,33 @@ public class PaymentController : ApiControllerBase
             new { message = "Stripe webhook processing is not enabled on this parallel API." });
     }
 
+    [HttpPost]
+    [ApiAuthorize]
+    [Route("/api/Account/CreditCard")]
+    public IActionResult AddLegacyCreditCard()
+    {
+        // The legacy screen posts raw PAN/CVV to the API. Do not accept or
+        // persist raw card data; new cards must be tokenized by Stripe SDK.
+        return StatusCode(StatusCodes.Status501NotImplemented,
+            new { message = "Raw card details are not accepted. Add a card through the secure Stripe payment flow." });
+    }
+
+    [HttpDelete]
+    [ApiAuthorize]
+    [Route("/api/Account/CreditCard")]
+    public async Task<IActionResult> DeleteLegacyCreditCard(CancellationToken ct)
+    {
+        if (!TryGetProviderContact(out var contactId))
+            return ErrorResponse(CommonConsts.E501, HttpStatusCode.Unauthorized);
+
+        var customerId = await EnsureStripeCustomerAsync(contactId, ct);
+        if (string.IsNullOrWhiteSpace(customerId))
+            return StatusCode(StatusCodes.Status502BadGateway, new { message = "Could not load the Stripe customer for this account." });
+
+        await _paymentRepository.DeleteFirstPaymentMethodAsync(customerId, ct);
+        return NoContent();
+    }
+
     [HttpGet]
     [ApiAuthorize]
     [Route("/api/Payment/list-payment-methods")]
