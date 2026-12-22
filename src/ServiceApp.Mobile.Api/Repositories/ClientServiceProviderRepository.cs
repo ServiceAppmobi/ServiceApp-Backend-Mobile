@@ -219,8 +219,6 @@ public class ServiceRepository : IServiceRepository
                 }
             }
         };
-        if (accepted.HasValue)
-            query.Criteria.AddCondition("new_uslugodawca", accepted.Value ? ConditionOperator.Equal : ConditionOperator.Null, accountId);
         query.AddOrder("createdon", OrderType.Descending);
         return service.RetrieveMultiple(query).Entities.Select(ClientOrderRepository.MapOrder).ToList();
     }
@@ -361,6 +359,8 @@ public class ProviderOrderRepository : IProviderOrderRepository
             },
             TopCount = 50
         };
+        if (accepted.HasValue)
+            query.Criteria.AddCondition("new_uslugodawca", accepted.Value ? ConditionOperator.Equal : ConditionOperator.Null, filterAccountId);
         query.AddOrder("createdon", OrderType.Descending);
         return service.RetrieveMultiple(query).Entities.Select(ClientOrderRepository.MapOrder).ToList();
     }
