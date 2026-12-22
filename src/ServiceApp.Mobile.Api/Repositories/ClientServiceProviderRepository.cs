@@ -415,12 +415,32 @@ public class ProviderOrderRepository : IProviderOrderRepository
         return ClientOrderRepository.MapOrder(entity);
     }
 
-    public BaseOperationResult AcceptOrder(Guid accountId, Guid orderId)
+    public BaseOperationResult AcceptOrder(Guid contactId, Guid orderId)
     {
         var service = _crmFactory.CreateOrganizationService();
+
+        // The authenticated provider mapping stores the CRM contact id in UserIdCrm.
+        // Resolve its related account before writing the account lookup on the order.
+        var accountQuery = new QueryExpression("account")
+        {
+            ColumnSet = new ColumnSet("accountid"),
+            TopCount = 1,
+            Criteria = new FilterExpression
+            {
+                Conditions = { new ConditionExpression("primarycontactid", ConditionOperator.Equal, contactId) }
+            }
+        };
+        var account = service.RetrieveMultiple(accountQuery).Entities.FirstOrDefault();
+        if (account == null)
+            return new BaseOperationResult(false);
+
+        var current = service.Retrieve("new_zlecenieuslugi", orderId, new ColumnSet("new_uslugodawca", "statuscode"));
+        if (current.GetAttributeValue<EntityReference>("new_uslugodawca") != null)
+            return new BaseOperationResult(false);
+
         var entity = new Entity("new_zlecenieuslugi", orderId)
         {
-            ["new_uslugodawca"] = new EntityReference("account", accountId),
+            ["new_uslugodawca"] = new EntityReference("account", account.Id),
             ["statuscode"] = new OptionSetValue(1)
         };
         service.Update(entity);
