@@ -29,6 +29,7 @@ public interface IServiceRepository
     Task<List<ServiceProviderSummaryModel>> GetServiceProvidersAsync(Guid contactId, GetCompaniesModel request, CancellationToken ct = default);
     List<ServiceGroupModel> GetServicesGroups(CultureInfo culture);
     List<ServiceIdModel> GetServices(Guid? groupId, CultureInfo culture);
+    List<PromotionRecipientModel> GetPromotionRecipients(Guid providerContactId, double radiusKilometers, int? maxRecipients = null);
 }
 
 public interface IProviderOrderRepository
@@ -472,6 +473,59 @@ public class ServiceRepository : IServiceRepository
         _crmFactory = crmFactory;
         _configuration = configuration;
         _httpClientFactory = httpClientFactory;
+    }
+
+    public List<PromotionRecipientModel> GetPromotionRecipients(Guid providerContactId, double radiusKilometers, int? maxRecipients = null)
+    {
+        var radius = Math.Clamp(double.IsFinite(radiusKilometers) ? radiusKilometers : 10d, 0d, 1000d);
+        var service = _crmFactory.CreateOrganizationService();
+        var provider = service.Retrieve("contact", providerContactId, new ColumnSet("new_latgeo", "new_lnggeo"));
+        var providerLat = CrmValueHelpers.ParseCoordinate(provider.GetAttributeValue<string>("new_latgeo"));
+        var providerLng = CrmValueHelpers.ParseCoordinate(provider.GetAttributeValue<string>("new_lnggeo"));
+        if (!providerLat.HasValue || !providerLng.HasValue ||
+            providerLat.Value is < -90 or > 90 || providerLng.Value is < -180 or > 180)
+            return new List<PromotionRecipientModel>();
+
+        var contacts = service.RetrieveMultiple(new QueryExpression("contact")
+        {
+            ColumnSet = new ColumnSet("contactid", "firstname", "lastname", "new_miejscowosc", "new_latgeo", "new_lnggeo"),
+            Criteria = new FilterExpression
+            {
+                Conditions =
+                {
+                    new ConditionExpression("contactid", ConditionOperator.NotEqual, providerContactId),
+                    new ConditionExpression("new_latgeo", ConditionOperator.NotNull),
+                    new ConditionExpression("new_lnggeo", ConditionOperator.NotNull)
+                }
+            },
+            TopCount = 5000
+        }).Entities;
+
+        var recipients = new List<PromotionRecipientModel>();
+        foreach (var contact in contacts)
+        {
+            var lat = CrmValueHelpers.ParseCoordinate(contact.GetAttributeValue<string>("new_latgeo"));
+            var lng = CrmValueHelpers.ParseCoordinate(contact.GetAttributeValue<string>("new_lnggeo"));
+            if (!lat.HasValue || !lng.HasValue || lat.Value is < -90 or > 90 || lng.Value is < -180 or > 180)
+                continue;
+            var distance = CrmValueHelpers.DistanceKm(providerLat.Value, providerLng.Value, lat.Value, lng.Value);
+            if (distance > radius) continue;
+            recipients.Add(new PromotionRecipientModel
+            {
+                id = contact.Id,
+                displayName = string.Join(" ", new[]
+                {
+                    contact.GetAttributeValue<string>("firstname"),
+                    contact.GetAttributeValue<string>("lastname")
+                }.Where(x => !string.IsNullOrWhiteSpace(x))),
+                city = contact.GetAttributeValue<EntityReference>("new_miejscowosc")?.Name ?? string.Empty,
+                distanceKilometers = Math.Round(distance, 1, MidpointRounding.AwayFromZero)
+            });
+        }
+
+        IEnumerable<PromotionRecipientModel> ordered = recipients.OrderBy(x => x.distanceKilometers);
+        if (maxRecipients is > 0) ordered = ordered.Take(Math.Min(maxRecipients.Value, 5000));
+        return ordered.ToList();
     }
 
     public async Task<Guid> RegisterServiceRequestAsync(Guid contactId, RegisterServiceModel request, CancellationToken ct = default)
