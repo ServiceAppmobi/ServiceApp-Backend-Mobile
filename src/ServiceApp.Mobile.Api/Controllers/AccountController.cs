@@ -347,6 +347,107 @@ public class AccountController : ApiControllerBase
         return Ok(new { stripeCustomerId = customerId });
     }
 
+
+    [HttpGet]
+    [ApiAuthorize]
+    [Route("/api/Account/GetApartmentsList")]
+    public IActionResult GetApartmentsList()
+    {
+        var userDetail = _userDetailsRepository.GetByUserId(UserId);
+        if (userDetail == null || !Guid.TryParse(userDetail.UserIdCrm, out var contactId))
+            return ErrorResponse(CommonConsts.E501, HttpStatusCode.Unauthorized);
+        return Ok(_accountRepository.GetUserApartmentsList(contactId));
+    }
+
+    [HttpGet]
+    [ApiAuthorize]
+    [Route("/api/Account/GetHomeScreenData")]
+    public IActionResult GetHomeScreenData([FromQuery] string apartmentId)
+    {
+        var userDetail = _userDetailsRepository.GetByUserId(UserId);
+        if (userDetail == null || !Guid.TryParse(userDetail.UserIdCrm, out var contactId))
+            return ErrorResponse(CommonConsts.E501, HttpStatusCode.Unauthorized);
+        if (!Guid.TryParse(apartmentId, out var parsedApartmentId))
+            return ErrorResponse(CommonConsts.E502, HttpStatusCode.BadRequest);
+        try { return Ok(_accountRepository.GetHomeScreenData(contactId, parsedApartmentId)); }
+        catch (UnauthorizedAccessException) { return Unauthorized(); }
+        catch (Microsoft.Xrm.Sdk.OrganizationServiceFault) { return NotFound(); }
+    }
+
+    [HttpPost]
+    [AllowAnonymous]
+    [Route("/api/Account/GoogleLogin")]
+    public async Task<IActionResult> GoogleLogin([FromBody] string userToken, CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(userToken)) return BadRequest();
+        using var http = new HttpClient();
+        var response = await http.GetAsync("https://oauth2.googleapis.com/tokeninfo?id_token=" + Uri.EscapeDataString(userToken.Trim()), ct);
+        if (!response.IsSuccessStatusCode) return Unauthorized(new { code = "510", message = "Google token is invalid." });
+        var info = JsonNode.Parse(await response.Content.ReadAsStringAsync(ct));
+        var issuer = info?["iss"]?.GetValue<string>();
+        var aud = info?["aud"]?.GetValue<string>();
+        var audiences = (_configuration["Google:Audiences"] ?? _configuration["GoogleAudience"] ?? _configuration["GoogleAppId"] ?? "")
+            .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        if ((issuer != "accounts.google.com" && issuer != "https://accounts.google.com")
+            || string.IsNullOrWhiteSpace(aud) || !audiences.Contains(aud, StringComparer.Ordinal)
+            || !string.Equals(info?["email_verified"]?.ToString(), "true", StringComparison.OrdinalIgnoreCase))
+            return Unauthorized(new { code = "510", message = "Google identity could not be verified for this application." });
+        if (!long.TryParse(info?["exp"]?.ToString(), out var exp) || DateTimeOffset.FromUnixTimeSeconds(exp) <= DateTimeOffset.UtcNow)
+            return Unauthorized(new { code = "510", message = "Google identity token has expired." });
+        var email = info?["email"]?.GetValue<string>();
+        if (string.IsNullOrWhiteSpace(email)) return BadRequest(new { code = "608", message = "Verified email is missing." });
+        return await CreateSocialLoginResponse(email, info?["given_name"]?.ToString(), info?["family_name"]?.ToString(),
+            info?["picture"]?.ToString(), info?["locale"]?.ToString(), ct);
+    }
+
+    [HttpPost]
+    [AllowAnonymous]
+    [Route("/api/Account/FacebookLogin")]
+    public async Task<IActionResult> FacebookLogin([FromBody] string userToken, CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(userToken)) return BadRequest();
+        var appId = _configuration["Facebook:AppId"] ?? _configuration["FacebookAppId"];
+        var appSecret = _configuration["Facebook:AppSecret"] ?? _configuration["FacebookSecret"];
+        if (string.IsNullOrWhiteSpace(appId) || string.IsNullOrWhiteSpace(appSecret))
+            return StatusCode((int)HttpStatusCode.ServiceUnavailable, new { code = "610", message = "Facebook login is not configured on the server." });
+        using var http = new HttpClient();
+        var debugUrl = "https://graph.facebook.com/debug_token?input_token=" + Uri.EscapeDataString(userToken.Trim())
+            + "&access_token=" + Uri.EscapeDataString(appId.Trim() + "|" + appSecret.Trim());
+        var debugResponse = await http.GetAsync(debugUrl, ct);
+        if (!debugResponse.IsSuccessStatusCode) return Unauthorized(new { code = "610", message = "Facebook token is invalid." });
+        var debug = JsonNode.Parse(await debugResponse.Content.ReadAsStringAsync(ct))?["data"];
+        if (debug?["is_valid"]?.GetValue<bool>() != true || debug?["app_id"]?.ToString() != appId)
+            return Unauthorized(new { code = "610", message = "Facebook token was not issued for this application." });
+        if (long.TryParse(debug?["expires_at"]?.ToString(), out var expiry) && expiry > 0
+            && DateTimeOffset.FromUnixTimeSeconds(expiry) <= DateTimeOffset.UtcNow)
+            return Unauthorized(new { code = "610", message = "Facebook token has expired." });
+        var meResponse = await http.GetAsync("https://graph.facebook.com/me?fields=email,first_name,last_name,locale,picture.type(large)&access_token=" + Uri.EscapeDataString(userToken.Trim()), ct);
+        if (!meResponse.IsSuccessStatusCode) return Unauthorized(new { code = "610", message = "Facebook profile could not be verified." });
+        var me = JsonNode.Parse(await meResponse.Content.ReadAsStringAsync(ct));
+        var email = me?["email"]?.GetValue<string>();
+        if (string.IsNullOrWhiteSpace(email)) return BadRequest(new { code = "608", message = "Facebook did not provide an email address." });
+        return await CreateSocialLoginResponse(email, me?["first_name"]?.ToString(), me?["last_name"]?.ToString(),
+            me?["picture"]?["data"]?["url"]?.ToString(), me?["locale"]?.ToString(), ct);
+    }
+
+    private async Task<IActionResult> CreateSocialLoginResponse(string email, string firstName, string lastName,
+        string picture, string locale, CancellationToken ct)
+    {
+        var details = _userDetailsRepository.GetByLoginOrEmail(null, email);
+        if (details == null || string.IsNullOrWhiteSpace(details.UserName))
+            return BadRequest(new { code = "214", message = "No ServiceApp account is linked to this email." });
+        var user = await _identityService.FindByNameAsync(details.UserName, ct);
+        if (user == null) return BadRequest(new { code = "214", message = "ServiceApp account could not be found." });
+        var account = _homeRepository.GetUserCrmAccountType(user.UserName);
+        var token = _tokenService.CreateToken(user.Id, user.UserName, account.id);
+        return Ok(new SocialTokenResponseModel
+        {
+            AccessToken = token.AccessToken, TokenType = token.TokenType, ExpiresIn = token.ExpiresIn,
+            UserName = token.UserName, AccountTypeId = token.AccountTypeId, Issued = token.Issued, Expires = token.Expires,
+            Email = email, FirstName = firstName, LastName = lastName, ProfileImage = picture, Locale = locale
+        });
+    }
+
     [HttpGet]
     [ApiAuthorize]
     public IActionResult TokenTest()
