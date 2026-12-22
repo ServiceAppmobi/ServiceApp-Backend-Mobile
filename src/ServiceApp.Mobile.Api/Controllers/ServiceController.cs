@@ -129,6 +129,11 @@ public class ServiceController : ApiControllerBase
     [Route("/GetPromotionRecipients")]
     public IActionResult GetPromotionRecipients([FromQuery] double radius = 10, [FromQuery] int? maxRecipients = null)
     {
-        return Ok(new { radius, maxRecipients, recipients = Array.Empty<object>() });
+        var details = _userDetailsRepository.GetByUserId(UserId);
+        if (details == null || !Guid.TryParse(details.UserIdCrm, out var contactId))
+            return ErrorResponse(CommonConsts.E501, HttpStatusCode.Unauthorized);
+        if (!double.IsFinite(radius) || radius < 0 || radius > 1000 || maxRecipients is < 1 or > 5000)
+            return ErrorResponse(CommonConsts.E502, HttpStatusCode.BadRequest);
+        return Ok(_serviceRepository.GetPromotionRecipients(contactId, radius, maxRecipients));
     }
 }
