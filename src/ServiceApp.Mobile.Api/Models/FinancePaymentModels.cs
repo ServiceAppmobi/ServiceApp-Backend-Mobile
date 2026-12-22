@@ -18,6 +18,69 @@ public class StripePriceInfo
     public string PriceId { get; set; }
     public string Last4 { get; set; }
     public string Brand { get; set; }
+    public string CurrencyCode { get; set; }
+    public long AmountMinor { get; set; }
+}
+
+public class AcceptanceVerifyRequest
+{
+    public Guid Id { get; set; }
+    public string AcceptanceId { get; set; }
+}
+
+public class AcceptancePixRequest
+{
+    public Guid Id { get; set; }
+    public string AcceptanceId { get; set; }
+    public string PayerName { get; set; }
+    public string PayerEmail { get; set; }
+    public string TaxId { get; set; }
+}
+
+public class AcceptanceOrderState
+{
+    public bool Found { get; set; }
+    public bool BelongsToProvider { get; set; }
+    public bool AlreadyAccepted { get; set; }
+    public bool IsUnavailable { get; set; }
+    public bool IsInactive { get; set; }
+    public bool PaymentRequired { get; set; }
+    public string CountryName { get; set; }
+    public Guid AccountId { get; set; }
+}
+
+public class AcceptancePriceInfo
+{
+    public long AmountMinor { get; set; }
+    public string Currency { get; set; }
+    public string ProductId { get; set; }
+    public string PriceId { get; set; }
+    public string CountryName { get; set; }
+}
+
+public class AcceptancePixData
+{
+    public Stripe.PaymentIntent PaymentIntent { get; set; }
+    public string PixCode { get; set; }
+    public string QrImageUrl { get; set; }
+    public long? ExpiresAt { get; set; }
+    public long AmountMinor { get; set; }
+    public string Currency { get; set; }
+}
+
+public class AcceptanceVerifyResult
+{
+    public string Outcome { get; set; }
+    public string Message { get; set; }
+    public string PaymentIntentId { get; set; }
+    public string PaymentIntentStatus { get; set; }
+}
+
+public class AcceptanceCancelResult
+{
+    public bool Success { get; set; }
+    public string Status { get; set; }
+    public string Message { get; set; }
 }
 
 public class RentBalanceModel
