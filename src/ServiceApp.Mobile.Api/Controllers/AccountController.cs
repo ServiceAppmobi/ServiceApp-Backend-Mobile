@@ -105,10 +105,26 @@ public class AccountController : ApiControllerBase
 
     private static string GenerateTemporaryPassword()
     {
-        const string alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
-        return new string(Enumerable.Range(0, 10)
-            .Select(_ => alphabet[RandomNumberGenerator.GetInt32(alphabet.Length)])
-            .ToArray());
+        const string upper = "ABCDEFGHJKLMNPQRSTUVWXYZ";
+        const string lower = "abcdefghijkmnopqrstuvwxyz";
+        const string digits = "23456789";
+        const string symbols = "!@$%*-_";
+        const string alphabet = upper + lower + digits + symbols;
+        var characters = new List<char>
+        {
+            upper[RandomNumberGenerator.GetInt32(upper.Length)],
+            lower[RandomNumberGenerator.GetInt32(lower.Length)],
+            digits[RandomNumberGenerator.GetInt32(digits.Length)],
+            symbols[RandomNumberGenerator.GetInt32(symbols.Length)]
+        };
+        while (characters.Count < 16)
+            characters.Add(alphabet[RandomNumberGenerator.GetInt32(alphabet.Length)]);
+        for (var i = characters.Count - 1; i > 0; i--)
+        {
+            var j = RandomNumberGenerator.GetInt32(i + 1);
+            (characters[i], characters[j]) = (characters[j], characters[i]);
+        }
+        return new string(characters.ToArray());
     }
 
     [HttpPost]
