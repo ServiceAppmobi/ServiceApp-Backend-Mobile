@@ -55,7 +55,8 @@ public class UploadUserPhoto
 
 public class ServiceEnabledResponse
 {
-    public bool ServiceEnabled { get; set; }
+    // Android and iOS legacy clients deserialize this field as "value".
+    public bool Value { get; set; }
 }
 
 public class CreditCard
