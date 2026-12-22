@@ -486,7 +486,7 @@ public class ServiceRepository : IServiceRepository
             providerLat.Value is < -90 or > 90 || providerLng.Value is < -180 or > 180)
             return new List<PromotionRecipientModel>();
 
-        var contacts = service.RetrieveMultiple(new QueryExpression("contact")
+        var contactQuery = new QueryExpression("contact")
         {
             ColumnSet = new ColumnSet("contactid", "firstname", "lastname", "new_miejscowosc", "new_latgeo", "new_lnggeo"),
             Criteria = new FilterExpression
