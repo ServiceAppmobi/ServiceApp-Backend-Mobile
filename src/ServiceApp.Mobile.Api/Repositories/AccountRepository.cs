@@ -361,7 +361,7 @@ public class AccountRepository : IAccountRepository
         if (countryRef == null)
             return response;
 
-        var stripeKey = _configuration["AppSettings:StripeSecretKey"] ?? _configuration["Stripe:SecretKey"];
+        var stripeKey = _configuration["AppSettings:StripeSecretKey"] ?? _configuration["Stripe:SecretKey"] ?? _configuration["StripeSecretKey"];
         if (string.IsNullOrWhiteSpace(stripeKey) || stripeKey.Contains("REPLACE_ON_SERVER", StringComparison.OrdinalIgnoreCase))
             return response;
 
@@ -588,7 +588,7 @@ public class AccountRepository : IAccountRepository
 
     public async Task<string> AddUserToStripeAsync(Guid contactId, CancellationToken ct = default)
     {
-        var stripeKey = _configuration["AppSettings:StripeSecretKey"] ?? _configuration["Stripe:SecretKey"];
+        var stripeKey = _configuration["AppSettings:StripeSecretKey"] ?? _configuration["Stripe:SecretKey"] ?? _configuration["StripeSecretKey"];
         if (string.IsNullOrWhiteSpace(stripeKey) || stripeKey.Contains("REPLACE_ON_SERVER", StringComparison.OrdinalIgnoreCase))
         {
             throw new InvalidOperationException("StripeSecretKey is not configured.");
