@@ -442,8 +442,9 @@ public class ServiceRepository : IServiceRepository
             order["new_typlokalicacji"] = new OptionSetValue(placeType);
         else if (request.Latitude.HasValue && request.Longitude.HasValue)
             order["new_typlokalicacji"] = new OptionSetValue(100000002);
-        if (request.RealizationDate.HasValue)
-            order["new_datarozpoczeciazlecenia"] = request.RealizationDate.Value;
+        var startDate = request.StartDateTime ?? request.RealizationDate;
+        if (startDate.HasValue)
+            order["new_datarozpoczeciazlecenia"] = startDate.Value;
 
         var orderId = service.Create(order);
 
