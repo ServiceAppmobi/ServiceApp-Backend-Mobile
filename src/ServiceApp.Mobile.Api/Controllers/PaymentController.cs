@@ -1280,6 +1280,18 @@ public class PaymentController : ApiControllerBase
             metadata["promotion_notifications_sent"] = sent.ToString(CultureInfo.InvariantCulture);
             metadata["promotion_dispatched_at"] = DateTime.UtcNow.ToString("O", CultureInfo.InvariantCulture);
             await _paymentRepository.UpdatePaymentIntentMetadataAsync(paidIntent.Id, metadata, ct);
+
+            if (!string.IsNullOrWhiteSpace(paidIntent.CustomerId))
+            {
+                var campaignIntents = await _paymentRepository.ListPromotionPaymentIntentsAsync(paidIntent.CustomerId, campaignId.ToString(), ct);
+                foreach (var other in campaignIntents.Where(x => x.Id != paidIntent.Id &&
+                    !string.Equals(x.Status, "succeeded", StringComparison.OrdinalIgnoreCase) &&
+                    !string.Equals(x.Status, "canceled", StringComparison.OrdinalIgnoreCase)))
+                {
+                    try { await _paymentRepository.CancelPaymentIntentAsync(other.Id, ct); }
+                    catch (StripeException) { }
+                }
+            }
             return true;
         }
         catch (Exception ex)
