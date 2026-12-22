@@ -37,14 +37,18 @@ public class CheckoutController : ApiControllerBase
     [HttpPost]
     public IActionResult CreateInvoice([FromBody] BraintreePaymentRequest payment)
     {
-        if (payment == null) return ErrorResponse(CommonConsts.E502, HttpStatusCode.BadRequest);
-        return Ok(new { created = true });
+        // Do not report a successful invoice when no CRM invoice has been created.
+        return StatusCode(StatusCodes.Status501NotImplemented,
+            new { message = "Invoice creation is performed by the verified payment workflow." });
     }
 
     [HttpGet]
     [ApiAuthorize]
     public IActionResult GetBraintreeTransactionHistory([FromQuery] string customerId)
     {
-        return Ok(Array.Empty<object>());
+        if (string.IsNullOrWhiteSpace(customerId))
+            return ErrorResponse(CommonConsts.E502, HttpStatusCode.BadRequest);
+
+        return Ok(_checkoutRepository.SearchTransactions(customerId));
     }
 }
