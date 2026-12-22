@@ -217,14 +217,14 @@ public class PaymentController : ApiControllerBase
     [Route("/api/Account/CreditCard")]
     public async Task<IActionResult> DeleteLegacyCreditCard(CancellationToken ct)
     {
-        if (!TryGetProviderContact(out var contactId))
+        var details = _userDetailsRepository.GetByUserId(UserId);
+        if (details == null || !Guid.TryParse(details.UserIdCrm, out _))
             return ErrorResponse(CommonConsts.E501, HttpStatusCode.Unauthorized);
 
-        var customerId = await EnsureStripeCustomerAsync(contactId, ct);
-        if (string.IsNullOrWhiteSpace(customerId))
-            return StatusCode(StatusCodes.Status502BadGateway, new { message = "Could not load the Stripe customer for this account." });
+        if (string.IsNullOrWhiteSpace(details.StripeCustomerId))
+            return NoContent();
 
-        await _paymentRepository.DeleteFirstPaymentMethodAsync(customerId, ct);
+        await _paymentRepository.DeleteFirstPaymentMethodAsync(details.StripeCustomerId, ct);
         return NoContent();
     }
 
