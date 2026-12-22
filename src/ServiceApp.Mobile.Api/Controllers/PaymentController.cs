@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Net;
+using Newtonsoft.Json.Linq;
 using Stripe;
 using AccountType = RoyalApps.Areas.api.Models.AccountModel.AccountType;
 using Microsoft.Extensions.Configuration;
@@ -422,6 +423,100 @@ public class PaymentController : ApiControllerBase
             }
 
             return Ok(new { status = "canceled", paid = false, campaignId });
+        }
+        catch (StripeException ex)
+        {
+            return StatusCode(StatusCodes.Status502BadGateway, new { status = "error", message = ex.Message });
+        }
+    }
+
+    [HttpPost]
+    [ApiAuthorize(AccountType.ServiceProvider)]
+    [Route("/api/PixPayment/PromotionPix")]
+    public async Task<IActionResult> CreatePromotionPix([FromBody] PromotionPixRequest request, CancellationToken ct)
+    {
+        if (request == null || !Guid.TryParse(request.CampaignId, out var campaignGuid) ||
+            string.IsNullOrWhiteSpace(request.PayerName) ||
+            string.IsNullOrWhiteSpace(request.PayerEmail) || !request.PayerEmail.Contains('@'))
+            return ErrorResponse(CommonConsts.E502, HttpStatusCode.BadRequest);
+
+        var taxId = Regex.Replace(request.TaxId ?? string.Empty, @"[^0-9]", string.Empty);
+        if (taxId.Length is not (11 or 14))
+            return ErrorResponse(CommonConsts.E502, HttpStatusCode.BadRequest);
+        if (!TryGetProviderContact(out var providerId))
+            return ErrorResponse(CommonConsts.E501, HttpStatusCode.Unauthorized);
+
+        var profile = _accountRepository.GetUserData(providerId, Culture);
+        if (profile == null || !string.Equals(profile.Country, "Brazil", StringComparison.OrdinalIgnoreCase))
+            return StatusCode(StatusCodes.Status400BadRequest,
+                new { status = "unsupported_currency", message = "Promotion PIX is only available for Brazilian accounts." });
+
+        var customerId = await EnsureStripeCustomerAsync(providerId, ct);
+        if (string.IsNullOrWhiteSpace(customerId))
+            return StatusCode(StatusCodes.Status502BadGateway, new { status = "error", message = "Stripe customer is not available." });
+
+        try
+        {
+            var intents = await _paymentRepository.ListPromotionPaymentIntentsAsync(customerId, campaignGuid.ToString(), ct);
+            if (intents.Count == 0)
+                return NotFound(new { status = "not_found", campaignId = campaignGuid.ToString() });
+
+            if (intents.Any(x => !x.Metadata.TryGetValue("provider_id", out var owner) || owner != providerId.ToString()))
+                return NotFound(new { status = "not_found", campaignId = campaignGuid.ToString() });
+
+            var succeeded = intents.FirstOrDefault(x => string.Equals(x.Status, "succeeded", StringComparison.OrdinalIgnoreCase));
+            if (succeeded != null)
+                return Ok(new { status = "paid", campaignId = campaignGuid.ToString(), currency = succeeded.Currency, totalAmountMinor = succeeded.Amount });
+
+            var pixIntent = intents.FirstOrDefault(x =>
+                x.Metadata.TryGetValue("method", out var methodName) && methodName == "pix" &&
+                !string.Equals(x.Status, "canceled", StringComparison.OrdinalIgnoreCase));
+            if (pixIntent == null)
+            {
+                var source = intents.FirstOrDefault(x => x.Metadata.TryGetValue("method", out var methodName) && methodName == "card")
+                    ?? intents.FirstOrDefault();
+                if (source == null)
+                    return NotFound(new { status = "not_found", campaignId = campaignGuid.ToString() });
+
+                if (!Guid.TryParse(source.Metadata.GetValueOrDefault("service_id"), out var serviceId) ||
+                    !int.TryParse(source.Metadata.GetValueOrDefault("recipient_count"), NumberStyles.Integer, CultureInfo.InvariantCulture, out var recipientCount) ||
+                    !double.TryParse(source.Metadata.GetValueOrDefault("radius_km"), NumberStyles.Float, CultureInfo.InvariantCulture, out var radiusKm) ||
+                    !DateTime.TryParse(source.Metadata.GetValueOrDefault("valid_until"), CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var validUntil))
+                    return StatusCode(StatusCodes.Status409Conflict, new { status = "campaign_invalid", campaignId = campaignGuid.ToString() });
+
+                if (validUntil <= DateTime.UtcNow)
+                    return StatusCode(StatusCodes.Status409Conflict, new { status = "campaign_expired", campaignId = campaignGuid.ToString() });
+
+                pixIntent = await _paymentRepository.CreatePromotionPixPaymentIntentAsync(
+                    customerId, providerId, campaignGuid.ToString(), serviceId, recipientCount,
+                    radiusKm, source.Amount, source.Currency, source.Metadata.GetValueOrDefault("price_id"),
+                    validUntil, request.PayerName.Trim(), request.PayerEmail.Trim(), taxId,
+                    campaignGuid.ToString() + ":pix", ct);
+            }
+
+            var display = pixIntent.RawJObject?["next_action"]?["pix_display_qr_code"] as JObject;
+            var pixCode = display?["data"]?.Value<string>();
+            var qrImageUrl = display?["image_url_png"]?.Value<string>();
+            var expiresAt = display?["expires_at"]?.Value<long?>();
+            if (string.IsNullOrWhiteSpace(pixCode))
+            {
+                if (string.Equals(pixIntent.Status, "succeeded", StringComparison.OrdinalIgnoreCase))
+                    return Ok(new { status = "paid", campaignId = campaignGuid.ToString(), currency = pixIntent.Currency, totalAmountMinor = pixIntent.Amount });
+                return StatusCode(StatusCodes.Status502BadGateway,
+                    new { status = "pix_unavailable", campaignId = campaignGuid.ToString(), message = "Stripe did not return a PIX QR code." });
+            }
+
+            return Ok(new
+            {
+                status = pixIntent.Status,
+                campaignId = campaignGuid.ToString(),
+                pixCode,
+                qrImageUrl,
+                expiresAt,
+                currency = pixIntent.Currency,
+                totalAmountMinor = pixIntent.Amount,
+                amountMinor = pixIntent.Amount
+            });
         }
         catch (StripeException ex)
         {
