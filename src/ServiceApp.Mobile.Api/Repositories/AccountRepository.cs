@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text.RegularExpressions;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Xrm.Sdk;
 using Microsoft.Xrm.Sdk.Query;
@@ -23,6 +24,8 @@ public interface IAccountRepository
     BaseOperationResult UploadUserPhoto(Guid contactId, string imageBase64);
     BaseOperationResult DeleteUserPhoto(Guid contactId);
     ServiceEnabledResponse GetServiceEnabled(Guid contactId);
+    ServiceAreaResponse GetServiceArea(Guid contactId);
+    BaseOperationResult UpdateServiceArea(Guid contactId, ServiceAreaUpdateRequest request);
     List<EmailMessageModel> GetEmails(Guid contactId);
     BaseOperationResult SendPasswordResetSms(Guid contactId, string login, string email, string newPassword, CultureInfo culture);
     Task<string> AddUserToStripeAsync(Guid contactId, CancellationToken ct = default);
@@ -259,6 +262,90 @@ public class AccountRepository : IAccountRepository
         };
         service.Update(entity);
         return new BaseOperationResult(true);
+    }
+
+    public ServiceAreaResponse GetServiceArea(Guid contactId)
+    {
+        var service = _crmFactory.CreateOrganizationService();
+        var accountId = CrmValueHelpers.ResolveProviderAccountId(service, contactId);
+        if (!accountId.HasValue)
+            return new ServiceAreaResponse();
+
+        var account = service.Retrieve("account", accountId.Value, new ColumnSet("new_obszardzialalnosci"));
+        var selectedValue = account.GetAttributeValue<OptionSetValue>("new_obszardzialalnosci")?.Value;
+        var options = GetServiceAreaOptions(service);
+        var selected = options.FirstOrDefault(x => x.Value == selectedValue);
+        var label = selected?.Label?.UserLocalizedLabel?.Label ??
+            selected?.Label?.LocalizedLabels?.FirstOrDefault()?.Label;
+        var distance = ParseServiceAreaRadius(label);
+
+        return new ServiceAreaResponse
+        {
+            companyBusinessAreaId = selectedValue,
+            distance = distance,
+            radiusKm = distance,
+            label = label
+        };
+    }
+
+    public BaseOperationResult UpdateServiceArea(Guid contactId, ServiceAreaUpdateRequest request)
+    {
+        if (request == null)
+            return new BaseOperationResult(false, new ErrorMessage { Code = CommonConsts.E502, Message = "Service area request is required." });
+
+        var service = _crmFactory.CreateOrganizationService();
+        var accountId = CrmValueHelpers.ResolveProviderAccountId(service, contactId);
+        if (!accountId.HasValue)
+            return new BaseOperationResult(false, new ErrorMessage { Code = CommonConsts.E501, Message = "Provider account was not found." });
+
+        var options = GetServiceAreaOptions(service);
+        var selected = request.companyBusinessAreaId.HasValue
+            ? options.FirstOrDefault(x => x.Value == (int)request.companyBusinessAreaId.Value)
+            : null;
+
+        var requestedRadius = request.distance ?? request.radiusKm;
+        if (selected == null && requestedRadius.HasValue &&
+            double.IsFinite(requestedRadius.Value) && requestedRadius.Value > 0 && requestedRadius.Value <= 1000)
+        {
+            selected = options
+                .Select(x => new { Option = x, Radius = ParseServiceAreaRadius(x.Label?.UserLocalizedLabel?.Label ?? x.Label?.LocalizedLabels?.FirstOrDefault()?.Label) })
+                .Where(x => x.Radius.HasValue)
+                .OrderBy(x => Math.Abs(x.Radius.Value - requestedRadius.Value))
+                .Select(x => x.Option)
+                .FirstOrDefault();
+        }
+
+        if (selected?.Value == null)
+            return new BaseOperationResult(false, new ErrorMessage { Code = CommonConsts.E502, Message = "Requested service area is not configured in CRM." });
+
+        service.Update(new Entity("account", accountId.Value)
+        {
+            ["new_obszardzialalnosci"] = new OptionSetValue(selected.Value.Value)
+        });
+        return new BaseOperationResult(true);
+    }
+
+    private static OptionSetMetadata GetServiceAreaOptions(IOrganizationService service)
+    {
+        var response = (RetrieveAttributeResponse)service.Execute(new RetrieveAttributeRequest
+        {
+            EntityLogicalName = "account",
+            LogicalName = "new_obszardzialalnosci",
+            RetrieveAsIfPublished = true
+        });
+        return ((EnumAttributeMetadata)response.AttributeMetadata).OptionSet;
+    }
+
+    private static double? ParseServiceAreaRadius(string label)
+    {
+        if (string.IsNullOrWhiteSpace(label))
+            return null;
+        var match = Regex.Match(label, @"([0-9]+(?:[.,][0-9]+)?)");
+        if (!match.Success)
+            return null;
+        var value = match.Groups[1].Value.Replace(',', '.');
+        return double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out var radius)
+            ? radius : null;
     }
 
     public ServiceEnabledResponse GetServiceEnabled(Guid contactId)
