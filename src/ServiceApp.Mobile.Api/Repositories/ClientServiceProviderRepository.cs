@@ -1171,6 +1171,7 @@ public class ProviderOrderRepository : IProviderOrderRepository
         model.postalCode = null;
         model.city = null;
         model.country = null;
+        model.countryId = null;
         model.Address = null;
         model.lat = null;
         model.lng = null;
