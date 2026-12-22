@@ -333,8 +333,13 @@ public class PaymentRepository : IPaymentRepository
         if (string.IsNullOrWhiteSpace(paymentIntentId))
             throw new ArgumentException("PaymentIntent ID is required.", nameof(paymentIntentId));
 
+        var requestOptions = new RequestOptions
+        {
+            IdempotencyKey = "promotion-refund-" + paymentIntentId
+        };
         return await new RefundService(CreateStripeClient()).CreateAsync(
             new RefundCreateOptions { PaymentIntent = paymentIntentId },
+            requestOptions,
             cancellationToken: ct);
     }
 
