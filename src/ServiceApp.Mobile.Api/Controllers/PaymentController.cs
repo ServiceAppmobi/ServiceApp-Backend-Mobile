@@ -195,7 +195,10 @@ public class PaymentController : ApiControllerBase
     [Route("/api/Payment/webhook")]
     public IActionResult StripeWebhook()
     {
-        return Ok(new { received = true });
+        // Never acknowledge a Stripe event until its signature is verified
+        // and the corresponding business operation has been persisted.
+        return StatusCode(StatusCodes.Status501NotImplemented,
+            new { message = "Stripe webhook processing is not enabled on this parallel API." });
     }
 
     [HttpGet]
