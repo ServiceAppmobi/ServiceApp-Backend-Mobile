@@ -193,15 +193,15 @@ public class PaymentRepository : IPaymentRepository
             return true;
 
         var country = NormalizeCountryName(countryName);
-        var countryAliases = country switch
-        {
-            "brazil" or "brasil" => new[] { "brazil" },
-            "poland" or "polska" => new[] { "polska" },
-            "mexico" => new[] { "mexico" },
-            "united states" or "united states of america" or "usa" or "us" => new[] { "usa" },
-            "canada" => new[] { "canada" },
-            _ => new[] { country }
-        };
+        var countryAliases = country.Contains("brazil", StringComparison.Ordinal) ||
+                             country.Contains("brasil", StringComparison.Ordinal) ? new[] { "brazil" } :
+                             country.Contains("poland", StringComparison.Ordinal) ||
+                             country.Contains("polska", StringComparison.Ordinal) ? new[] { "polska" } :
+                             country.Contains("mexico", StringComparison.Ordinal) ? new[] { "mexico" } :
+                             country.Contains("united states", StringComparison.Ordinal) ||
+                             country == "usa" || country == "us" ? new[] { "usa" } :
+                             country.Contains("canada", StringComparison.Ordinal) ? new[] { "canada" } :
+                             new[] { country };
 
         var productName = NormalizeCountryName(product.Name);
         var isPromotion = productName.Contains("service promotion", StringComparison.Ordinal) ||
