@@ -331,7 +331,7 @@ public class AccountRepository : IAccountRepository
                 g => new
                 {
                     From = string.Join(";", g.Where(p => p.Role == 1).Select(p => p.Address).Distinct()),
-                    To = string.Join(";", g.Where(p => p.Role is 2 or 3 or 4).Select(p => p.Address).Distinct())
+                    To = string.Join(";", g.Where(p => p.Role == 2).Select(p => p.Address).Distinct())
                 });
 
         static string ReadPartyText(Entity email, string attribute, string fallback)
