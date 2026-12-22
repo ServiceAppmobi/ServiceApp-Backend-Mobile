@@ -471,7 +471,7 @@ public class ServiceRepository : IServiceRepository
                     Conditions =
                     {
                         new ConditionExpression("primarycontactid", ConditionOperator.Equal, providerContactId),
-                        new ConditionExpression("accountcategorycode", ConditionOperator.Equal, 100000001)
+                        new ConditionExpression("businesstypecode", ConditionOperator.Equal, 100000001)
                     }
                 }
             };
