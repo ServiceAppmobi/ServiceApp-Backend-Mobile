@@ -56,6 +56,9 @@ public class OrderRealizationDateRequest
     public Guid OrderId { get; set; }
     public DateTime? RealizationDate { get; set; }
     public string Description { get; set; }
+    public DateTime? StartDateTime { get; set; }
+    public DateTime? EndDateTime { get; set; }
+    public string IssueDescription { get; set; }
 }
 
 public class OrderOpinionRequest
