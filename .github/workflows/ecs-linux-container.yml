@@ -1,0 +1,88 @@
+name: ECS Linux container validation
+
+on:
+  push:
+    branches:
+      - migration/ecs-linux-readiness
+  pull_request:
+    branches:
+      - migration/legacy-parity-audit
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  dotnet-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    # CI must never inherit production endpoints or credentials from the runner.
+    # Empty/placeholder values force integrations to fail closed unless a test explicitly injects a fake.
+    env:
+      ConnectionStrings__DefaultConnection: ""
+      ConnectionStrings__CrmConnection: "REPLACE_ON_SERVER"
+      AppSettings__StripeSecretKey: "REPLACE_ON_SERVER"
+      Stripe__SecretKey: "REPLACE_ON_SERVER"
+      STRIPE_SECRET_KEY: ""
+      Integrations__Twilio__AccountSid: ""
+      Integrations__Twilio__AuthToken: ""
+      TWILIO_ACCOUNT_SID: ""
+      TWILIO_AUTH_TOKEN: ""
+      GEMINI_API_KEY: ""
+      FIREBASE_CREDENTIALS_PATH: ""
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Install .NET 10 SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - name: Restore
+        run: dotnet restore ServiceApp.Mobile.slnx
+      - name: Build Release
+        run: dotnet build ServiceApp.Mobile.slnx --configuration Release --no-restore
+      - name: Run API tests
+        run: dotnet test tests/ServiceApp.Mobile.Api.Tests/ServiceApp.Mobile.Api.Tests.csproj --configuration Release --no-build --logger "trx;LogFileName=net10-parity-tests.trx"
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: net10-parity-test-results
+          path: '**/net10-parity-tests.trx'
+          if-no-files-found: ignore
+
+  linux-container-smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+      - name: Build .NET 10 Linux image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: ./Dockerfile
+          platforms: linux/amd64
+          load: true
+          push: false
+          tags: serviceapp-mobile-api:ci
+      - name: Run container and verify health endpoint
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker run --detach --name serviceapp-smoke -p 5000:5000 serviceapp-mobile-api:ci
+          cleanup() { docker logs serviceapp-smoke || true; docker rm -f serviceapp-smoke >/dev/null 2>&1 || true; }
+          trap cleanup EXIT
+          for attempt in $(seq 1 30); do
+            if curl --fail --silent http://127.0.0.1:5000/health; then
+              echo
+              echo "Container health endpoint returned HTTP 200."
+              exit 0
+            fi
+            sleep 2
+          done
+          echo "Container did not become healthy within 60 seconds."
+          exit 1

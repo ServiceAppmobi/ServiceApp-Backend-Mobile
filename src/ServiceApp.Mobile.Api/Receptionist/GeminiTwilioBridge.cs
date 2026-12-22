@@ -16,6 +16,70 @@ using Twilio.Types;
 
 namespace RoyalApps.Areas.api.Receptionist
 {
+    /// <summary>Injectable connection boundary for Gemini Live WebSocket sessions.</summary>
+    public interface IGeminiLiveSocketFactory
+    {
+        Task<WebSocket> ConnectAsync(string apiKey, CancellationToken cancellationToken);
+    }
+
+    /// <summary>Production Gemini Live connector backed by ClientWebSocket.</summary>
+    public sealed class GeminiLiveSocketFactory : IGeminiLiveSocketFactory
+    {
+        public async Task<WebSocket> ConnectAsync(string apiKey, CancellationToken cancellationToken)
+        {
+            if (string.IsNullOrWhiteSpace(apiKey)) throw new ArgumentException("Gemini API key is required.", nameof(apiKey));
+            var socket = new ClientWebSocket();
+            try
+            {
+                var uri = new Uri(GeminiLiveHelper.LiveWebSocketBaseUrl + "?key=" + Uri.EscapeDataString(apiKey));
+                await socket.ConnectAsync(uri, cancellationToken).ConfigureAwait(false);
+                return socket;
+            }
+            catch
+            {
+                socket.Dispose();
+                throw;
+            }
+        }
+    }
+
+    /// <summary>Injectable boundary for terminating an active Twilio call.</summary>
+    public interface ITwilioCallControl
+    {
+        Task<int> EndCallAsync(string accountSid, string authToken, string callSid);
+    }
+
+    /// <summary>Production Twilio REST transport. HttpClient is supplied by IHttpClientFactory.</summary>
+    public sealed class TwilioCallControl : ITwilioCallControl
+    {
+        private readonly HttpClient _httpClient;
+
+        public TwilioCallControl(HttpClient httpClient)
+        {
+            _httpClient = httpClient ?? throw new ArgumentNullException(nameof(httpClient));
+            _httpClient.Timeout = TimeSpan.FromSeconds(5);
+        }
+
+        public async Task<int> EndCallAsync(string accountSid, string authToken, string callSid)
+        {
+            if (string.IsNullOrWhiteSpace(accountSid)) throw new ArgumentException("Account SID is required.", nameof(accountSid));
+            if (string.IsNullOrWhiteSpace(authToken)) throw new ArgumentException("Auth token is required.", nameof(authToken));
+            if (string.IsNullOrWhiteSpace(callSid)) throw new ArgumentException("Call SID is required.", nameof(callSid));
+
+            var credentials = Convert.ToBase64String(Encoding.ASCII.GetBytes(accountSid + ":" + authToken));
+            using var request = new HttpRequestMessage(HttpMethod.Post,
+                "https://api.twilio.com/2010-04-01/Accounts/" + Uri.EscapeDataString(accountSid)
+                + "/Calls/" + Uri.EscapeDataString(callSid) + ".json");
+            request.Headers.Authorization = new AuthenticationHeaderValue("Basic", credentials);
+            request.Content = new FormUrlEncodedContent(new[]
+            {
+                new KeyValuePair<string, string>("Status", "completed")
+            });
+            using var response = await _httpClient.SendAsync(request).ConfigureAwait(false);
+            return (int)response.StatusCode;
+        }
+    }
+
     /// <summary>
     /// Real-time bidirectional audio bridge between Twilio Media Streams (G.711 mu-law 8kHz)
     /// and Gemini 4 Live API (PCM16 8kHz input / PCM16 24kHz output -> downsampled to mu-law 8kHz).
@@ -37,11 +101,19 @@ namespace RoyalApps.Areas.api.Receptionist
         private string _serviceName;
         private string _calendarNote;
         private string _callStatus = "answered";
+        private bool _callbackOwnerNotified;
         private DateTime _startedUtc = DateTime.UtcNow;
 
-        public GeminiTwilioBridge(WebSocket twilioWs)
+        private readonly IReceptionistSmsSender _smsSender;
+        private readonly ITwilioCallControl _twilioCallControl;
+        private readonly IGeminiLiveSocketFactory _geminiSocketFactory;
+
+        public GeminiTwilioBridge(WebSocket twilioWs, IReceptionistSmsSender smsSender = null, ITwilioCallControl twilioCallControl = null, IGeminiLiveSocketFactory geminiSocketFactory = null)
         {
             _twilioWs = twilioWs;
+            _smsSender = smsSender ?? new TwilioReceptionistSmsSender();
+            _twilioCallControl = twilioCallControl ?? new TwilioCallControl(new HttpClient());
+            _geminiSocketFactory = geminiSocketFactory ?? new GeminiLiveSocketFactory();
         }
 
         public async Task RunAsync()
@@ -56,12 +128,9 @@ namespace RoyalApps.Areas.api.Receptionist
 
             try
             {
-                using (var geminiWs = new ClientWebSocket())
                 using (var cts = new CancellationTokenSource(TimeSpan.FromMinutes(14)))
+                using (var geminiWs = await _geminiSocketFactory.ConnectAsync(apiKey, cts.Token).ConfigureAwait(false))
                 {
-                    var geminiUri = new Uri(GeminiLiveHelper.LiveWebSocketBaseUrl + "?key=" + Uri.EscapeDataString(apiKey));
-                    await geminiWs.ConnectAsync(geminiUri, cts.Token).ConfigureAwait(false);
-
                     var twilioReady = new TaskCompletionSource<bool>();
                     var twilioLoop = Task.Run(() => PumpTwilioToGeminiAsync(geminiWs, twilioReady, cts));
                     var geminiLoop = Task.Run(() => PumpGeminiToTwilioAsync(geminiWs, twilioReady, cts));
@@ -87,7 +156,7 @@ namespace RoyalApps.Areas.api.Receptionist
             }
         }
 
-        private async Task PumpTwilioToGeminiAsync(ClientWebSocket geminiWs, TaskCompletionSource<bool> twilioReady, CancellationTokenSource cts)
+        private async Task PumpTwilioToGeminiAsync(WebSocket geminiWs, TaskCompletionSource<bool> twilioReady, CancellationTokenSource cts)
         {
             var buffer = new byte[32768];
             var setupSent = false;
@@ -183,7 +252,7 @@ namespace RoyalApps.Areas.api.Receptionist
             twilioReady.TrySetResult(false);
         }
 
-        private async Task PumpGeminiToTwilioAsync(ClientWebSocket geminiWs, TaskCompletionSource<bool> twilioReady, CancellationTokenSource cts)
+        private async Task PumpGeminiToTwilioAsync(WebSocket geminiWs, TaskCompletionSource<bool> twilioReady, CancellationTokenSource cts)
         {
             var ready = await twilioReady.Task.ConfigureAwait(false);
             if (!ready) return;
@@ -288,7 +357,7 @@ namespace RoyalApps.Areas.api.Receptionist
             }
         }
 
-        private async Task HandleToolCallsAsync(ClientWebSocket geminiWs, JObject toolCall, CancellationToken ct)
+        private async Task HandleToolCallsAsync(WebSocket geminiWs, JObject toolCall, CancellationToken ct)
         {
             var calls = toolCall["functionCalls"] as JArray;
             if (calls == null || calls.Count == 0) return;
@@ -351,8 +420,15 @@ namespace RoyalApps.Areas.api.Receptionist
                     var notes = (string)args["notes"] ?? "";
                     _callStatus = "callback";
                     _calendarNote = "Callback requested: " + notes;
+                    var callbackTenant = ReceptionistStore.Instance.GetTenant(_tenantId);
+                    var ownerNotified = _callbackOwnerNotified
+                        || TrySendOwnerCallbackNotification(callbackTenant, notes);
+                    _callbackOwnerNotified = ownerNotified;
                     resultObj["ok"] = true;
-                    resultObj["message"] = "Callback request recorded.";
+                    resultObj["owner_notified"] = ownerNotified;
+                    resultObj["message"] = ownerNotified
+                        ? "Callback request recorded and the business owner was notified by SMS."
+                        : "Callback request recorded, but the owner could not be notified by SMS. The request remains in the call history.";
                 }
                 else if (name == "transfer_to_owner")
                 {
@@ -473,22 +549,53 @@ namespace RoyalApps.Areas.api.Receptionist
 
             try
             {
-                using var client = new HttpClient { Timeout = TimeSpan.FromSeconds(5) };
-                var credentials = Convert.ToBase64String(Encoding.ASCII.GetBytes(sid + ":" + token));
-                client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Basic", credentials);
-                using var body = new FormUrlEncodedContent(new[]
-                {
-                    new KeyValuePair<string, string>("Status", "completed")
-                });
-                var response = await client.PostAsync(
-                    "https://api.twilio.com/2010-04-01/Accounts/" + Uri.EscapeDataString(sid)
-                    + "/Calls/" + Uri.EscapeDataString(_callSid) + ".json", body).ConfigureAwait(false);
-                if (!response.IsSuccessStatusCode)
-                    Log.Warn("GeminiTwilioBridge: Twilio call termination returned HTTP {0}.", (int)response.StatusCode);
+                var statusCode = await _twilioCallControl.EndCallAsync(sid, token, _callSid).ConfigureAwait(false);
+                if (statusCode < 200 || statusCode >= 300)
+                    Log.Warn("GeminiTwilioBridge: Twilio call termination returned HTTP {0}.", statusCode);
             }
             catch (Exception ex)
             {
                 Log.Warn(ex, "GeminiTwilioBridge: Failed to terminate call after tenant access expired.");
+            }
+        }
+
+        private bool TrySendOwnerCallbackNotification(ReceptionistTenantRecord tenant, string notes)
+        {
+            try
+            {
+                if (!IsTenantEntitled(tenant) || tenant.Config == null) return false;
+                var ownerPhone = tenant.Config.TransferNumber;
+                if (string.IsNullOrWhiteSpace(ownerPhone)) return false;
+
+                var sid = Environment.GetEnvironmentVariable("Integrations__Twilio__AccountSid");
+                if (string.IsNullOrWhiteSpace(sid)) sid = Environment.GetEnvironmentVariable("TWILIO_ACCOUNT_SID");
+                if (string.IsNullOrWhiteSpace(sid)) sid = System.Configuration.ConfigurationManager.AppSettings["Integrations:Twilio:AccountSid"];
+                if (string.IsNullOrWhiteSpace(sid)) sid = System.Configuration.ConfigurationManager.AppSettings["TwilioAccountSid"];
+
+                var token = Environment.GetEnvironmentVariable("Integrations__Twilio__AuthToken");
+                if (string.IsNullOrWhiteSpace(token)) token = Environment.GetEnvironmentVariable("TWILIO_AUTH_TOKEN");
+                if (string.IsNullOrWhiteSpace(token)) token = System.Configuration.ConfigurationManager.AppSettings["Integrations:Twilio:AuthToken"];
+                if (string.IsNullOrWhiteSpace(token)) token = System.Configuration.ConfigurationManager.AppSettings["TwilioAuthToken"];
+
+                var from = tenant.TwilioNumber ?? ReceptionistStore.DefaultTwilioNumber();
+                if (string.IsNullOrWhiteSpace(sid) || string.IsNullOrWhiteSpace(token)
+                    || token.Contains("__TWILIO_AUTH_TOKEN__") || string.IsNullOrWhiteSpace(from))
+                    return false;
+
+                var caller = string.IsNullOrWhiteSpace(_callerPhone) ? "Unknown caller" : _callerPhone;
+                var callerName = string.IsNullOrWhiteSpace(_callerName) ? "Caller" : _callerName;
+                var details = string.IsNullOrWhiteSpace(notes) ? "" : " Details: " + notes.Trim();
+                var message = "ServiceApp AI Receptionist: " + callerName + " (" + caller
+                    + ") requested a callback for " + (_serviceName ?? "your business") + "."
+                    + details;
+
+                _smsSender.Send(sid, token, ownerPhone, from, message);
+                return true;
+            }
+            catch (Exception ex)
+            {
+                Log.Warn(ex, "GeminiTwilioBridge: Owner callback SMS notification failed.");
+                return false;
             }
         }
 
@@ -513,12 +620,7 @@ namespace RoyalApps.Areas.api.Receptionist
                 var from = tenant.TwilioNumber ?? ReceptionistStore.DefaultTwilioNumber();
                 if (string.IsNullOrWhiteSpace(sid) || string.IsNullOrWhiteSpace(token) || token.Contains("__TWILIO_AUTH_TOKEN__")) return;
 
-                TwilioClient.Init(sid, token);
-                MessageResource.Create(
-                    to: new PhoneNumber(toPhone),
-                    from: new PhoneNumber(from),
-                    body: body
-                );
+                _smsSender.Send(sid, token, toPhone, from, body);
             }
             catch (Exception ex)
             {

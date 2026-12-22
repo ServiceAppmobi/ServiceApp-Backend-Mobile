@@ -16,6 +16,8 @@ var builder = WebApplication.CreateBuilder(args);
 
 // Core services
 builder.Services.AddHttpContextAccessor();
+builder.Services.AddHttpClient("SharePointGraph");
+builder.Services.AddScoped<IPresupuestoArchiveRepository, PresupuestoArchiveRepository>();
 builder.Services.AddSingleton<ILocalizationService, LocalizationService>();
 builder.Services.AddSingleton<ICrmClientFactory, CrmClientFactory>();
 builder.Services.AddScoped<ILegacyIdentityService, LegacyIdentityService>();
@@ -24,6 +26,9 @@ builder.Services.AddScoped<IHomeAccountLookupRepository, HomeAccountLookupReposi
 builder.Services.AddScoped<IUserDetailsRepository, UserDetailsRepository>();
 builder.Services.AddScoped<INotificationsRepository, NotificationsRepository>();
 builder.Services.AddSingleton<IPushNotificationAdapter, PushNotificationAdapter>();
+builder.Services.AddSingleton<RoyalApps.Areas.api.Receptionist.IReceptionistSmsSender, RoyalApps.Areas.api.Receptionist.TwilioReceptionistSmsSender>();
+builder.Services.AddHttpClient<RoyalApps.Areas.api.Receptionist.ITwilioCallControl, RoyalApps.Areas.api.Receptionist.TwilioCallControl>();
+builder.Services.AddSingleton<RoyalApps.Areas.api.Receptionist.IGeminiLiveSocketFactory, RoyalApps.Areas.api.Receptionist.GeminiLiveSocketFactory>();
 builder.Services.AddHostedService<ReceptionistDeprovisioningWorker>();
 builder.Services.AddScoped<IDictionariesRepository, DictionariesRepository>();
 builder.Services.AddScoped<IRegisterRepository, RegisterRepository>();
@@ -72,7 +77,7 @@ builder.Services.AddAuthorization();
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen();
 
-// Forwarded headers for AWS Elastic Beanstalk / ALB (eu-mobile-prod-lb)
+// Forwarded headers for the AWS Application Load Balancer.
 builder.Services.Configure<ForwardedHeadersOptions>(options =>
 {
     options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
@@ -111,7 +116,10 @@ app.Map("/Areas/api/Receptionist/TwilioMediaStreamHandler.ashx", async context =
         return;
     }
     using var ws = await context.WebSockets.AcceptWebSocketAsync();
-    var bridge = new RoyalApps.Areas.api.Receptionist.GeminiTwilioBridge(ws);
+    var smsSender = context.RequestServices.GetRequiredService<RoyalApps.Areas.api.Receptionist.IReceptionistSmsSender>();
+    var twilioCallControl = context.RequestServices.GetRequiredService<RoyalApps.Areas.api.Receptionist.ITwilioCallControl>();
+    var geminiSocketFactory = context.RequestServices.GetRequiredService<RoyalApps.Areas.api.Receptionist.IGeminiLiveSocketFactory>();
+    var bridge = new RoyalApps.Areas.api.Receptionist.GeminiTwilioBridge(ws, smsSender, twilioCallControl, geminiSocketFactory);
     await bridge.RunAsync();
 });
 app.MapControllers();
