@@ -174,7 +174,7 @@ public class AccountController : ApiControllerBase
 
     [HttpGet]
     [AllowAnonymous]
-    public IActionResult GetUserDataByPhone([FromQuery] string phoneNumber, [FromQuery] string smsCode)
+    public async Task<IActionResult> GetUserDataByPhone([FromQuery] string phoneNumber, [FromQuery] string smsCode, CancellationToken ct)
     {
         if (string.IsNullOrWhiteSpace(phoneNumber) || string.IsNullOrWhiteSpace(smsCode))
             return ErrorResponse(CommonConsts.E502, HttpStatusCode.BadRequest);
@@ -185,9 +185,23 @@ public class AccountController : ApiControllerBase
         if (profile == null)
             return NotFound();
 
+        // Preserve the legacy UserProfileWithToken response expected by Android PhoneActivateView.
+        var userDetails = _userDetailsRepository.GetByLoginOrEmail(profile.Login, null);
+        if (userDetails == null || string.IsNullOrWhiteSpace(userDetails.UserName))
+            return StatusCode((int)HttpStatusCode.InternalServerError,
+                new { message = "The registered account could not be resolved." });
+
+        var user = await _identityService.FindByNameAsync(userDetails.UserName, ct);
+        if (user == null)
+            return StatusCode((int)HttpStatusCode.InternalServerError,
+                new { message = "The registered account could not be loaded." });
+
+        var accountModel = _homeRepository.GetUserCrmAccountType(user.UserName);
+        var token = _tokenService.CreateToken(user.Id, user.UserName, accountModel.id);
+        profile.AccessToken = token.AccessToken;
+        profile.UserName = user.UserName;
         return Ok(profile);
     }
-
     [HttpPost]
     [HttpPut]
     [ApiAuthorize]
