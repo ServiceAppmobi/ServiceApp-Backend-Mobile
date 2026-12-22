@@ -38,7 +38,11 @@ public class ProviderController : ApiControllerBase
     public IActionResult GetCompletedOrderDetails([FromBody] OrderRequestBase request)
     {
         if (request == null || request.OrderId == Guid.Empty) return ErrorResponse(CommonConsts.E502, HttpStatusCode.BadRequest);
-        return Ok(_providerRepository.GetOrderDetails(request.OrderId));
+        var contactId = GetAccountId();
+        if (!contactId.HasValue) return ErrorResponse(CommonConsts.E501, HttpStatusCode.Unauthorized);
+        var order = _providerRepository.GetProviderOrders(contactId.Value, 100000000, accepted: null)
+            .FirstOrDefault(x => x.id == request.OrderId);
+        return order == null ? NotFound() : Ok(order);
     }
 
     [HttpPost]
@@ -94,14 +98,22 @@ public class ProviderController : ApiControllerBase
     public IActionResult GetAcceptedOrderDetails([FromBody] OrderRequestBase request)
     {
         if (request == null || request.OrderId == Guid.Empty) return ErrorResponse(CommonConsts.E502, HttpStatusCode.BadRequest);
-        return Ok(_providerRepository.GetOrderDetails(request.OrderId));
+        var contactId = GetAccountId();
+        if (!contactId.HasValue) return ErrorResponse(CommonConsts.E501, HttpStatusCode.Unauthorized);
+        var order = _providerRepository.GetProviderOrders(contactId.Value, 1, accepted: true)
+            .FirstOrDefault(x => x.id == request.OrderId);
+        return order == null ? NotFound() : Ok(order);
     }
 
     [HttpPost]
     public IActionResult GetPendingOrderDetails([FromBody] OrderRequestBase request)
     {
         if (request == null || request.OrderId == Guid.Empty) return ErrorResponse(CommonConsts.E502, HttpStatusCode.BadRequest);
-        return Ok(_providerRepository.GetOrderDetails(request.OrderId));
+        var contactId = GetAccountId();
+        if (!contactId.HasValue) return ErrorResponse(CommonConsts.E501, HttpStatusCode.Unauthorized);
+        var order = _providerRepository.GetProviderOrders(contactId.Value, 1, accepted: false)
+            .FirstOrDefault(x => x.id == request.OrderId);
+        return order == null ? NotFound() : Ok(order);
     }
 
     [HttpGet]
