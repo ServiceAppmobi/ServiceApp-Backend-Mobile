@@ -89,7 +89,7 @@ public class PaymentRepository : IPaymentRepository
 
     private StripeClient CreateStripeClient()
     {
-        var key = _configuration["AppSettings:StripeSecretKey"] ?? _configuration["Stripe:SecretKey"];
+        var key = _configuration["AppSettings:StripeSecretKey"] ?? _configuration["Stripe:SecretKey"] ?? _configuration["StripeSecretKey"];
         if (string.IsNullOrWhiteSpace(key) || key.Contains("REPLACE_ON_SERVER", StringComparison.OrdinalIgnoreCase))
             throw new InvalidOperationException("StripeSecretKey is not configured.");
         return new StripeClient(key);
