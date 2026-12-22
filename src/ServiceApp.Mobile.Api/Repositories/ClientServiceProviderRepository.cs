@@ -880,13 +880,12 @@ public class ServiceRepository : IServiceRepository
         var query = new QueryExpression("new_opiniaklienta")
         {
             ColumnSet = new ColumnSet("new_poziomzadowolenia"),
-            TopCount = 1000
         };
         var orderLink = query.AddLink("new_zlecenieuslugi", "new_zlecenieuslugi", "new_zlecenieuslugiid", JoinOperator.Inner);
         orderLink.LinkCriteria.AddCondition("new_firmaprzyjmujacazlecenie", ConditionOperator.Equal, accountId);
         orderLink.LinkCriteria.AddCondition("new_potwierdzenieprzyjeciazlecenia", ConditionOperator.Equal, true);
         orderLink.LinkCriteria.AddCondition("statuscode", ConditionOperator.Equal, 100000000);
-        return service.RetrieveMultiple(query).Entities
+        return CrmValueHelpers.RetrieveAll(service, query)
             .Select(x => CrmValueHelpers.FromCrmRating(x.GetAttributeValue<OptionSetValue>("new_poziomzadowolenia")))
             .Where(x => x >= 0).ToList();
     }
@@ -938,7 +937,6 @@ public class ServiceRepository : IServiceRepository
                 Conditions = { new ConditionExpression("businesstypecode", ConditionOperator.Equal, 100000001) }
             },
             Distinct = true,
-            TopCount = 500
         };
         var serviceLink = query.AddLink("new_swiadczona_usuga", "accountid", "new_klient", JoinOperator.Inner);
         serviceLink.Columns = new ColumnSet(false);
@@ -1552,7 +1550,6 @@ public class ProviderOrderRepository : IProviderOrderRepository
                     new ConditionExpression("statuscode", ConditionOperator.Equal, statusCode)
                 }
             },
-            TopCount = 100
         };
 
         if (statusCode == 1 || statusCode == 100000000)
