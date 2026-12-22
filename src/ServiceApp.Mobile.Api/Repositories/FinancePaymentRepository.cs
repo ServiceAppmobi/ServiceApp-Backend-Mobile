@@ -30,15 +30,7 @@ public interface IPaymentRepository
     Task<AcceptanceVerifyResult> VerifyAcceptancePaymentAsync(string acceptanceId, string stripeCustomerId, Guid providerId, Guid orderId, string countryName, CancellationToken ct = default);
     Task<AcceptanceCancelResult> CancelAcceptancePaymentAsync(string acceptanceId, string stripeCustomerId, Guid providerId, Guid orderId, CancellationToken ct = default);
     Task<AcceptancePixData> CreateAcceptancePixPaymentIntentAsync(string stripeCustomerId, Guid providerId, Guid orderId, string countryName, string payerName, string payerEmail, string taxId, CancellationToken ct = default);
-}
-public interface ICheckoutRepository
-{
-    Task<string> GenerateClientTokenAsync(string customerId = null);
-    Task<object> CreateTransactionAsync(BraintreePaymentRequest request);
-    Task<object> GetTransactionHistoryAsync(string customerId);
-}
-
-public class FinanceRepository : IFinanceRepository
+}public class FinanceRepository : IFinanceRepository
 {
     private readonly ICrmClientFactory _crmFactory;
 
