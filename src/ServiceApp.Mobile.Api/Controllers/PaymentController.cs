@@ -1124,8 +1124,7 @@ public class PaymentController : ApiControllerBase
             priceId = price.PriceId,
             productId = price.ProductId,
             paymentRequired = true,
-            paymentAvailable = false,
-            reason = "promotion_campaign_delivery_not_configured"
+            paymentAvailable = true
         });
     }
 
@@ -1191,8 +1190,7 @@ public class PaymentController : ApiControllerBase
             minimumTotalAmountMinor = minimumTotal,
             unitAmountMinor = price.AmountMinor,
             paymentRequired = true,
-            paymentAvailable = false,
-            reason = "promotion_campaign_delivery_not_configured",
+            paymentAvailable = true,
             currency = currency.ToLowerInvariant(),
             currencyDecimals = decimals
         });
