@@ -353,14 +353,19 @@ public class ProviderOrderRepository : IProviderOrderRepository
             {
                 Conditions =
                 {
-                    new ConditionExpression("new_uslugodawca", ConditionOperator.Equal, filterAccountId),
                     new ConditionExpression("statuscode", ConditionOperator.Equal, statusCode)
                 }
             },
             TopCount = 50
         };
-        if (accepted.HasValue)
-            query.Criteria.AddCondition("new_uslugodawca", accepted.Value ? ConditionOperator.Equal : ConditionOperator.Null, filterAccountId);
+        // Accepted jobs belong to this provider. Pending jobs are still unassigned
+        // and must not also be constrained to this provider lookup.
+        if (accepted == true)
+            query.Criteria.AddCondition("new_uslugodawca", ConditionOperator.Equal, filterAccountId);
+        else if (accepted == false)
+            query.Criteria.AddCondition("new_uslugodawca", ConditionOperator.Null);
+        else
+            query.Criteria.AddCondition("new_uslugodawca", ConditionOperator.Equal, filterAccountId);
         query.AddOrder("createdon", OrderType.Descending);
         return service.RetrieveMultiple(query).Entities.Select(ClientOrderRepository.MapOrder).ToList();
     }
