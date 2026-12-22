@@ -113,6 +113,14 @@ public class MobileApiCompatibilityTests : IClassFixture<MobileApiCompatibilityT
     }
 
     [Fact]
+    public async Task PasswordReset_UnknownAccount_ReturnsNoContentWithoutAccountEnumeration()
+    {
+        var client = _factory.CreateClient();
+        var response = await client.PostAsJsonAsync("/api/Account/PasswordReset", new { login = "unknown-user" });
+        Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
+    }
+
+    [Fact]
     public async Task TokenEndpoint_InvalidCredentials_ReturnsE107()
     {
         var client = _factory.CreateClient();
