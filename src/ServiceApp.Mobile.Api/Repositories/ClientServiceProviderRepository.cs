@@ -49,6 +49,22 @@ public interface IProviderOrderRepository
 
 internal static class CrmValueHelpers
 {
+    public static List<Entity> RetrieveAll(IOrganizationService service, QueryExpression query, int pageSize = 5000)
+    {
+        var results = new List<Entity>();
+        query.PageInfo = new PagingInfo { Count = Math.Clamp(pageSize, 1, 5000), PageNumber = 1 };
+        while (true)
+        {
+            var page = service.RetrieveMultiple(query);
+            results.AddRange(page.Entities);
+            if (!page.MoreRecords)
+                break;
+            query.PageInfo.PageNumber++;
+            query.PageInfo.PagingCookie = page.PagingCookie;
+        }
+        return results;
+    }
+
     public static Guid? ResolveProviderAccountId(IOrganizationService service, Guid contactId)
     {
         var query = new QueryExpression("account")
@@ -127,7 +143,6 @@ public class ClientOrderRepository : IClientOrderRepository
                     new ConditionExpression("statuscode", ConditionOperator.Equal, statusCode)
                 },
             },
-            TopCount = 50
         };
         query.Criteria.AddCondition("new_uslugazleconaprzez", ConditionOperator.Equal, contactId);
         if (accepted == true)
@@ -165,7 +180,7 @@ public class ClientOrderRepository : IClientOrderRepository
         }
         query.AddOrder("new_datarozpoczeciazlecenia", OrderType.Descending);
 
-        return service.RetrieveMultiple(query).Entities.Select(e => MapOrder(service, e)).ToList();
+        return CrmValueHelpers.RetrieveAll(service, query).Select(e => MapOrder(service, e)).ToList();
     }
 
     private static BaseOperationResult ClientFailure(string code, string message) =>
@@ -411,7 +426,6 @@ public class ClientOrderRepository : IClientOrderRepository
             {
                 Conditions = { new ConditionExpression("objectid", ConditionOperator.Equal, e.Id) }
             },
-            TopCount = 100
         }).Entities;
 
         var opinionRecord = service.RetrieveMultiple(new QueryExpression("new_opiniaklienta")
@@ -834,7 +848,6 @@ public class ServiceRepository : IServiceRepository
         var query = new QueryExpression("new_opiniaklienta")
         {
             ColumnSet = new ColumnSet("new_poziomzadowolenia", "new_zlecenieuslugi"),
-            TopCount = 500
         };
         var orderLink = query.AddLink("new_zlecenieuslugi", "new_zlecenieuslugi", "new_zlecenieuslugiid", JoinOperator.Inner);
         orderLink.LinkCriteria.AddCondition("new_firmaprzyjmujacazlecenie", ConditionOperator.Equal, accountId);
@@ -931,7 +944,7 @@ public class ServiceRepository : IServiceRepository
         serviceLink.Columns = new ColumnSet(false);
         serviceLink.LinkCriteria.AddCondition("new_swiadczona_usluga", ConditionOperator.Equal, serviceTypeId.Value);
 
-        var accounts = service.RetrieveMultiple(query).Entities;
+        var accounts = CrmValueHelpers.RetrieveAll(service, query);
         if (accounts.Count == 0) return new List<ServiceProviderSummaryModel>();
 
         var metadata = (RetrieveAttributeResponse)service.Execute(new RetrieveAttributeRequest
@@ -1498,11 +1511,10 @@ public class ProviderOrderRepository : IProviderOrderRepository
                         new ConditionExpression("statuscode", ConditionOperator.Equal, 1)
                     }
                 },
-                TopCount = 100
             };
 
             var pending = new List<OrderSummaryModel>();
-            foreach (var info in service.RetrieveMultiple(infoQuery).Entities)
+            foreach (var info in CrmValueHelpers.RetrieveAll(service, infoQuery))
             {
                 var orderRef = info.GetAttributeValue<EntityReference>("new_informacjawysanadofirmid");
                 if (orderRef == null) continue;
@@ -1549,7 +1561,7 @@ public class ProviderOrderRepository : IProviderOrderRepository
             query.Criteria.AddCondition("new_panstwo", ConditionOperator.NotNull);
 
         query.AddOrder("new_datarozpoczeciazlecenia", OrderType.Descending);
-        return service.RetrieveMultiple(query).Entities.Select(e =>
+        return CrmValueHelpers.RetrieveAll(service, query).Select(e =>
         {
             var model = ClientOrderRepository.MapOrder(service, e);
             EnrichProviderOrder(service, e, model, providerContact, contactPaymentRequired, accepted == false);
