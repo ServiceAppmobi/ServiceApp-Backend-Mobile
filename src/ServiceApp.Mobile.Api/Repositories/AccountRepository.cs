@@ -706,6 +706,49 @@ public class AccountRepository : IAccountRepository
             Amount = $"{(payment.GetAttributeValue<Money>("new_kwotawplaty")?.Value ?? 0m):N2} {currency}"
         }).ToList();
 
+        string meetingDate = null;
+        var community = apartment.GetAttributeValue<EntityReference>("new_wspolnota");
+        if (community != null)
+        {
+            var appointments = service.RetrieveMultiple(new QueryExpression("appointment")
+            {
+                ColumnSet = new ColumnSet("scheduledstart"),
+                Criteria = new FilterExpression
+                {
+                    Conditions =
+                    {
+                        new ConditionExpression("scheduledstart", ConditionOperator.GreaterThan, now),
+                        new ConditionExpression("regardingobjectid", ConditionOperator.Equal, community.Id),
+                        new ConditionExpression("new_eventtypes", ConditionOperator.Equal, 100000005)
+                    }
+                },
+                Orders = { new OrderExpression("scheduledstart", OrderType.Ascending) },
+                TopCount = 100
+            }).Entities;
+            foreach (var appointment in appointments)
+            {
+                var attendee = service.RetrieveMultiple(new QueryExpression("activityparty")
+                {
+                    ColumnSet = new ColumnSet("activitypartyid"),
+                    Criteria = new FilterExpression
+                    {
+                        Conditions =
+                        {
+                            new ConditionExpression("activityid", ConditionOperator.Equal, appointment.Id),
+                            new ConditionExpression("partyid", ConditionOperator.Equal, contactId),
+                            new ConditionExpression("participationtypemask", ConditionOperator.Equal, 5)
+                        }
+                    },
+                    TopCount = 1
+                }).Entities.FirstOrDefault();
+                if (attendee != null)
+                {
+                    meetingDate = appointment.GetAttributeValue<DateTime?>("scheduledstart")?.ToString();
+                    break;
+                }
+            }
+        }
+
         var street = apartment.GetAttributeValue<EntityReference>("new_ulica")?.Name ?? string.Empty;
         var postal = apartment.GetAttributeValue<EntityReference>("new_kodpocztowy")?.Name ?? string.Empty;
         var countryName = countryRef?.Name ?? string.Empty;
@@ -717,7 +760,7 @@ public class AccountRepository : IAccountRepository
             MonthlyRent = $"{rent:N2} {currency}",
             PaymentDueDate = due.ToString(),
             Payments = payments,
-            MeetingDate = null
+            MeetingDate = meetingDate
         };
     }
 
