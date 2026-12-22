@@ -265,24 +265,40 @@ public class AccountRepository : IAccountRepository
     public List<EmailMessageModel> GetEmails(Guid contactId)
     {
         var service = _crmFactory.CreateOrganizationService();
-        var contact = service.Retrieve("contact", contactId, new ColumnSet("emailaddress1"));
-        var contactEmail = contact.GetAttributeValue<string>("emailaddress1")?.ToLowerInvariant();
-        if (string.IsNullOrWhiteSpace(contactEmail))
-            return new List<EmailMessageModel>();
-
-        // Match the legacy WebService contract: messages addressed to the
-        // contact's e-mail address, or messages regarding the contact.
-        var query = new QueryExpression("email")
+        // Legacy GetEmails returns messages addressed to the contact or
+        // messages regarding the contact. Dataverse stores recipients in activityparty.
+        var toParties = service.RetrieveMultiple(new QueryExpression("activityparty")
         {
-            ColumnSet = new ColumnSet("activityid", "createdon", "sender", "torecipients", "subject", "description"),
-            Criteria = new FilterExpression(LogicalOperator.Or)
+            ColumnSet = new ColumnSet("activityid"),
+            Criteria = new FilterExpression
             {
                 Conditions =
                 {
-                    new ConditionExpression("torecipients", ConditionOperator.Like, $"%{contactEmail}%"),
-                    new ConditionExpression("regardingobjectid", ConditionOperator.Equal, contactId)
+                    new ConditionExpression("partyid", ConditionOperator.Equal, contactId),
+                    new ConditionExpression("participationtypemask", ConditionOperator.Equal, 2),
+                    new ConditionExpression("activityid", ConditionOperator.NotNull)
                 }
             },
+            TopCount = 500
+        }).Entities;
+        var toEmailIds = toParties
+            .Select(x => x.GetAttributeValue<EntityReference>("activityid"))
+            .Where(x => x != null && x.LogicalName == "email")
+            .Select(x => x.Id)
+            .Distinct()
+            .ToArray();
+
+        var emailFilter = new FilterExpression(LogicalOperator.Or)
+        {
+            Conditions = { new ConditionExpression("regardingobjectid", ConditionOperator.Equal, contactId) }
+        };
+        if (toEmailIds.Length > 0)
+            emailFilter.AddCondition("activityid", ConditionOperator.In, toEmailIds.Cast<object>().ToArray());
+
+        var query = new QueryExpression("email")
+        {
+            ColumnSet = new ColumnSet("activityid", "createdon", "sender", "torecipients", "subject", "description"),
+            Criteria = emailFilter,
             TopCount = 500
         };
         query.AddOrder("createdon", OrderType.Descending);
