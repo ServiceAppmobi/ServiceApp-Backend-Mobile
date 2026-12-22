@@ -40,6 +40,7 @@ public interface IProviderOrderRepository
     BaseOperationResult RejectOrder(Guid accountId, Guid orderId);
     BaseOperationResult MarkOrderAsPaid(Guid contactId, Guid orderId);
     OrderAcceptCost GetOrderAcceptCost(Guid contactId);
+    AcceptanceOrderState GetAcceptanceState(Guid contactId, Guid orderId);
 }
 
 internal static class CrmValueHelpers
@@ -1130,6 +1131,79 @@ public class ProviderOrderRepository : IProviderOrderRepository
 
     private static BaseOperationResult Failure(string code, string message) =>
         new(false, new ErrorMessage { Code = code, Message = message });
+
+    public AcceptanceOrderState GetAcceptanceState(Guid contactId, Guid orderId)
+    {
+        var state = new AcceptanceOrderState();
+        var service = _crmFactory.CreateOrganizationService();
+        var accountId = CrmValueHelpers.ResolveProviderAccountId(service, contactId);
+        if (!accountId.HasValue)
+            return state;
+
+        state.AccountId = accountId.Value;
+        Entity order;
+        try
+        {
+            order = service.Retrieve("new_zlecenieuslugi", orderId,
+                new ColumnSet("new_panstwo", "new_firmaprzyjmujacazlecenie",
+                    "new_potwierdzenieprzyjeciazlecenia", "statuscode"));
+        }
+        catch
+        {
+            return state;
+        }
+
+        if (order == null || order.Id == Guid.Empty)
+            return state;
+
+        state.Found = true;
+        var country = order.GetAttributeValue<EntityReference>("new_panstwo");
+        state.CountryName = country?.Name;
+
+        var offerQuery = new QueryExpression("new_z")
+        {
+            ColumnSet = new ColumnSet("new_potwierdzenieprzyjecia", "statuscode"),
+            TopCount = 1,
+            Criteria = new FilterExpression
+            {
+                Conditions =
+                {
+                    new ConditionExpression("new_informacjawysanado", ConditionOperator.Equal, accountId.Value),
+                    new ConditionExpression("new_informacjawysanadofirmid", ConditionOperator.Equal, orderId)
+                }
+            }
+        };
+        var offer = service.RetrieveMultiple(offerQuery).Entities.FirstOrDefault();
+        var assignedToProvider = order.GetAttributeValue<EntityReference>("new_firmaprzyjmujacazlecenie")?.Id == accountId.Value;
+        state.BelongsToProvider = offer != null || assignedToProvider;
+        state.AlreadyAccepted = assignedToProvider &&
+            (order.GetAttributeValue<bool?>("new_potwierdzenieprzyjeciazlecenia") == true ||
+             offer?.GetAttributeValue<bool?>("new_potwierdzenieprzyjecia") == true);
+        state.IsInactive = !state.AlreadyAccepted &&
+            offer?.GetAttributeValue<OptionSetValue>("statuscode")?.Value == 100000000;
+
+        var orderStatus = order.GetAttributeValue<OptionSetValue>("statuscode")?.Value;
+        state.IsUnavailable = !state.AlreadyAccepted &&
+            (orderStatus == 100000000 || orderStatus == 100000001 || orderStatus == 100000002);
+
+        var contact = service.Retrieve("contact", contactId,
+            new ColumnSet("new_oplatazaprzyjeciezlecenia"));
+        var contactPaymentRequired = contact.GetAttributeValue<bool?>("new_oplatazaprzyjeciezlecenia") == true;
+        if (contactPaymentRequired && country != null)
+        {
+            try
+            {
+                var countryEntity = service.Retrieve("new_panstwo", country.Id, new ColumnSet("new_servicefee"));
+                state.PaymentRequired = countryEntity.GetAttributeValue<bool?>("new_servicefee") == true;
+            }
+            catch
+            {
+                state.PaymentRequired = false;
+            }
+        }
+
+        return state;
+    }
 
     public List<OrderSummaryModel> GetProviderOrders(Guid contactId, int statusCode, bool? accepted = null)
     {
