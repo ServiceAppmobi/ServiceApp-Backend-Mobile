@@ -71,3 +71,13 @@ public class CreditCard
     public string Cvv { get; set; }
     public int? CardTypeId { get; set; }
 }
+
+
+public class EmailMessageModel
+{
+    public DateTime? createAt { get; set; }
+    public string emailFrom { get; set; }
+    public string emailTo { get; set; }
+    public string topic { get; set; }
+    public string messageBody { get; set; }
+}
