@@ -544,12 +544,47 @@ public class PaymentController : ApiControllerBase
     [HttpPost]
     [AllowAnonymous]
     [Route("/api/Payment/webhook")]
-    public IActionResult StripeWebhook()
+    public async Task<IActionResult> StripeWebhook(CancellationToken ct)
     {
-        // Never acknowledge a Stripe event until its signature is verified
-        // and the corresponding business operation has been persisted.
-        return StatusCode(StatusCodes.Status501NotImplemented,
-            new { message = "Stripe webhook processing is not enabled on this parallel API." });
+        var webhookSecret = _configuration["AppSettings:StripeWebhookSecret"] ?? _configuration["Stripe:WebhookSecret"];
+        if (string.IsNullOrWhiteSpace(webhookSecret) || webhookSecret.Contains("REPLACE_ON_SERVER", StringComparison.OrdinalIgnoreCase))
+            return StatusCode(StatusCodes.Status503ServiceUnavailable, new { message = "Stripe webhook secret is not configured." });
+
+        var signature = Request.Headers["Stripe-Signature"].FirstOrDefault();
+        if (string.IsNullOrWhiteSpace(signature))
+            return BadRequest(new { message = "Stripe-Signature header is required." });
+
+        string json;
+        using (var reader = new StreamReader(Request.Body))
+            json = await reader.ReadToEndAsync(ct);
+
+        Event stripeEvent;
+        try
+        {
+            stripeEvent = EventUtility.ConstructEvent(json, signature, webhookSecret);
+        }
+        catch (StripeException)
+        {
+            return BadRequest(new { message = "Stripe webhook signature validation failed." });
+        }
+
+        if (!string.Equals(stripeEvent.Type, "payment_intent.succeeded", StringComparison.OrdinalIgnoreCase))
+            return Ok(new { received = true });
+
+        if (stripeEvent.Data.Object is not PaymentIntent intent ||
+            intent.Metadata == null ||
+            !intent.Metadata.TryGetValue("purpose", out var purpose) ||
+            purpose != "service_promotion")
+            return Ok(new { received = true });
+
+        if (!Guid.TryParse(intent.Metadata.GetValueOrDefault("provider_id"), out var providerId) ||
+            !Guid.TryParse(intent.Metadata.GetValueOrDefault("campaign_id"), out var campaignId))
+            return BadRequest(new { message = "Promotion payment metadata is incomplete." });
+
+        var dispatched = await DispatchPromotionAsync(intent, providerId, campaignId, ct);
+        return dispatched
+            ? Ok(new { received = true, status = "promotion_dispatched", campaignId })
+            : StatusCode(StatusCodes.Status500InternalServerError, new { received = false, status = "promotion_dispatch_failed", campaignId });
     }
 
     [HttpPost]
@@ -1048,5 +1083,63 @@ public class PaymentController : ApiControllerBase
     public async Task<IActionResult> BeginPayment([FromBody] BeginPaymentRequest paymentDetails, CancellationToken ct)
     {
         return await CreatePaymentIntent(paymentDetails, ct);
+    }
+    
+    private async Task<bool> DispatchPromotionAsync(PaymentIntent paidIntent, Guid providerId, Guid campaignId, CancellationToken ct)
+    {
+        if (paidIntent?.Metadata == null ||
+            !string.Equals(paidIntent.Status, "succeeded", StringComparison.OrdinalIgnoreCase) ||
+            !paidIntent.Metadata.TryGetValue("purpose", out var purpose) || purpose != "service_promotion")
+            return false;
+
+        var metadata = paidIntent.Metadata.ToDictionary(x => x.Key, x => x.Value);
+        var status = metadata.GetValueOrDefault("promotion_dispatch_status") ?? "pending";
+        if (string.Equals(status, "sent", StringComparison.OrdinalIgnoreCase))
+            return true;
+        if (string.Equals(status, "sending", StringComparison.OrdinalIgnoreCase) &&
+            DateTime.TryParse(metadata.GetValueOrDefault("promotion_dispatch_started_at"), CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var startedAt) &&
+            DateTime.UtcNow - startedAt < TimeSpan.FromMinutes(5))
+            return true;
+
+        if (!Guid.TryParse(metadata.GetValueOrDefault("provider_id"), out var metadataProvider) || metadataProvider != providerId ||
+            !Guid.TryParse(metadata.GetValueOrDefault("campaign_id"), out var metadataCampaign) || metadataCampaign != campaignId ||
+            !Guid.TryParse(metadata.GetValueOrDefault("service_id"), out var serviceId) ||
+            !int.TryParse(metadata.GetValueOrDefault("recipient_count"), NumberStyles.Integer, CultureInfo.InvariantCulture, out var recipientCount) ||
+            !double.TryParse(metadata.GetValueOrDefault("radius_km"), NumberStyles.Float, CultureInfo.InvariantCulture, out var radiusKm))
+            return false;
+
+        var validUntil = DateTime.TryParse(metadata.GetValueOrDefault("valid_until"), CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var parsedExpiry)
+            ? parsedExpiry : DateTime.UtcNow.AddDays(5);
+        if (validUntil <= DateTime.UtcNow)
+            return false;
+
+        metadata["promotion_dispatch_status"] = "sending";
+        metadata["promotion_dispatch_started_at"] = DateTime.UtcNow.ToString("O", CultureInfo.InvariantCulture);
+        await _paymentRepository.UpdatePaymentIntentMetadataAsync(paidIntent.Id, metadata, ct);
+        try
+        {
+            var recipients = _serviceRepository.GetPromotionRecipients(providerId, radiusKm, recipientCount);
+            if (recipients.Count == 0)
+                throw new InvalidOperationException("No eligible promotion recipients are available.");
+            var sent = await _notificationsRepository.SendServicePromotionPushAsync(
+                providerId, serviceId, recipients.Select(x => x.id),
+                metadata.GetValueOrDefault("description") ?? string.Empty,
+                validUntil, campaignId, Culture, ct);
+            if (sent <= 0)
+                throw new InvalidOperationException("No active recipient devices accepted the promotion notification.");
+
+            metadata["promotion_dispatch_status"] = "sent";
+            metadata["promotion_notifications_sent"] = sent.ToString(CultureInfo.InvariantCulture);
+            metadata["promotion_dispatched_at"] = DateTime.UtcNow.ToString("O", CultureInfo.InvariantCulture);
+            await _paymentRepository.UpdatePaymentIntentMetadataAsync(paidIntent.Id, metadata, ct);
+            return true;
+        }
+        catch (Exception ex)
+        {
+            metadata["promotion_dispatch_status"] = "failed";
+            metadata["promotion_dispatch_error"] = ex.Message.Length > 400 ? ex.Message[..400] : ex.Message;
+            await _paymentRepository.UpdatePaymentIntentMetadataAsync(paidIntent.Id, metadata, ct);
+            return false;
+        }
     }
 }
