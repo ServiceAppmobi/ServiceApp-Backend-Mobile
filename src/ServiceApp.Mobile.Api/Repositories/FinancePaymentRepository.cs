@@ -1,4 +1,5 @@
 using Braintree;
+using System.Globalization;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Xrm.Sdk;
 using Microsoft.Xrm.Sdk.Query;
@@ -20,6 +21,7 @@ public interface IPaymentRepository
     Task<object> CreatePaymentIntentAsync(string stripeCustomerId, BeginPaymentRequest request, CancellationToken ct = default);
     Task<object> ConfirmPaymentIntentAsync(string paymentIntentId, CancellationToken ct = default);
     Task<object> ListPaymentMethodsAsync(string stripeCustomerId, CancellationToken ct = default);
+    Task<StripePriceInfo> GetPriceInfoAsync(string countryName, string stripeCustomerId, CancellationToken ct = default);
 }
 
 public interface ICheckoutRepository
@@ -84,6 +86,80 @@ public class PaymentRepository : IPaymentRepository
         if (string.IsNullOrWhiteSpace(key) || key.Contains("REPLACE_ON_SERVER", StringComparison.OrdinalIgnoreCase))
             throw new InvalidOperationException("StripeSecretKey is not configured.");
         return new StripeClient(key);
+    }
+
+    public async Task<StripePriceInfo> GetPriceInfoAsync(string countryName, string stripeCustomerId, CancellationToken ct = default)
+    {
+        if (string.IsNullOrWhiteSpace(countryName))
+            return null;
+
+        var client = CreateStripeClient();
+        var productService = new ProductService(client);
+        var productOptions = new ProductListOptions { Limit = 100 };
+        Stripe.Product product = null;
+
+        do
+        {
+            var products = await productService.ListAsync(productOptions, cancellationToken: ct);
+            product = products.Data.FirstOrDefault(x =>
+                x.Active == true &&
+                string.Equals(x.Description, "Acceptance of an Service Request", StringComparison.OrdinalIgnoreCase) &&
+                string.Equals(x.UnitLabel, countryName, StringComparison.OrdinalIgnoreCase));
+
+            if (product == null && products.HasMore && products.Data.Count > 0)
+                productOptions.StartingAfter = products.Data[^1].Id;
+            else
+                break;
+        } while (true);
+
+        if (product == null)
+            return null;
+
+        var priceService = new PriceService(client);
+        var prices = await priceService.ListAsync(new PriceListOptions
+        {
+            Product = product.Id,
+            Active = true,
+            Limit = 100
+        }, cancellationToken: ct);
+        var price = prices.Data.FirstOrDefault(x => x.Active == true);
+        if (price == null || string.IsNullOrWhiteSpace(price.Currency))
+            return null;
+
+        var currency = price.Currency.ToUpperInvariant();
+        var minorAmount = price.UnitAmountDecimal ?? (price.UnitAmount.HasValue ? price.UnitAmount.Value : 0m);
+        var zeroDecimalCurrencies = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        {
+            "BIF", "CLP", "DJF", "GNF", "HUF", "JPY", "KMF", "KRW",
+            "MGA", "PYG", "RWF", "UGX", "VND", "VUV", "XAF", "XOF", "XPF"
+        };
+
+        var paymentMethods = string.IsNullOrWhiteSpace(stripeCustomerId)
+            ? null
+            : await new PaymentMethodService(client).ListAsync(new PaymentMethodListOptions
+            {
+                Customer = stripeCustomerId,
+                Type = "card",
+                Limit = 100
+            }, cancellationToken: ct);
+        var card = paymentMethods?.Data.FirstOrDefault(x => x.Card != null)?.Card;
+
+        var symbol = CultureInfo.GetCultures(CultureTypes.AllCultures)
+            .Where(x => !x.IsNeutralCulture)
+            .Select(x => { try { return new RegionInfo(x.Name); } catch { return null; } })
+            .Where(x => x != null && string.Equals(x.ISOCurrencySymbol, currency, StringComparison.OrdinalIgnoreCase))
+            .Select(x => x.CurrencySymbol)
+            .FirstOrDefault();
+
+        return new StripePriceInfo
+        {
+            Amount = zeroDecimalCurrencies.Contains(currency) ? minorAmount : minorAmount / 100m,
+            Currency = symbol ?? currency,
+            ProductId = product.Id,
+            PriceId = price.Id,
+            Brand = card?.Brand,
+            Last4 = card?.Last4
+        };
     }
 
     public async Task<object> CreatePaymentIntentAsync(string stripeCustomerId, BeginPaymentRequest request, CancellationToken ct = default)
