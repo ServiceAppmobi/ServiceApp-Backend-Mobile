@@ -910,7 +910,7 @@ public class ProviderOrderRepository : IProviderOrderRepository
                 if (stillPending)
                 {
                     var model = ClientOrderRepository.MapOrder(service, order);
-                    EnrichProviderOrder(service, order, model, providerContact, contactPaymentRequired);
+                    EnrichProviderOrder(service, order, model, providerContact, contactPaymentRequired, includePaymentRequirement: true);
                     pending.Add(model);
                 }
             }
@@ -941,20 +941,22 @@ public class ProviderOrderRepository : IProviderOrderRepository
         return service.RetrieveMultiple(query).Entities.Select(e =>
         {
             var model = ClientOrderRepository.MapOrder(service, e);
-            EnrichProviderOrder(service, e, model, providerContact, contactPaymentRequired);
+            EnrichProviderOrder(service, e, model, providerContact, contactPaymentRequired, accepted == false);
             return model;
         }).ToList();
     }
 
     private static void EnrichProviderOrder(
         IOrganizationService service, Entity order, OrderSummaryModel model,
-        Entity providerContact, bool contactPaymentRequired)
+        Entity providerContact, bool contactPaymentRequired, bool includePaymentRequirement)
     {
         model.distanceToCustomer = GetDistanceString(
             order.GetAttributeValue<string>("new_latgeo"),
             order.GetAttributeValue<string>("new_lnggeo"),
             providerContact.GetAttributeValue<string>("new_latgeo"),
             providerContact.GetAttributeValue<string>("new_lnggeo"));
+
+        if (!includePaymentRequirement) return;
 
         var country = order.GetAttributeValue<EntityReference>("new_panstwo");
         if (!contactPaymentRequired || country == null)
