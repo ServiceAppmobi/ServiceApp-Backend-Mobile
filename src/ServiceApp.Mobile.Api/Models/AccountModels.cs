@@ -34,8 +34,6 @@ public class UserProfileExtend
     public string Image { get; set; }
     public double? Lat { get; set; }
     public double? Lng { get; set; }
-    public bool OrderAcceptingFee { get; set; }
-    public bool ConvertBalance { get; set; }
     public string StripeCustomerId { get; set; }
     public string PhotoBase64 { get; set; }
     public bool AiReceptionist { get; set; }
