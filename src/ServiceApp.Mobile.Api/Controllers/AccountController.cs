@@ -409,7 +409,7 @@ public class AccountController : ApiControllerBase
     public async Task<IActionResult> FacebookLogin([FromBody] string userToken, CancellationToken ct)
     {
         if (string.IsNullOrWhiteSpace(userToken)) return BadRequest();
-        var appId = _configuration["Facebook:AppId"] ?? _configuration["FacebookAppId"];
+        var appId = _configuration["Facebook:AppId"] ?? _configuration["FacebookAppId"] ?? "2050484848492908";
         var appSecret = _configuration["Facebook:AppSecret"] ?? _configuration["FacebookSecret"];
         if (string.IsNullOrWhiteSpace(appId) || string.IsNullOrWhiteSpace(appSecret))
             return StatusCode((int)HttpStatusCode.ServiceUnavailable, new { code = "610", message = "Facebook login is not configured on the server." });
