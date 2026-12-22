@@ -23,17 +23,42 @@ public class ServiceController : ApiControllerBase
     public IActionResult Test() => Ok(new { status = "OK" });
 
     [HttpPost]
-    public IActionResult RegisterServiceRequest([FromBody] RegisterServiceModel request)
+    public async Task<IActionResult> RegisterServiceRequest([FromBody] RegisterServiceModel request, CancellationToken ct)
     {
-        if (request == null || request.ServiceTypeId == Guid.Empty)
+        if (request == null)
             return ErrorResponse(CommonConsts.E502, HttpStatusCode.BadRequest);
+        if (request.ServiceTypeId == Guid.Empty && Guid.TryParse(request.serviceId, out var serviceId))
+            request.ServiceTypeId = serviceId;
+        if (request.ServiceTypeId == Guid.Empty)
+            return ErrorResponse(CommonConsts.E502, HttpStatusCode.BadRequest);
+
+        request.Description ??= request.issueDescription;
+        request.PlaceType ??= "100000001";
+        request.Latitude ??= CrmValueHelpers.ParseCoordinate(request.lat);
+        request.Longitude ??= CrmValueHelpers.ParseCoordinate(request.lng);
+        request.ProviderIds = (request.ProviderIds ?? new List<Guid>())
+            .Concat((request.serviceProviders ?? new List<string>())
+                .Select(x => Guid.TryParse(x, out var id) ? id : Guid.Empty))
+            .Where(x => x != Guid.Empty).Distinct().ToList();
+        if (string.IsNullOrWhiteSpace(request.Address))
+            request.Address = string.Join(", ", new[] {
+                string.Join(" ", new[] { request.street, request.number }.Where(x => !string.IsNullOrWhiteSpace(x))),
+                request.postalCode, request.city
+            }.Where(x => !string.IsNullOrWhiteSpace(x)));
 
         var details = _userDetailsRepository.GetByUserId(UserId);
         if (details == null || !Guid.TryParse(details.UserIdCrm, out var contactId))
             return ErrorResponse(CommonConsts.E501, HttpStatusCode.Unauthorized);
 
-        var orderId = _serviceRepository.RegisterServiceRequest(contactId, request);
-        return Ok(new { orderId });
+        try
+        {
+            var orderId = await _serviceRepository.RegisterServiceRequestAsync(contactId, request, ct);
+            return Ok(new { orderId });
+        }
+        catch (InvalidOperationException)
+        {
+            return ErrorResponse(CommonConsts.E235, HttpStatusCode.BadRequest);
+        }
     }
 
     [HttpPost]
@@ -64,13 +89,25 @@ public class ServiceController : ApiControllerBase
     }
 
     [HttpPost]
-    public IActionResult GetServiceProviders([FromBody] GetCompaniesModel request)
+    public async Task<IActionResult> GetServiceProviders([FromBody] GetCompaniesModel request, CancellationToken ct)
     {
         var details = _userDetailsRepository.GetByUserId(UserId);
         if (details == null || !Guid.TryParse(details.UserIdCrm, out var contactId))
             return ErrorResponse(CommonConsts.E501, HttpStatusCode.Unauthorized);
 
-        return Ok(_serviceRepository.GetServiceProviders(contactId, request ?? new GetCompaniesModel()));
+        request ??= new GetCompaniesModel();
+        if (!request.ServiceTypeId.HasValue && Guid.TryParse(request.serviceId, out var serviceId))
+            request.ServiceTypeId = serviceId;
+        request.Latitude ??= CrmValueHelpers.ParseCoordinate(request.lat);
+        request.Longitude ??= CrmValueHelpers.ParseCoordinate(request.lng);
+        try
+        {
+            return Ok(await _serviceRepository.GetServiceProvidersAsync(contactId, request, ct));
+        }
+        catch (InvalidOperationException)
+        {
+            return ErrorResponse(CommonConsts.E235, HttpStatusCode.BadRequest);
+        }
     }
 
     [HttpGet]
