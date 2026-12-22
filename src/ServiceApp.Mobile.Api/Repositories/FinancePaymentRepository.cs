@@ -172,6 +172,45 @@ public class PaymentRepository : IPaymentRepository
         };
     }
 
+    private static string NormalizeCountryName(string value)
+    {
+        var normalized = (value ?? string.Empty).Normalize(NormalizationForm.FormD);
+        var chars = normalized
+            .Where(ch => CharUnicodeInfo.GetUnicodeCategory(ch) != UnicodeCategory.NonSpacingMark)
+            .ToArray();
+        return new string(chars).Trim().ToLowerInvariant();
+    }
+
+    private static bool IsPromotionProductForCountry(Stripe.Product product, string countryName)
+    {
+        if (product?.Active != true || string.IsNullOrWhiteSpace(countryName))
+            return false;
+
+        // Preserve the newer generic catalog convention when it is present.
+        if (string.Equals(product.Description, "Service Promotion", StringComparison.OrdinalIgnoreCase) &&
+            string.Equals(product.UnitLabel, countryName, StringComparison.OrdinalIgnoreCase))
+            return true;
+
+        var country = NormalizeCountryName(countryName);
+        var countryAliases = country switch
+        {
+            "brazil" or "brasil" => new[] { "brazil" },
+            "poland" or "polska" => new[] { "polska" },
+            "mexico" => new[] { "mexico" },
+            "united states" or "united states of america" or "usa" or "us" => new[] { "usa" },
+            "canada" => new[] { "canada" },
+            _ => new[] { country }
+        };
+
+        var productName = NormalizeCountryName(product.Name);
+        var isPromotion = productName.Contains("service promotion", StringComparison.Ordinal) ||
+                          productName.Contains("promoc", StringComparison.Ordinal) ||
+                          productName.Contains("divulgue", StringComparison.Ordinal);
+        return isPromotion && countryAliases.Any(alias =>
+            !string.IsNullOrWhiteSpace(alias) &&
+            productName.StartsWith(alias + " -", StringComparison.Ordinal));
+    }
+
     public async Task<StripePriceInfo> GetPromotionPriceInfoAsync(string countryName, CancellationToken ct = default)
     {
         if (string.IsNullOrWhiteSpace(countryName))
@@ -184,10 +223,7 @@ public class PaymentRepository : IPaymentRepository
         do
         {
             var products = await productService.ListAsync(productOptions, cancellationToken: ct);
-            product = products.Data.FirstOrDefault(x =>
-                x.Active == true &&
-                string.Equals(x.Description, "Service Promotion", StringComparison.OrdinalIgnoreCase) &&
-                string.Equals(x.UnitLabel, countryName, StringComparison.OrdinalIgnoreCase));
+            product = products.Data.FirstOrDefault(x => IsPromotionProductForCountry(x, countryName));
             if (product == null && products.HasMore && products.Data.Count > 0)
                 productOptions.StartingAfter = products.Data[^1].Id;
             else
@@ -204,7 +240,11 @@ public class PaymentRepository : IPaymentRepository
             Active = true,
             Limit = 100
         }, cancellationToken: ct);
-        var price = prices.Data.Where(x => x.Active == true).OrderByDescending(x => x.Created).FirstOrDefault();
+        // Promotion checkout is a one-off charge; never select a recurring subscription price.
+        var price = prices.Data
+            .Where(x => x.Active == true && x.Recurring == null)
+            .OrderByDescending(x => x.Created)
+            .FirstOrDefault();
         if (price == null || string.IsNullOrWhiteSpace(price.Currency))
             return null;
 
