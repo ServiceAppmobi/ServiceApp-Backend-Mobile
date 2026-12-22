@@ -30,6 +30,7 @@ public interface IServiceRepository
     List<ServiceGroupModel> GetServicesGroups(CultureInfo culture);
     List<ServiceIdModel> GetServices(Guid? groupId, CultureInfo culture);
     List<PromotionRecipientModel> GetPromotionRecipients(Guid providerContactId, double radiusKilometers, int? maxRecipients = null);
+    bool ProviderOffersService(Guid providerContactId, Guid serviceId);
 }
 
 public interface IProviderOrderRepository
@@ -553,6 +554,32 @@ public class ServiceRepository : IServiceRepository
         IEnumerable<PromotionRecipientModel> ordered = recipients.OrderBy(x => x.distanceKilometers);
         if (maxRecipients is > 0) ordered = ordered.Take(Math.Min(maxRecipients.Value, 5000));
         return ordered.ToList();
+    }
+
+    public bool ProviderOffersService(Guid providerContactId, Guid serviceId)
+    {
+        if (providerContactId == Guid.Empty || serviceId == Guid.Empty)
+            return false;
+
+        var service = _crmFactory.CreateOrganizationService();
+        var accountId = CrmValueHelpers.ResolveProviderAccountId(service, providerContactId);
+        if (!accountId.HasValue)
+            return false;
+
+        var query = new QueryExpression("new_swiadczona_usuga")
+        {
+            ColumnSet = new ColumnSet(false),
+            TopCount = 1,
+            Criteria = new FilterExpression
+            {
+                Conditions =
+                {
+                    new ConditionExpression("new_klient", ConditionOperator.Equal, accountId.Value),
+                    new ConditionExpression("new_swiadczona_usluga", ConditionOperator.Equal, serviceId)
+                }
+            }
+        };
+        return service.RetrieveMultiple(query).Entities.Count > 0;
     }
 
     public async Task<Guid> RegisterServiceRequestAsync(Guid contactId, RegisterServiceModel request, CancellationToken ct = default)
