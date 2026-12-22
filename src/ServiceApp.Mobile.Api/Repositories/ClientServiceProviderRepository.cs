@@ -366,7 +366,7 @@ public class ClientOrderRepository : IClientOrderRepository
     internal static OrderSummaryModel MapOrder(Entity e)
     {
         var serviceRef = e.GetAttributeValue<EntityReference>("new_rodzajuslugi") ?? e.GetAttributeValue<EntityReference>("new_typuslugi");
-        var providerRef = e.GetAttributeValue<EntityReference>("new_firmaprzyjmujacazlecenie") ?? e.GetAttributeValue<EntityReference>("new_uslugodawca");
+        var providerRef = e.GetAttributeValue<EntityReference>("new_firmaprzyjmujacazlecenie");
         var customerRef = e.GetAttributeValue<EntityReference>("new_uslugazleconaprzez");
         var countryRef = e.GetAttributeValue<EntityReference>("new_panstwo");
         var startDt = e.GetAttributeValue<DateTime?>("new_datarozpoczeciazlecenia") ?? e.GetAttributeValue<DateTime?>("new_datarealizacji");
