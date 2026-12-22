@@ -10,6 +10,7 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 using Newtonsoft.Json.Linq;
 using RoyalApps.Areas.API.Models;
 using RoyalApps.Areas.api.Models.AccountModel;
+using RoyalApps.Areas.api.Models.NotificationsModel;
 using RoyalApps.Infrastructure.Identity;
 using RoyalApps.Infrastructure.Auth;
 using RoyalApps.Repositories;
