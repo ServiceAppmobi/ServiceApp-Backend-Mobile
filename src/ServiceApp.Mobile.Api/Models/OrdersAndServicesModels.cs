@@ -1,5 +1,13 @@
 namespace RoyalApps.Areas.API.Models;
 
+public class PromotionRecipientModel
+{
+    public Guid id { get; set; }
+    public string displayName { get; set; }
+    public string city { get; set; }
+    public double distanceKilometers { get; set; }
+}
+
 public class OrderAcceptCost
 {
     public decimal Price { get; set; }
