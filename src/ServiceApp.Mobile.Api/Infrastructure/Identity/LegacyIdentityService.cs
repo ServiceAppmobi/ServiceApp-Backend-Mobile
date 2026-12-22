@@ -29,6 +29,7 @@ public interface ILegacyIdentityService
     Task<bool> CreateUserAsync(string userName, string password, string? email = null, string? phoneNumber = null, CancellationToken ct = default);
     Task<bool> ChangePasswordAsync(string userId, string currentPassword, string newPassword, CancellationToken ct = default);
     Task<bool> SetPasswordAsync(string userId, string newPassword, CancellationToken ct = default);
+    Task<bool> RestorePasswordHashAsync(string userId, string passwordHash, CancellationToken ct = default);
     bool VerifyPasswordHash(string hashedPassword, string password);
     string HashPasswordV2(string password);
 }
@@ -148,6 +149,24 @@ public class LegacyIdentityService : ILegacyIdentityService
             Id = userId,
             PasswordHash = hash,
             SecurityStamp = stamp
+        }, cancellationToken: ct));
+        return rows > 0;
+    }
+
+    public async Task<bool> RestorePasswordHashAsync(string userId, string passwordHash, CancellationToken ct = default)
+    {
+        if (string.IsNullOrWhiteSpace(passwordHash)) return false;
+
+        await using var conn = CreateConnection();
+        const string sql = @"
+            UPDATE AspNetUsers
+            SET PasswordHash = @PasswordHash, SecurityStamp = @SecurityStamp
+            WHERE Id = @Id";
+        var rows = await conn.ExecuteAsync(new CommandDefinition(sql, new
+        {
+            Id = userId,
+            PasswordHash = passwordHash,
+            SecurityStamp = Guid.NewGuid().ToString()
         }, cancellationToken: ct));
         return rows > 0;
     }
