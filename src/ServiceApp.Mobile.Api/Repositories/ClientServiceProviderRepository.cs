@@ -339,25 +339,54 @@ public class ServiceRepository : IServiceRepository
     public ServiceProviderSummaryModel GetServiceProvider(Guid providerId)
     {
         var service = _crmFactory.CreateOrganizationService();
-        var entity = service.Retrieve("account", providerId,
-            new ColumnSet("accountid", "name", "description", "telephone1", "emailaddress1", "address1_line1", "address1_city", "address1_latitude", "address1_longitude"));
-        return MapProvider(entity);
+        var accountId = ResolveProviderAccountId(service, providerId);
+        if (!accountId.HasValue) return null;
+
+        var account = service.Retrieve("account", accountId.Value,
+            new ColumnSet("accountid", "name", "description", "primarycontactid", "new_ulica",
+                "new_numerbudynku", "new_miejscowosc", "new_kodpocztowy"));
+        var contact = service.Retrieve("contact", providerId,
+            new ColumnSet("new_latgeo", "new_lnggeo", "mobilephone", "emailaddress1"));
+        var opinions = GetServiceProviderOpinions(providerId);
+        var ratings = opinions.Select(x => x.rating).Where(x => x >= 0).ToList();
+
+        var street = account.GetAttributeValue<EntityReference>("new_ulica")?.Name;
+        var number = account.GetAttributeValue<EntityReference>("new_numerbudynku")?.Name;
+        return new ServiceProviderSummaryModel
+        {
+            Id = providerId,
+            Name = account.GetAttributeValue<string>("name"),
+            Description = account.GetAttributeValue<string>("description"),
+            Phone = contact.GetAttributeValue<string>("mobilephone"),
+            Email = contact.GetAttributeValue<string>("emailaddress1"),
+            Address = $"{street} {number}".Trim(),
+            City = account.GetAttributeValue<EntityReference>("new_miejscowosc")?.Name,
+            Latitude = ParseCoordinate(contact.GetAttributeValue<string>("new_latgeo")),
+            Longitude = ParseCoordinate(contact.GetAttributeValue<string>("new_lnggeo")),
+            AverageRating = ratings.Count == 0 ? 0 : Math.Round(ratings.Average(), 2),
+            RatingsNumber = ratings.Count
+        };
     }
 
     public List<OrderSummaryModel> GetServiceProviderOpinions(Guid providerId)
     {
         var service = _crmFactory.CreateOrganizationService();
+        var accountId = ResolveProviderAccountId(service, providerId);
+        if (!accountId.HasValue) return new List<OrderSummaryModel>();
+
         var query = new QueryExpression("new_zlecenieuslugi")
         {
-            ColumnSet = new ColumnSet("new_zlecenieuslugiid", "new_name", "new_opis", "createdon", "new_poziomzadowolenia", "new_opinia"),
+            ColumnSet = new ColumnSet(true),
             Criteria = new FilterExpression
             {
                 Conditions =
                 {
-                    new ConditionExpression("new_firmaprzyjmujacazlecenie", ConditionOperator.Equal, providerId),
-                    new ConditionExpression("new_poziomzadowolenia", ConditionOperator.NotNull)
+                    new ConditionExpression("new_firmaprzyjmujacazlecenie", ConditionOperator.Equal, accountId.Value),
+                    new ConditionExpression("new_zadowoleniezuslugi", ConditionOperator.NotNull),
+                    new ConditionExpression("new_potwierdzenieprzyjeciazlecenia", ConditionOperator.Equal, true)
                 }
-            }
+            },
+            TopCount = 100
         };
         query.AddOrder("createdon", OrderType.Descending);
         return service.RetrieveMultiple(query).Entities.Select(e => ClientOrderRepository.MapOrder(service, e)).ToList();
