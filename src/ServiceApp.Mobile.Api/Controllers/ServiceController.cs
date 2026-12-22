@@ -24,11 +24,31 @@ public class ServiceController : ApiControllerBase
     [HttpGet]
     [ApiAuthorize(RoyalApps.Areas.api.Models.AccountModel.AccountType.ServiceProvider)]
     [Route("/api/Service/GetOpenRequestsMap")]
-    public IActionResult GetOpenRequestsMap()
+    public IActionResult GetOpenRequestsMap(
+        [FromQuery] double? latitude,
+        [FromQuery] double? longitude,
+        [FromQuery] double? radius)
     {
         var details = _userDetailsRepository.GetByUserId(UserId);
         if (details == null || !Guid.TryParse(details.UserIdCrm, out var contactId))
             return ErrorResponse(CommonConsts.E501, HttpStatusCode.Unauthorized);
+
+        // Calls with GPS + radius are the partner-geofence mode (radius in metres).
+        // Calls without query parameters preserve the existing dynamic open-request map contract.
+        if (latitude.HasValue || longitude.HasValue || radius.HasValue)
+        {
+            if (!latitude.HasValue || !longitude.HasValue || !radius.HasValue ||
+                !double.IsFinite(latitude.Value) || !double.IsFinite(longitude.Value) ||
+                Math.Abs(latitude.Value) > 90 || Math.Abs(longitude.Value) > 180 ||
+                !double.IsFinite(radius.Value) || radius.Value < 50 || radius.Value > 20000)
+                return BadRequest(new { status = "invalid_geofence_query" });
+
+            return Ok(new
+            {
+                items = _providerRepository.GetActivePartnersMap(
+                    contactId, latitude.Value, longitude.Value, radius.Value)
+            });
+        }
 
         return Ok(_providerRepository.GetOpenRequestsMap(contactId));
     }
