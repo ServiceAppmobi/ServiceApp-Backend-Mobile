@@ -243,7 +243,8 @@ public class PaymentRepository : IPaymentRepository
         }, cancellationToken: ct);
         // Promotion checkout is a one-off charge; never select a recurring subscription price.
         var price = prices.Data
-            .Where(x => x.Active == true && x.Recurring == null)
+            .Where(x => x.Active == true && x.Recurring == null &&
+                        string.Equals(x.TaxBehavior, "inclusive", StringComparison.OrdinalIgnoreCase))
             .OrderByDescending(x => x.Created)
             .FirstOrDefault();
         if (price == null || string.IsNullOrWhiteSpace(price.Currency))
