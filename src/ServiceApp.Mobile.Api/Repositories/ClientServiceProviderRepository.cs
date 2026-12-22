@@ -1300,11 +1300,18 @@ public class ProviderOrderRepository : IProviderOrderRepository
             return Failure(CommonConsts.E259.ToString(), "This provider offer is no longer active.");
 
         Entity order;
-        try { order = service.Retrieve("new_zlecenieuslugi", orderId, new ColumnSet("statuscode")); }
+        try
+        {
+            order = service.Retrieve("new_zlecenieuslugi", orderId,
+                new ColumnSet("statuscode", "new_firmaprzyjmujacazlecenie",
+                    "new_rozpoczeta_platnosc", "new_potwierdzenieprzyjeciazlecenia"));
+        }
         catch { return Failure(CommonConsts.E258.ToString(), "The service request was not found."); }
+
         var orderStatus = order.GetAttributeValue<OptionSetValue>("statuscode")?.Value;
-        if (orderStatus == 100000000 || orderStatus == 100000001)
-            return Failure(CommonConsts.E258.ToString(), "This service request is closed or deleted.");
+        if (orderStatus == 100000000 || orderStatus == 100000001 || orderStatus == 100000002 ||
+            order.GetAttributeValue<bool?>("new_potwierdzenieprzyjeciazlecenia") == true)
+            return Failure(CommonConsts.E258.ToString(), "This service request is already accepted or closed.");
 
         service.Update(new Entity("new_z", orderInfo.Id)
         {
@@ -1326,6 +1333,17 @@ public class ProviderOrderRepository : IProviderOrderRepository
             TopCount = 1
         }).Entities;
 
+        var assignedProvider = order.GetAttributeValue<EntityReference>("new_firmaprzyjmujacazlecenie");
+        if (assignedProvider?.Id == accountId.Value &&
+            order.GetAttributeValue<bool?>("new_rozpoczeta_platnosc") == true)
+        {
+            service.Update(new Entity("new_zlecenieuslugi", orderId)
+            {
+                ["new_firmaprzyjmujacazlecenie"] = null,
+                ["new_rozpoczeta_platnosc"] = false
+            });
+        }
+
         if (activeOffers.Count == 0)
             service.Update(new Entity("new_zlecenieuslugi", orderId)
             {
@@ -1335,7 +1353,7 @@ public class ProviderOrderRepository : IProviderOrderRepository
         return new BaseOperationResult(true);
     }
 
-    public BaseOperationResult MarkOrderAsPaid(Guid contactId, Guid orderId)
+        public BaseOperationResult MarkOrderAsPaid(Guid contactId, Guid orderId)
     {
         var service = _crmFactory.CreateOrganizationService();
         var accountId = CrmValueHelpers.ResolveProviderAccountId(service, contactId);
