@@ -58,6 +58,7 @@ public class DictionariesRepository : IDictionariesRepository
         return service.RetrieveMultiple(query).Entities.Select(e => new CountryModel
         {
             id = e.Id,
+            serviceId = e.Id,
             name = e.GetAttributeValue<string>("new_name"),
             countryCode = e.GetAttributeValue<string>("new_kodpanstwa"),
             areaCode = e.GetAttributeValue<EntityReference>("new_prefix")?.Name ?? string.Empty,
@@ -94,6 +95,7 @@ public class DictionariesRepository : IDictionariesRepository
             .Select(e => new ServiceIdModel
             {
                 id = e.Id,
+                serviceId = e.Id,
                 name = translations.TryGetValue(e.Id, out var t) ? t : e.GetAttributeValue<string>("title")
             })
             .OrderBy(x => x.name)
