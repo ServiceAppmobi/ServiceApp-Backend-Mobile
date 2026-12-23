@@ -23,7 +23,11 @@ Create a custom table with logical name `new_serviceappnotification` (primary na
 | `new_isread` | Yes/No, default No | Yes |
 | `new_readutc` | Date and time | No |
 | `new_contact` | Lookup to Contact | Yes |
-| `new_campaignid` | Text (36) | No |
+| `new_campaignid` | Text (36) | No; stable campaign correlation ID |
+| `new_pushstatus` | Text (20) | Yes; Pending / Accepted / Failed / NoDevices |
+| `new_pushacceptedcount` | Whole number | Yes; default 0 |
+| `new_pushfailedcount` | Whole number | Yes; default 0 |
+| `new_pushattemptedutc` | Date and time | No |
 
 The existing device registration table is `new_urzadzenia`; this API reads its active rows where `statuscode=1`, using `new_kontakt` and `new_systemoperacyjny`. Platform option values follow the existing app contract: iOS `100000000`, Android `100000001`.
 
@@ -67,13 +71,13 @@ Use a model-driven app command/form or a Dataverse-triggered cloud flow. A serve
 2. Validate that the caller is an authorized CRM user and that the campaign is approved for sending.
 3. Call `POST /api/NotificationInbox/CreateCampaign` on the existing ServiceApp Mobile API.
 4. Send header `X-ServiceApp-Notification-Key` from a secure Power Automate environment variable/connection. Never put this key in JavaScript web resources, CRM form fields, mobile binaries, or source control.
-5. Send JSON with `title`, `message`, `language`, `deepLink`, `audience` (`all`, `contact`, or `contacts`), optional `contactId` / `contactIds`, and `platform` (`all`, `Android`, `iOS`), optional exact-match `operatingSystemVersion` and `serviceAppVersion` filters.
+5. Send JSON with `campaignId` (the campaign Dataverse row GUID, used for idempotent retries), `title`, `message`, `language`, `deepLink`, `audience` (`all`, `contact`, or `contacts`), optional `contactId` / `contactIds`, and `platform` (`all`, `Android`, `iOS`), optional exact-match `operatingSystemVersion` and `serviceAppVersion` filters.
 6. Save the returned campaign ID and counts to the CRM campaign record for audit.
 
 Example request:
 ```json
 {
-  "title": "ServiceApp update",
+  "campaignId": "00000000-0000-0000-0000-000000000001",\n  "title": "ServiceApp update",
   "message": "A new update is available.",
   "language": "all",
   "deepLink": "",
@@ -104,7 +108,7 @@ Set the following in the existing ECS task secret/configuration; never commit va
 
 The global `Api-Key` filter remains in force when `AppSettings:ValidateApiKey=true`; the server-side flow must also supply the existing `Api-Key` header if that setting is enabled.
 
-The push dispatcher reports provider acceptance, not delivery to or display on a handset. Device delivery/read receipts require client-side inbox integration and end-to-end tests.
+The API uses the CRM campaign row GUID as an idempotency key. Existing recipient rows are not duplicated on retries; Failed push records are retried, while Accepted and NoDevices records are not sent again. The push dispatcher reports provider acceptance, not delivery to or display on a handset. Device delivery/read receipts require client-side inbox integration and end-to-end tests.
 
 ## Remaining integration and deployment gates
 
