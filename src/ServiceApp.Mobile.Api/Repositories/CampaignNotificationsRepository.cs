@@ -2,6 +2,7 @@ using Microsoft.Xrm.Sdk;
 using Microsoft.Xrm.Sdk.Query;
 using RoyalApps.Areas.api.Models.NotificationsModel;
 using RoyalApps.Infrastructure.Crm;
+using RoyalApps.Infrastructure.Notifications;
 
 namespace RoyalApps.Repositories;
 
@@ -9,18 +10,20 @@ public interface ICampaignNotificationsRepository
 {
     NotificationInboxResponse GetInbox(Guid contactId, int page, int pageSize);
     bool MarkRead(Guid notificationId, Guid contactId);
-    NotificationCampaignResult CreateCampaign(CreateNotificationCampaignRequest request);
+    Task<NotificationCampaignResult> CreateCampaignAsync(CreateNotificationCampaignRequest request, CancellationToken cancellationToken = default);
 }
 
 public sealed class CampaignNotificationsRepository : ICampaignNotificationsRepository
 {
     private const int ActiveDeviceStatus = 1;
     private readonly ICrmClientFactory _crmFactory;
+    private readonly INotificationPushDispatcher _pushDispatcher;
     private readonly ILogger<CampaignNotificationsRepository> _logger;
 
-    public CampaignNotificationsRepository(ICrmClientFactory crmFactory, ILogger<CampaignNotificationsRepository> logger)
+    public CampaignNotificationsRepository(ICrmClientFactory crmFactory, INotificationPushDispatcher pushDispatcher, ILogger<CampaignNotificationsRepository> logger)
     {
         _crmFactory = crmFactory;
+        _pushDispatcher = pushDispatcher;
         _logger = logger;
     }
 
@@ -37,12 +40,11 @@ public sealed class CampaignNotificationsRepository : ICampaignNotificationsRepo
             Criteria = new FilterExpression(LogicalOperator.And)
         };
         query.Criteria.AddCondition("new_contact", ConditionOperator.Equal, contactId);
-        var records = service.RetrieveMultiple(query).Entities;
-        var items = records.Select(ToInboxItem).ToList();
+        var items = service.RetrieveMultiple(query).Entities.Select(ToInboxItem).ToList();
 
         var unreadQuery = new QueryExpression("new_serviceappnotification")
         {
-            ColumnSet = new ColumnSet(false),
+            ColumnSet = new ColumnSet("new_serviceappnotificationid"),
             Criteria = new FilterExpression(LogicalOperator.And)
         };
         unreadQuery.Criteria.AddCondition("new_contact", ConditionOperator.Equal, contactId);
@@ -58,8 +60,7 @@ public sealed class CampaignNotificationsRepository : ICampaignNotificationsRepo
         Entity record;
         try
         {
-            record = service.Retrieve("new_serviceappnotification", notificationId,
-                new ColumnSet("new_contact", "new_isread"));
+            record = service.Retrieve("new_serviceappnotification", notificationId, new ColumnSet("new_contact", "new_isread"));
         }
         catch (Exception ex)
         {
@@ -80,16 +81,19 @@ public sealed class CampaignNotificationsRepository : ICampaignNotificationsRepo
         return true;
     }
 
-    public NotificationCampaignResult CreateCampaign(CreateNotificationCampaignRequest request)
+    public async Task<NotificationCampaignResult> CreateCampaignAsync(CreateNotificationCampaignRequest request, CancellationToken cancellationToken = default)
     {
         ValidateCampaign(request);
         var service = _crmFactory.CreateOrganizationService();
         var targets = ResolveTargets(service, request);
         var campaignId = Guid.NewGuid();
         var created = 0;
+        var pushAccepted = 0;
+        var pushFailed = 0;
 
-        foreach (var target in targets)
+        foreach (var contactId in targets)
         {
+            var devices = GetActiveDevices(service, contactId, request.Platform);
             var notification = new Entity("new_serviceappnotification")
             {
                 ["new_name"] = request.Title.Trim(),
@@ -99,19 +103,27 @@ public sealed class CampaignNotificationsRepository : ICampaignNotificationsRepo
                 ["new_deeplink"] = request.DeepLink?.Trim() ?? string.Empty,
                 ["new_createdutc"] = DateTime.UtcNow,
                 ["new_isread"] = false,
-                ["new_contact"] = new EntityReference("contact", target)
+                ["new_contact"] = new EntityReference("contact", contactId),
+                ["new_campaignid"] = campaignId.ToString("D")
             };
-            // Campaign ID is stored as a correlation value so CRM reporting can group recipient records.
-            notification["new_campaignid"] = campaignId.ToString("D");
             service.Create(notification);
             created++;
+
+            foreach (var device in devices)
+            {
+                var accepted = await _pushDispatcher.SendAsync(device, request.Title.Trim(), request.Message.Trim(), request.DeepLink ?? string.Empty, cancellationToken);
+                if (accepted) pushAccepted++;
+                else pushFailed++;
+            }
         }
 
         return new NotificationCampaignResult
         {
             CampaignId = campaignId,
             TargetedContacts = targets.Count,
-            InboxRecordsCreated = created
+            InboxRecordsCreated = created,
+            PushAccepted = pushAccepted,
+            PushFailed = pushFailed
         };
     }
 
@@ -144,14 +156,36 @@ public sealed class CampaignNotificationsRepository : ICampaignNotificationsRepo
         return requested.Where(id => id != Guid.Empty).Distinct().Take(10000).ToList();
     }
 
+    private static List<DeviceRegistration> GetActiveDevices(IOrganizationService service, Guid contactId, string platform)
+    {
+        var query = new QueryExpression("new_urzadzenia")
+        {
+            ColumnSet = new ColumnSet("new_handle", "new_idurzadzenia", "new_systemoperacyjny"),
+            Criteria = new FilterExpression(LogicalOperator.And)
+        };
+        query.Criteria.AddCondition("new_kontakt", ConditionOperator.Equal, contactId);
+        query.Criteria.AddCondition("statuscode", ConditionOperator.Equal, ActiveDeviceStatus);
+        return service.RetrieveMultiple(query).Entities
+            .Where(d => PlatformMatches(d, platform))
+            .Select(d => new DeviceRegistration
+            {
+                Handle = d.GetAttributeValue<string>("new_handle"),
+                DeviceId = d.GetAttributeValue<string>("new_idurzadzenia"),
+                Platform = (DevicePlatform)(d.GetAttributeValue<OptionSetValue>("new_systemoperacyjny")?.Value ?? (int)DevicePlatform.Android),
+                IsActive = true
+            })
+            .Where(d => !string.IsNullOrWhiteSpace(d.Handle))
+            .ToList();
+    }
+
     private static bool PlatformMatches(Entity device, string platform)
     {
         if (string.IsNullOrWhiteSpace(platform) || platform.Equals("all", StringComparison.OrdinalIgnoreCase))
             return true;
         var value = device.GetAttributeValue<OptionSetValue>("new_systemoperacyjny")?.Value;
         return platform.Equals("Android", StringComparison.OrdinalIgnoreCase)
-            ? value == 100000001
-            : platform.Equals("iOS", StringComparison.OrdinalIgnoreCase) && value == 100000000;
+            ? value == (int)DevicePlatform.Android
+            : platform.Equals("iOS", StringComparison.OrdinalIgnoreCase) && value == (int)DevicePlatform.IoS;
     }
 
     private static void ValidateCampaign(CreateNotificationCampaignRequest request)
