@@ -20,6 +20,7 @@ public sealed class CreateNotificationCampaignRequest
     [Required]
     public string Audience { get; set; } = "all";
 
+    public Guid? CampaignId { get; set; }
     public Guid? ContactId { get; set; }
     public List<Guid> ContactIds { get; set; } = new();
 
