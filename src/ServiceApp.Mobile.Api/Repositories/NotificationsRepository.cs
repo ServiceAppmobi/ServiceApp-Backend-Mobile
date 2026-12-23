@@ -174,7 +174,13 @@ public class NotificationsRepository : INotificationsRepository
 
     private static object BuildMobileOsValue(AttributeMetadata attribute, DevicePlatform platform)
     {
-        var platformName = platform == DevicePlatform.iOS ? "iOS" : "Android";
+        var platformName = platform switch
+        {
+            DevicePlatform.Android => "Android",
+            DevicePlatform.IoS => "iOS",
+            _ => throw new InvalidOperationException(
+                $"Unsupported mobile OS value '{platform}'. Only Android and iOS are supported.")
+        };
 
         if (attribute is StringAttributeMetadata)
             return platformName;
