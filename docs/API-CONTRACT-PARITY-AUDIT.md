@@ -53,3 +53,28 @@ Do not implement a guessed proxy or accept arbitrary URLs; that could create an 
 ## Completion rule
 
 Do not mark the legacy API migration complete until the four Android-consumed missing endpoints above are implemented and covered by compatibility tests, and the registration response discrepancy has been resolved. Physical-device validation remains a separate final step.
+
+
+## File Manager / Presupuesto / AI Receptionist — clarified SharePoint requirement (2026-12-23)
+
+The owner confirmed that the central CRM already manages contact documents through SharePoint, and that the mobile applications and AI Receptionist must reuse that same contact-specific SharePoint location and CRM integration rather than introducing a separate storage system.
+
+The three application features must be isolated from one another at the storage and API-query level:
+
+| Feature | Allowed content | Visibility |
+|---|---|---|
+| File Manager | General contact files ("all files" within the File Manager category) | Only File Manager items |
+| Presupuesto | Generated/issued PDF documents | Only Presupuesto PDFs |
+| AI Receptionist | Call recordings and transcripts | Only AI Receptionist recordings/transcripts |
+
+A file created by one feature must never appear in either of the other feature lists. Each operation must resolve the authenticated user's CRM contact and that contact's existing CRM SharePoint document location server-side. The client must not submit an arbitrary SharePoint URL, drive ID, folder path, contact ID, or storage category as an authority. The server must enforce category scope, contact ownership, MIME/content rules (PDF-only for Presupuesto; approved audio and transcript formats for AI Receptionist), and per-feature list/download/delete permissions.
+
+### Discovery and implementation boundary
+
+- The connected SharePoint account exposes the site `PropertiesPlatform` at `/sites/PropertiesPlatform2` and a document library named `Documents`. This is a useful discovery lead, but it has not yet been proven to be the exact CRM document library/contact-root mapping used by the production CRM.
+- The available SharePoint search did not return authoritative Presupuesto or AI Receptionist contact-folder paths. Search results alone do not reveal the CRM `sharepointdocumentlocation` relationship or its folder hierarchy.
+- The legacy `ServiceApp-Backend` repository contains an older iZarzadca/PropertiesPlatform application and a retired Canadian API host in its Web.config. It is not to be used as the new ServiceApp production backend or as authority for the current contact-folder layout.
+- Do not create folders in SharePoint, move existing files, or change CRM/SharePoint data until the exact contact document-location resolution used by the current CRM is identified. Do not invent a folder path or create a parallel library.
+- Next implementation step: trace the current CRM integration and its Dynamics document-location records, then implement the three isolated category folders beneath each contact's existing CRM SharePoint location (or reuse already-existing equivalent folders if the CRM has them). Preserve the CRM's current contact root and permissions. Add tests proving cross-contact denial, cross-category isolation, PDF-only Presupuesto, audio/transcript-only AI Receptionist, and safe filename/path handling.
+
+This clarification supersedes the earlier uncertainty about the storage provider: SharePoint is confirmed. The remaining unknown is the authoritative CRM contact-folder mapping and the exact existing category folder names/paths. No production service, CRM data, SharePoint files, iOS code, or Stripe backend was modified.
