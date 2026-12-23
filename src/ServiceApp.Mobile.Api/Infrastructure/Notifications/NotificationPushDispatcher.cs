@@ -106,7 +106,7 @@ public sealed class NotificationPushDispatcher : INotificationPushDispatcher
         var signingKey = new ECDsaSecurityKey(ecdsa) { KeyId = keyId };
         var credentials = new SigningCredentials(signingKey, SecurityAlgorithms.EcdsaSha256);
         var now = DateTime.UtcNow;
-        var claims = new[] { new System.Security.Claims.Claim("iat", new DateTimeOffset(now).ToUnixTimeSeconds().ToString()) };
+        var claims = new[] { new System.Security.Claims.Claim("iat", new DateTimeOffset(now).ToUnixTimeSeconds().ToString(), System.Security.Claims.ClaimValueTypes.Integer64) };
         var jwt = new JwtSecurityToken(teamId, null, claims, now.AddMinutes(-1), now.AddMinutes(55), credentials);
         var bearer = new JwtSecurityTokenHandler().WriteToken(jwt);
 
