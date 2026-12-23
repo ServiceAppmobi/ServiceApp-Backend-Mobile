@@ -88,36 +88,92 @@ public sealed class CampaignNotificationsRepository : ICampaignNotificationsRepo
         ValidateCampaign(request);
         var service = _crmFactory.CreateOrganizationService();
         var targets = ResolveTargets(service, request);
-        var campaignId = Guid.NewGuid();
+        var campaignId = request.CampaignId ?? Guid.NewGuid();
         var created = 0;
-        var pushAccepted = 0;
-        var pushFailed = 0;
+
+        var existingQuery = new QueryExpression("new_serviceappnotification")
+        {
+            ColumnSet = new ColumnSet("new_contact", "new_pushstatus"),
+            Criteria = new FilterExpression(LogicalOperator.And)
+        };
+        existingQuery.Criteria.AddCondition("new_campaignid", ConditionOperator.Equal, campaignId.ToString("D"));
+        var existingByContact = service.RetrieveMultiple(existingQuery).Entities
+            .Where(e => e.GetAttributeValue<EntityReference>("new_contact") != null)
+            .GroupBy(e => e.GetAttributeValue<EntityReference>("new_contact").Id)
+            .ToDictionary(g => g.Key, g => g.First());
 
         foreach (var contactId in targets)
         {
-            var devices = GetActiveDevices(service, contactId, request.Platform);
-            var notification = new Entity("new_serviceappnotification")
-            {
-                ["new_name"] = request.Title.Trim(),
-                ["new_title"] = request.Title.Trim(),
-                ["new_message"] = request.Message.Trim(),
-                ["new_language"] = string.IsNullOrWhiteSpace(request.Language) ? "all" : request.Language.Trim(),
-                ["new_deeplink"] = request.DeepLink?.Trim() ?? string.Empty,
-                ["new_createdutc"] = DateTime.UtcNow,
-                ["new_isread"] = false,
-                ["new_contact"] = new EntityReference("contact", contactId),
-                ["new_campaignid"] = campaignId.ToString("D")
-            };
-            var notificationId = service.Create(notification);
-            created++;
+            existingByContact.TryGetValue(contactId, out var existing);
+            var pushStatus = existing?.GetAttributeValue<string>("new_pushstatus");
+            if (string.Equals(pushStatus, "Accepted", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(pushStatus, "NoDevices", StringComparison.OrdinalIgnoreCase))
+                continue;
 
+            var notificationId = existing?.Id ?? Guid.Empty;
+            if (existing == null)
+            {
+                var notification = new Entity("new_serviceappnotification")
+                {
+                    ["new_name"] = request.Title.Trim(),
+                    ["new_title"] = request.Title.Trim(),
+                    ["new_message"] = request.Message.Trim(),
+                    ["new_language"] = string.IsNullOrWhiteSpace(request.Language) ? "all" : request.Language.Trim(),
+                    ["new_deeplink"] = request.DeepLink?.Trim() ?? string.Empty,
+                    ["new_createdutc"] = DateTime.UtcNow,
+                    ["new_isread"] = false,
+                    ["new_contact"] = new EntityReference("contact", contactId),
+                    ["new_campaignid"] = campaignId.ToString("D"),
+                    ["new_pushstatus"] = "Pending",
+                    ["new_pushacceptedcount"] = 0,
+                    ["new_pushfailedcount"] = 0
+                };
+                notificationId = service.Create(notification);
+                created++;
+            }
+
+            var devices = GetActiveDevices(service, contactId, request.Platform);
+            if (devices.Count == 0)
+            {
+                var noDevices = new Entity("new_serviceappnotification", notificationId)
+                {
+                    ["new_pushstatus"] = "NoDevices",
+                    ["new_pushattemptedutc"] = DateTime.UtcNow
+                };
+                service.Update(noDevices);
+                continue;
+            }
+
+            var acceptedForContact = 0;
+            var failedForContact = 0;
             foreach (var device in devices)
             {
-                var accepted = await _pushDispatcher.SendAsync(device, request.Title.Trim(), request.Message.Trim(), request.DeepLink ?? string.Empty, notificationId, campaignId, cancellationToken);
-                if (accepted) pushAccepted++;
-                else pushFailed++;
+                var accepted = await _pushDispatcher.SendAsync(
+                    device, request.Title.Trim(), request.Message.Trim(), request.DeepLink ?? string.Empty,
+                    notificationId, campaignId, cancellationToken);
+                if (accepted) acceptedForContact++;
+                else failedForContact++;
             }
+
+            var pushUpdate = new Entity("new_serviceappnotification", notificationId)
+            {
+                ["new_pushstatus"] = acceptedForContact > 0 ? "Accepted" : "Failed",
+                ["new_pushacceptedcount"] = acceptedForContact,
+                ["new_pushfailedcount"] = failedForContact,
+                ["new_pushattemptedutc"] = DateTime.UtcNow
+            };
+            service.Update(pushUpdate);
         }
+
+        var totalsQuery = new QueryExpression("new_serviceappnotification")
+        {
+            ColumnSet = new ColumnSet("new_pushacceptedcount", "new_pushfailedcount"),
+            Criteria = new FilterExpression(LogicalOperator.And)
+        };
+        totalsQuery.Criteria.AddCondition("new_campaignid", ConditionOperator.Equal, campaignId.ToString("D"));
+        var campaignRecords = service.RetrieveMultiple(totalsQuery).Entities;
+        var pushAccepted = campaignRecords.Sum(e => e.GetAttributeValue<int?>("new_pushacceptedcount") ?? 0);
+        var pushFailed = campaignRecords.Sum(e => e.GetAttributeValue<int?>("new_pushfailedcount") ?? 0);
 
         return new NotificationCampaignResult
         {
