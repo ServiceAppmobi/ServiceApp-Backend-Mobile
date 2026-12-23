@@ -11,6 +11,7 @@ using RoyalApps.Areas.API.Models;
 using RoyalApps.Infrastructure.Crm;
 using RoyalApps.Infrastructure.Identity;
 using RoyalApps.Infrastructure.Localization;
+using RoyalApps.Infrastructure.SharePoint;
 
 namespace RoyalApps.Repositories;
 
@@ -31,19 +32,25 @@ public class RegisterRepository : IRegisterRepository
     private readonly ILocalizationService _localization;
     private readonly IConfiguration _configuration;
     private readonly IHttpClientFactory _httpClientFactory;
+    private readonly IContactDocumentService _contactDocuments;
+    private readonly ILogger<RegisterRepository> _logger;
 
     public RegisterRepository(
         ICrmClientFactory crmFactory,
         ILegacyIdentityService identityService,
         ILocalizationService localization,
         IConfiguration configuration,
-        IHttpClientFactory httpClientFactory)
+        IHttpClientFactory httpClientFactory,
+        IContactDocumentService contactDocuments,
+        ILogger<RegisterRepository> logger)
     {
         _crmFactory = crmFactory;
         _identityService = identityService;
         _localization = localization;
         _configuration = configuration;
         _httpClientFactory = httpClientFactory;
+        _contactDocuments = contactDocuments;
+        _logger = logger;
     }
 
     public bool LoginExists(string login)
@@ -125,6 +132,7 @@ public class RegisterRepository : IRegisterRepository
         if (longitude.HasValue) contact["new_lnggeo"] = longitude.Value.ToString(CultureInfo.InvariantCulture);
 
         var contactId = service.Create(contact);
+        await TryProvisionContactFoldersAsync(contactId, ct);
         service.Update(new Entity("new_kodweryfikacyjny", verification.Id)
         {
             ["new_datawykorzystania"] = DateTime.UtcNow
@@ -212,6 +220,7 @@ public class RegisterRepository : IRegisterRepository
         if (longitude.HasValue) contact["new_lnggeo"] = longitude.Value.ToString(CultureInfo.InvariantCulture);
 
         var contactId = service.Create(contact);
+        await TryProvisionContactFoldersAsync(contactId, ct);
         var account = new Entity("account")
         {
             ["name"] = request.companyName ?? $"{request.name ?? request.firstName} {request.surname ?? request.lastName}".Trim(),
@@ -253,7 +262,27 @@ public class RegisterRepository : IRegisterRepository
         return new BaseOperationResult(true);
     }
 
-        private static BaseOperationResult RegistrationFailure(string code, string message) =>
+    
+    private async Task TryProvisionContactFoldersAsync(Guid contactId, CancellationToken ct)
+    {
+        try
+        {
+            await _contactDocuments.EnsureContactFoldersAsync(contactId, ct);
+            _logger.LogInformation("Provisioned SharePoint folders for newly registered CRM contact {ContactId}.", contactId);
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            // CRM registration must not be rolled back because SharePoint is temporarily unavailable.
+            // Every document API retries idempotent provisioning before serving a contact's files.
+            _logger.LogError(ex, "SharePoint folder provisioning failed for newly registered CRM contact {ContactId}; it will be retried on first document access.", contactId);
+        }
+    }
+
+    private static BaseOperationResult RegistrationFailure(string code, string message) =>
         new(false, new ErrorMessage { Code = code, Message = message });
 
     private static Guid? CreateNamedLookup(IOrganizationService service, string entityName, string value)
