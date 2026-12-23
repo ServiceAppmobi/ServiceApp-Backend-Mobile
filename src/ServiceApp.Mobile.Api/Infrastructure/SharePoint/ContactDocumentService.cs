@@ -90,6 +90,7 @@ public sealed class ContactDocumentService : IContactDocumentService
         {
             foreach (var item in items.EnumerateArray())
             {
+                if (!item.TryGetProperty("file", out _)) continue;
                 var name = GetString(item, "name");
                 if (string.IsNullOrWhiteSpace(name)) continue;
                 var mime = item.TryGetProperty("file", out var file) ? GetString(file, "mimeType") ?? "application/octet-stream" : "application/octet-stream";
