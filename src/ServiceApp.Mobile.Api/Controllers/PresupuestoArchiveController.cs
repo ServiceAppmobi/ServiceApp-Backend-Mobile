@@ -49,7 +49,8 @@ public sealed class PresupuestoArchiveController : ApiControllerBase
                 request.TaxId, request.ProviderPhone, request.ProviderEmail, request.InstallationDate,
                 request.PaymentMethod, request.PackageName,
                 request.Labor, request.Materials, request.Discount,
-                (request.Services ?? []).Select(s => new PresupuestoArchiveLineItem(s.Name, s.Price)).ToArray());
+                (request.Services ?? []).Select(s => new PresupuestoArchiveLineItem(s.Name, s.Price)).ToArray(),
+                request.PaymentIntentId);
             var item = await _archive.CreateAsync(owner, archiveRequest, ct);
             return Created($"/api/Presupuesto/Download/{item.Id}", item);
         }
