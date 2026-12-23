@@ -21,7 +21,7 @@ jobs:
       - name: Configure AWS credentials (dedicated least-privilege OIDC role)
         uses: aws-actions/configure-aws-credentials@v4
         with:
-          role-to-assume: ${{ vars.AWS_MOBILE_API_ECR_PUBLISH_ROLE_ARN }}
+          role-to-assume: arn:aws:iam::214205820001:role/ServiceApp-MobileApi-ECR-Publish-PR6
           aws-region: eu-west-2
           role-session-name: mobile-api-ecr-validation-${{ github.run_id }}
 
