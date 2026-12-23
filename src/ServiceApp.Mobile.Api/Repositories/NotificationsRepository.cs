@@ -58,7 +58,10 @@ public class NotificationsRepository : INotificationsRepository
             {
                 var status = existing.GetAttributeValue<OptionSetValue>("statuscode")?.Value;
                 if (status == StatusActive)
+                {
+                    UpdateContactDeviceMetadata(service, contactId, deviceRegistration);
                     return new BaseOperationResult(true);
+                }
 
                 existing["statuscode"] = new OptionSetValue(StatusActive);
                 service.Update(existing);
