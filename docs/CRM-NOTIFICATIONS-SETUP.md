@@ -27,6 +27,31 @@ Create a custom table with logical name `new_serviceappnotification` (primary na
 
 The existing device registration table is `new_urzadzenia`; this API reads its active rows where `statuscode=1`, using `new_kontakt` and `new_systemoperacyjny`. Platform option values follow the existing app contract: iOS `100000000`, Android `100000001`.
 
+## CRM campaign table
+
+Create a second Dataverse table, logical name `new_serviceappnotificationcampaign`, with primary name `new_name`. It is the administrator-facing record that starts the server-side flow.
+
+| Logical name | Type | Purpose |
+|---|---|---|
+| `new_title` | Text (120) | Notification title |
+| `new_message` | Multiline text (4000) | Message body |
+| `new_language` | Text (10) | Language or `all` |
+| `new_deeplink` | Text (500) | Optional in-app destination |
+| `new_audience` | Choice | All registered / one contact / selected contacts |
+| `new_contact` | Lookup to Contact | Used for one-contact campaigns |
+| `new_platform` | Choice | All / Android / iOS |
+| `new_osversion` | Text (30) | Optional exact OS-version filter |
+| `new_appversion` | Text (30) | Optional exact ServiceApp-version filter |
+| `new_sendstatus` | Choice | Draft / Approved / Processing / Sent / Failed |
+| `new_campaignid` | Text (36) | Correlation ID returned by the API |
+| `new_targetedcontacts` | Whole number | Number of contacts targeted |
+| `new_inboxrecordscreated` | Whole number | Persistent inbox records created |
+| `new_pushaccepted` | Whole number | Pushes accepted by FCM/APNs |
+| `new_pushfailed` | Whole number | Push attempts not accepted |
+| `new_sentutc` | Date and time | Submission timestamp |
+
+The cloud flow should trigger only when an authorized administrator changes a record to Approved. It should map the campaign fields to the API request, then write the response counts and campaign ID back to this campaign record. For selected-contact audiences, the flow must pass the selected contact GUIDs in `contactIds`. For one contact, pass `contactId`.
+
 ## CRM send action
 
 Use a model-driven app command/form or a Dataverse-triggered cloud flow. A server-side Power Automate flow should:
@@ -34,7 +59,7 @@ Use a model-driven app command/form or a Dataverse-triggered cloud flow. A serve
 2. Validate that the caller is an authorized CRM user and that the campaign is approved for sending.
 3. Call `POST /api/NotificationInbox/CreateCampaign` on the existing ServiceApp Mobile API.
 4. Send header `X-ServiceApp-Notification-Key` from a secure Power Automate environment variable/connection. Never put this key in JavaScript web resources, CRM form fields, mobile binaries, or source control.
-5. Send JSON with `title`, `message`, `language`, `deepLink`, `audience` (`all`, `contact`, or `contacts`), optional `contactId` / `contactIds`, and `platform` (`all`, `Android`, `iOS`).
+5. Send JSON with `title`, `message`, `language`, `deepLink`, `audience` (`all`, `contact`, or `contacts`), optional `contactId` / `contactIds`, and `platform` (`all`, `Android`, `iOS`), optional exact-match `operatingSystemVersion` and `serviceAppVersion` filters.
 6. Save the returned campaign ID and counts to the CRM campaign record for audit.
 
 Example request:
@@ -45,7 +70,7 @@ Example request:
   "language": "all",
   "deepLink": "",
   "audience": "all",
-  "platform": "all"
+  "platform": "all",\n  "operatingSystemVersion": "",\n  "serviceAppVersion": ""
 }
 ```
 
