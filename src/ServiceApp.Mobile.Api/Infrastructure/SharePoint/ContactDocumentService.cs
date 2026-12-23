@@ -83,26 +83,31 @@ public sealed class ContactDocumentService : IContactDocumentService
     {
         var folder = await ResolveCategoryFolderAsync(contactId, category, create: false, ct);
         if (folder == null) return Array.Empty<ContactDocumentItem>();
-        var json = await SendGraphAsync(HttpMethod.Get, $"/drives/{DriveId}/items/{folder}/children?$select=id,name,webUrl,lastModifiedDateTime,size,file", null, ct);
-        using var doc = JsonDocument.Parse(json);
         var results = new List<ContactDocumentItem>();
-        if (doc.RootElement.TryGetProperty("value", out var items))
+        string next = $"/drives/{DriveId}/items/{folder}/children?$select=id,name,webUrl,lastModifiedDateTime,size,file&$top=200";
+        while (!string.IsNullOrWhiteSpace(next))
         {
-            foreach (var item in items.EnumerateArray())
+            var json = await SendGraphAsync(HttpMethod.Get, next, null, ct);
+            using var doc = JsonDocument.Parse(json);
+            if (doc.RootElement.TryGetProperty("value", out var items))
             {
-                if (!item.TryGetProperty("file", out _)) continue;
-                var name = GetString(item, "name");
-                if (string.IsNullOrWhiteSpace(name)) continue;
-                var mime = item.TryGetProperty("file", out var file) ? GetString(file, "mimeType") ?? "application/octet-stream" : "application/octet-stream";
-                if (!IsAllowedFile(category, name, mime) && category != ContactDocumentCategory.FileManager) continue;
-                results.Add(new ContactDocumentItem(
-                    GetString(item, "id") ?? string.Empty,
-                    name,
-                    GetString(item, "id") ?? string.Empty,
-                    GetDate(item, "lastModifiedDateTime"),
-                    item.TryGetProperty("size", out var size) && size.TryGetInt64(out var length) ? length : null,
-                    mime));
+                foreach (var item in items.EnumerateArray())
+                {
+                    if (!item.TryGetProperty("file", out var file)) continue;
+                    var name = GetString(item, "name");
+                    if (string.IsNullOrWhiteSpace(name)) continue;
+                    var mime = GetString(file, "mimeType") ?? "application/octet-stream";
+                    if (!IsAllowedFile(category, name, mime)) continue;
+                    results.Add(new ContactDocumentItem(
+                        GetString(item, "id") ?? string.Empty,
+                        name,
+                        GetString(item, "id") ?? string.Empty,
+                        GetDate(item, "lastModifiedDateTime"),
+                        item.TryGetProperty("size", out var size) && size.TryGetInt64(out var length) ? length : null,
+                        mime));
+                }
             }
+            next = GetString(doc.RootElement, "@odata.nextLink");
         }
         return results;
     }
@@ -276,7 +281,10 @@ public sealed class ContactDocumentService : IContactDocumentService
     private async Task<string> SendGraphAsync(HttpMethod method, string path, string body, CancellationToken ct)
     {
         var client = _httpFactory.CreateClient("SharePointGraph");
-        using var request = new HttpRequestMessage(method, GraphBase + path);
+        var requestUri = Uri.TryCreate(path, UriKind.Absolute, out var absolute) ? absolute : new Uri(GraphBase + path);
+        if (requestUri.Scheme != Uri.UriSchemeHttps || !string.Equals(requestUri.Host, "graph.microsoft.com", StringComparison.OrdinalIgnoreCase))
+            throw new InvalidOperationException("SharePoint returned an invalid pagination URL.");
+        using var request = new HttpRequestMessage(method, requestUri);
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", await GetTokenAsync(ct));
         if (body != null) request.Content = new StringContent(body, Encoding.UTF8, "application/json");
         using var response = await client.SendAsync(request, ct);
