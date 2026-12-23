@@ -1,0 +1,55 @@
+name: .NET 10 container publish (isolated validation only)
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - fix/mobile-order-state-parity
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: net10-container-validation-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build-and-publish:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout exact selected branch commit
+        uses: actions/checkout@v4
+
+      - name: Configure AWS credentials (dedicated least-privilege OIDC role)
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: arn:aws:iam::214205820001:role/ServiceApp-MobileApi-ECR-Publish-PR6
+          aws-region: eu-west-2
+          role-session-name: mobile-api-ecr-validation-${{ github.run_id }}
+
+      - name: Login to ECR
+        id: ecr
+        uses: aws-actions/amazon-ecr-login@v2
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Build and push commit-SHA-tagged validation image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: ./Dockerfile
+          push: true
+          platforms: linux/amd64
+          tags: ${{ steps.ecr.outputs.registry }}/serviceapp-mobile-api:${{ github.sha }}
+          labels: |
+            org.opencontainers.image.source=https://github.com/${{ github.repository }}
+            org.opencontainers.image.revision=${{ github.sha }}
+            org.opencontainers.image.description=Isolated .NET 10 mobile API validation image
+
+      - name: Report image identity (no deployment)
+        run: |
+          echo "Validation image: ${{ steps.ecr.outputs.registry }}/serviceapp-mobile-api:${{ github.sha }}"
+          echo "Source commit: ${{ github.sha }}"
+          echo "This workflow only publishes an ECR image. It does not register a task definition, update an ECS service, or switch traffic."
