@@ -18,6 +18,8 @@ public interface INotificationPushDispatcher
 
 public sealed class NotificationPushDispatcher : INotificationPushDispatcher
 {
+    private static readonly object FirebaseLock = new();
+    private static FirebaseApp? _firebaseApp;
     private readonly IConfiguration _configuration;
     private readonly IHttpClientFactory _httpClientFactory;
     private readonly ILogger<NotificationPushDispatcher> _logger;
@@ -57,10 +59,13 @@ public sealed class NotificationPushDispatcher : INotificationPushDispatcher
             return false;
         }
 
-        var app = FirebaseApp.GetInstance("ServiceAppPush");
-        if (app == null)
+        FirebaseApp app;
+        lock (FirebaseLock)
         {
-            app = FirebaseApp.Create(new AppOptions { Credential = GoogleCredential.FromJson(json) }, "ServiceAppPush");
+            _firebaseApp ??= FirebaseApp.Create(
+                new AppOptions { Credential = GoogleCredential.FromJson(json) },
+                "ServiceAppPush");
+            app = _firebaseApp;
         }
 
         var message = new Message
@@ -70,7 +75,7 @@ public sealed class NotificationPushDispatcher : INotificationPushDispatcher
             Data = new Dictionary<string, string> { ["deepLink"] = deepLink ?? string.Empty },
             Android = new AndroidConfig { Priority = Priority.High }
         };
-        var result = await FirebaseMessaging.GetMessaging(app).SendAsync(message, cancellationToken);
+        var result = await FirebaseMessaging.GetMessaging(app).SendAsync(message, false, cancellationToken);
         return !string.IsNullOrWhiteSpace(result);
     }
 
@@ -92,7 +97,8 @@ public sealed class NotificationPushDispatcher : INotificationPushDispatcher
         var signingKey = new ECDsaSecurityKey(ecdsa) { KeyId = keyId };
         var credentials = new SigningCredentials(signingKey, SecurityAlgorithms.EcdsaSha256);
         var now = DateTime.UtcNow;
-        var jwt = new JwtSecurityToken(teamId, null, null, now.AddMinutes(-1), now.AddMinutes(55), credentials);
+        var claims = new[] { new System.Security.Claims.Claim("iat", new DateTimeOffset(now).ToUnixTimeSeconds().ToString()) };
+        var jwt = new JwtSecurityToken(teamId, null, claims, now.AddMinutes(-1), now.AddMinutes(55), credentials);
         var bearer = new JwtSecurityTokenHandler().WriteToken(jwt);
 
         var useSandbox = bool.TryParse(_configuration["Push:ApnsUseSandbox"], out var sandbox) && sandbox;
