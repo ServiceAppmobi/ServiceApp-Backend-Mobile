@@ -54,3 +54,32 @@ These are configuration/network-policy checks, not successful authenticated call
 ## Conclusion
 
 The source-level .NET 10 build and all 36 automated tests are PASS. The isolated Fargate startup smoke test for the existing image is PASS. The full PR-head runtime and external integration suite remain **NOT YET PASS** until the exact PR image can be published to ECR and exercised in the isolated task with test-safe integration credentials.
+
+
+## Follow-up validation — PR head 4c854e08d8e1c985d452edf063bfb1359bde8432
+
+A dedicated GitHub OIDC role was created for this repository and branch, restricted to publishing to the single `serviceapp-mobile-api` ECR repository. After adding the narrowly scoped `ecr:BatchGetImage` permission required by the registry push, the commit-SHA-tagged PR image was published.
+
+An isolated Fargate task was launched from that exact PR-head image using temporary task-definition revision 14. It reached `RUNNING`; CloudWatch logs confirmed the ASP.NET application started and listened on port 5000. The task was stopped and revision 14 deregistered. The existing ECS service remained on revision 10 with desired/running count 1/1 and its completed deployment unchanged. No production service update or traffic switch occurred.
+
+### Additional read-only integration preflight
+
+- Both configured SQL connection strings are present, have credentials, and target `izarzadcaprod2`. RDS is available and the ECS security group has TCP 1433 ingress. **An authenticated SQL query from the PR task has not yet been executed; SQL is not marked PASS.**
+- Dynamics CRM connection configuration is present and has the expected CRM endpoint/client-secret shape. **No authenticated Dataverse read/write has been performed; CRM is not marked PASS.**
+- The connected SharePoint site `https://manageronline.sharepoint.com/sites/PropertiesPlatform2` exposes 34 drives, including `Documents`. The app's configured `SharePoint__DriveId` does not match any of those 34 drives. This means the app-only Graph drive-to-CRM-site relationship is currently unverified and the configured drive fails the site membership preflight. Do not create folders or change the existing secret until the authoritative CRM `sharepointsite.absoluteurl` and matching drive are established.
+- The configured Stripe secret is an `rk_live_` restricted live key, and the connected Stripe account available in this session is live-mode only. No test-mode key/account is available here. No payment, promotion, PIX or webhook mutation was attempted; Stripe integration tests are BLOCKED pending a dedicated sandbox/test account and keys.
+- Firebase service-account JSON is present and parses for project `service-app-d0fbe`. No synthetic FCM registration token is available, so no push was sent and delivery is not PASS.
+- Apple validator code checks Apple JWKS signature, issuer, configured audience and token lifetime; Google login code checks tokeninfo issuer, audience, expiry and verified email. CI compatibility tests do not substitute for real provider-issued tokens. No real Apple or Google identity token was available for end-to-end validation.
+- Twilio and Gemini credentials are configured. No SMS was sent because no approved test recipient was supplied. The Gemini/Twilio bridge captures call transcription and archives a TXT transcript to the AI Receptionist category when the CRM contact can be resolved. The current bridge does not create or fetch an audio recording. Recording remains unimplemented and must not be enabled without explicit caller-consent and retention requirements.
+
+### Final status of requested runtime gates
+
+1. SQL authenticated query — NOT PASS (configuration/network preflight only).
+2. Dynamics CRM synthetic read/write — NOT PASS (credentials configured; no test contact transaction).
+3. SharePoint app-only Graph and category isolation — BLOCKED (configured drive ID does not match any drive on the connected CRM site; no writes performed).
+4. Stripe test-mode acceptance/promotion/PIX/webhook — BLOCKED (only live key/account available; no live operations attempted).
+5. Firebase notification delivery — NOT PASS (service account valid; no synthetic device token).
+6. Apple/Google real token validation — NOT PASS (implementation and CI tests exist; no real provider-issued tokens).
+7. SMS and Gemini/Twilio E2E — NOT PASS (credentials present; no approved test recipient/call; audio recording not implemented).
+
+No production payments, customer SMS/push messages, CRM contact writes, SharePoint file/folder writes, backend deployments, iOS changes, or ECS service updates were performed.
