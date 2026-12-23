@@ -1,6 +1,7 @@
 using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Json;
+using System.Security.Cryptography;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 using Microsoft.Identity.Client;
@@ -59,7 +60,7 @@ public sealed class PresupuestoArchiveRepository : IPresupuestoArchiveRepository
             if (existing != null) return existing;
         }
         var bytes = QuotePdf.Create(request);
-        var id = Guid.NewGuid();
+        var id = StableDocumentId(ownerContactId, request.PaymentIntentId);
         var fileName = $"Presupuesto-{Safe(request.DocumentNumber)}-{id:N}.pdf";
         var drivePath = $"Contact/{ownerContactId:D}/{fileName}";
         await EnsureProviderFolderAsync(ownerContactId.ToString("D"), ct);
@@ -90,8 +91,18 @@ public sealed class PresupuestoArchiveRepository : IPresupuestoArchiveRepository
             };
             service.Create(note);
         }
-        catch
+        catch (Exception ex)
         {
+            // Two retries may race. The deterministic annotation ID makes the CRM
+            // create unique per owner + Stripe PaymentIntent. If the other request
+            // won, return its record and keep the shared SharePoint object intact.
+            var raced = FindByPaymentIntent(ownerContactId, request.PaymentIntentId);
+            if (raced != null)
+            {
+                _logger.LogInformation(ex, "Presupuesto archive retry resolved to existing document {DocumentId}", raced.Id);
+                return raced;
+            }
+
             // Do not leave an unindexed document in SharePoint if CRM metadata fails.
             await DeleteFromSharePointAsync(drivePath);
             throw;
@@ -99,6 +110,15 @@ public sealed class PresupuestoArchiveRepository : IPresupuestoArchiveRepository
 
         return new PresupuestoArchiveItem(id, fileName, request.CustomerName,
             request.ServiceName, request.Amount, request.Currency, DateTime.UtcNow, "created");
+    }
+
+    private static Guid StableDocumentId(Guid ownerContactId, string paymentIntentId)
+    {
+        if (string.IsNullOrWhiteSpace(paymentIntentId))
+            throw new ArgumentException("A Stripe PaymentIntent is required.", nameof(paymentIntentId));
+        var input = Encoding.UTF8.GetBytes($"{ownerContactId:D}|{paymentIntentId.Trim()}");
+        var hash = SHA256.HashData(input);
+        return new Guid(hash.AsSpan(0, 16));
     }
 
     private PresupuestoArchiveItem? FindByPaymentIntent(Guid ownerContactId, string paymentIntentId)
