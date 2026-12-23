@@ -25,6 +25,7 @@ public interface IContactDocumentService
     Task<ContactDocumentItem> UploadAsync(Guid contactId, ContactDocumentCategory category, string fileName, string contentType, Stream content, long length, CancellationToken ct);
     Task<(Stream Content, string ContentType, string FileName)> DownloadAsync(Guid contactId, ContactDocumentCategory category, string itemId, CancellationToken ct);
     Task DeleteAsync(Guid contactId, ContactDocumentCategory category, string itemId, CancellationToken ct);
+    Task EnsureContactFoldersAsync(Guid contactId, CancellationToken ct);
 }
 
 public sealed class ContactDocumentService : IContactDocumentService
@@ -77,6 +78,180 @@ public sealed class ContactDocumentService : IContactDocumentService
                 !new[] { ".exe", ".dll", ".bat", ".cmd", ".com", ".msi", ".ps1", ".sh", ".js", ".html", ".htm" }.Contains(ext),
             _ => false
         };
+    }
+
+
+    public static string ContactFolderName(Guid contactId) => $"Contact-{contactId:N}";
+
+    public async Task EnsureContactFoldersAsync(Guid contactId, CancellationToken ct)
+    {
+        if (contactId == Guid.Empty) throw new ArgumentException("A valid CRM contact ID is required.", nameof(contactId));
+
+        var crm = _crm.CreateOrganizationService();
+        var contact = crm.Retrieve("contact", contactId, new ColumnSet("contactid", "firstname", "lastname", "middlename"));
+        var existingQuery = new QueryExpression("sharepointdocumentlocation")
+        {
+            ColumnSet = new ColumnSet("sharepointdocumentlocationid", "relativeurl", "parentsiteorlocation", "regardingobjectid", "statecode"),
+            TopCount = 10,
+            Criteria = new FilterExpression(LogicalOperator.And)
+        };
+        existingQuery.Criteria.AddCondition("regardingobjectid", ConditionOperator.Equal, contactId);
+        existingQuery.Criteria.AddCondition("statecode", ConditionOperator.Equal, 0);
+        var existing = crm.RetrieveMultiple(existingQuery).Entities;
+        if (existing.Count > 1)
+            throw new InvalidOperationException("Multiple active CRM SharePoint document locations exist for this contact.");
+
+        Entity contactLocation;
+        if (existing.Count == 1)
+        {
+            contactLocation = existing[0];
+        }
+        else
+        {
+            var site = ResolveDefaultSharePointSite(crm);
+            var contactsRoot = await EnsureContactsRootAsync(crm, site, ct);
+            var folderName = ContactFolderName(contactId);
+            var parentFolderId = await ResolveFolderByPathAsync("Contacts", ct);
+            var contactFolderId = await EnsureChildFolderAsync(parentFolderId, folderName, ct);
+            var displayName = string.Join(" ", new[]
+            {
+                contact.GetAttributeValue<string>("firstname"),
+                contact.GetAttributeValue<string>("lastname")
+            }.Where(x => !string.IsNullOrWhiteSpace(x))).Trim();
+            var location = new Entity("sharepointdocumentlocation")
+            {
+                ["name"] = string.IsNullOrWhiteSpace(displayName) ? folderName : displayName,
+                ["relativeurl"] = folderName,
+                ["parentsiteorlocation"] = new EntityReference("sharepointdocumentlocation", contactsRoot.Id),
+                ["regardingobjectid"] = new EntityReference("contact", contactId)
+            };
+            try
+            {
+                var locationId = crm.Create(location);
+                contactLocation = new Entity("sharepointdocumentlocation", locationId)
+                {
+                    ["relativeurl"] = folderName,
+                    ["parentsiteorlocation"] = new EntityReference("sharepointdocumentlocation", contactsRoot.Id)
+                };
+            }
+            catch
+            {
+                // Another API instance may have created the CRM location concurrently.
+                var retry = crm.RetrieveMultiple(existingQuery).Entities;
+                if (retry.Count != 1) throw;
+                contactLocation = retry[0];
+            }
+        }
+
+        var pathSegments = new List<string>();
+        var current = contactLocation;
+        var seen = new HashSet<Guid>();
+        for (var depth = 0; depth < 20; depth++)
+        {
+            if (!seen.Add(current.Id)) throw new InvalidOperationException("A cycle was found in the CRM SharePoint location hierarchy.");
+            var relative = current.GetAttributeValue<string>("relativeurl");
+            if (!string.IsNullOrWhiteSpace(relative)) pathSegments.Insert(0, ValidatePathSegment(relative));
+            var parent = current.GetAttributeValue<EntityReference>("parentsiteorlocation");
+            if (parent == null || !string.Equals(parent.LogicalName, "sharepointdocumentlocation", StringComparison.OrdinalIgnoreCase)) break;
+            current = crm.Retrieve("sharepointdocumentlocation", parent.Id, new ColumnSet("relativeurl", "parentsiteorlocation"));
+            if (depth == 19) throw new InvalidOperationException("CRM SharePoint location hierarchy exceeds the supported depth.");
+        }
+        if (pathSegments.Count == 0) throw new InvalidOperationException("CRM SharePoint contact folder path is empty.");
+
+        var contactFolder = await ResolveFolderByPathAsync(string.Join("/", pathSegments), ct);
+        foreach (var category in Enum.GetValues<ContactDocumentCategory>())
+            await EnsureChildFolderAsync(contactFolder, CategoryFolder(category), ct);
+    }
+
+    private static Entity ResolveDefaultSharePointSite(IOrganizationService crm)
+    {
+        var query = new QueryExpression("sharepointsite")
+        {
+            ColumnSet = new ColumnSet("sharepointsiteid", "name", "absoluteurl", "isdefault", "statecode"),
+            TopCount = 20,
+            Criteria = new FilterExpression(LogicalOperator.And)
+        };
+        query.Criteria.AddCondition("statecode", ConditionOperator.Equal, 0);
+        var sites = crm.RetrieveMultiple(query).Entities;
+        var defaults = sites.Where(x => x.GetAttributeValue<bool>("isdefault")).ToList();
+        if (defaults.Count == 1) return defaults[0];
+        if (defaults.Count > 1) throw new InvalidOperationException("CRM has multiple default SharePoint sites; provisioning is ambiguous.");
+        if (sites.Count == 1) return sites[0];
+        throw new InvalidOperationException("CRM does not identify one unambiguous active default SharePoint site.");
+    }
+
+    private async Task<Entity> EnsureContactsRootAsync(IOrganizationService crm, Entity site, CancellationToken ct)
+    {
+        var query = new QueryExpression("sharepointdocumentlocation")
+        {
+            ColumnSet = new ColumnSet("sharepointdocumentlocationid", "relativeurl", "parentsiteorlocation", "statecode"),
+            TopCount = 10,
+            Criteria = new FilterExpression(LogicalOperator.And)
+        };
+        query.Criteria.AddCondition("relativeurl", ConditionOperator.Equal, "Contacts");
+        query.Criteria.AddCondition("parentsiteorlocation", ConditionOperator.Equal, site.Id);
+        query.Criteria.AddCondition("statecode", ConditionOperator.Equal, 0);
+        var locations = crm.RetrieveMultiple(query).Entities;
+        if (locations.Count > 1) throw new InvalidOperationException("CRM has multiple Contacts root document locations.");
+        if (locations.Count == 1)
+        {
+            await EnsureChildFolderAsync("root", "Contacts", ct);
+            return locations[0];
+        }
+
+        await EnsureChildFolderAsync("root", "Contacts", ct);
+        var root = new Entity("sharepointdocumentlocation")
+        {
+            ["name"] = "Contacts",
+            ["relativeurl"] = "Contacts",
+            ["parentsiteorlocation"] = new EntityReference("sharepointsite", site.Id)
+        };
+        var id = crm.Create(root);
+        return new Entity("sharepointdocumentlocation", id)
+        {
+            ["relativeurl"] = "Contacts",
+            ["parentsiteorlocation"] = new EntityReference("sharepointsite", site.Id)
+        };
+    }
+
+    private async Task<string> EnsureChildFolderAsync(string parentId, string name, CancellationToken ct)
+    {
+        var existing = parentId == "root"
+            ? await FindRootChildFolderAsync(name, ct)
+            : await FindChildFolderAsync(parentId, name, ct);
+        if (!string.IsNullOrWhiteSpace(existing)) return existing;
+
+        var endpoint = parentId == "root"
+            ? $"/drives/{DriveId}/root/children"
+            : $"/drives/{DriveId}/items/{parentId}/children";
+        var payload = JsonSerializer.Serialize(new { name, folder = new { }, conflictBehavior = "fail" }, JsonOptions);
+        try
+        {
+            var created = await SendGraphAsync(HttpMethod.Post, endpoint, payload, ct);
+            using var json = JsonDocument.Parse(created);
+            return GetString(json.RootElement, "id") ?? throw new InvalidOperationException("SharePoint did not return the created folder ID.");
+        }
+        catch (HttpRequestException)
+        {
+            // Idempotent retry for concurrent provisioning requests: accept only the exact expected child.
+            existing = parentId == "root"
+                ? await FindRootChildFolderAsync(name, ct)
+                : await FindChildFolderAsync(parentId, name, ct);
+            if (!string.IsNullOrWhiteSpace(existing)) return existing;
+            throw;
+        }
+    }
+
+    private async Task<string> FindRootChildFolderAsync(string name, CancellationToken ct)
+    {
+        var json = await SendGraphAsync(HttpMethod.Get, $"/drives/{DriveId}/root/children?$select=id,name,folder", null, ct);
+        using var doc = JsonDocument.Parse(json);
+        if (!doc.RootElement.TryGetProperty("value", out var items)) return null;
+        foreach (var item in items.EnumerateArray())
+            if (item.TryGetProperty("folder", out _) &&
+                string.Equals(GetString(item, "name"), name, StringComparison.OrdinalIgnoreCase))
+                return GetString(item, "id");
+        return null;
     }
 
     public async Task<IReadOnlyList<ContactDocumentItem>> ListAsync(Guid contactId, ContactDocumentCategory category, CancellationToken ct)
@@ -213,6 +388,7 @@ public sealed class ContactDocumentService : IContactDocumentService
     private async Task<string> ResolveCategoryFolderAsync(Guid contactId, ContactDocumentCategory category, bool create, CancellationToken ct)
     {
         if (contactId == Guid.Empty) throw new UnauthorizedAccessException("A CRM contact is required.");
+        await EnsureContactFoldersAsync(contactId, ct);
         var crm = _crm.CreateOrganizationService();
         var query = new QueryExpression("sharepointdocumentlocation")
         {
