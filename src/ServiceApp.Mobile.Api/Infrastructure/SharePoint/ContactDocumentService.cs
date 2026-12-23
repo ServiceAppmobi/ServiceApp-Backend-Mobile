@@ -190,6 +190,7 @@ public sealed class ContactDocumentService : IContactDocumentService
         };
         query.Criteria.AddCondition("relativeurl", ConditionOperator.Equal, "Contacts");
         query.Criteria.AddCondition("parentsiteorlocation", ConditionOperator.Equal, site.Id);
+        query.Criteria.AddCondition("regardingobjectid", ConditionOperator.Null);
         query.Criteria.AddCondition("statecode", ConditionOperator.Equal, 0);
         var locations = crm.RetrieveMultiple(query).Entities;
         if (locations.Count > 1) throw new InvalidOperationException("CRM has multiple Contacts root document locations.");
