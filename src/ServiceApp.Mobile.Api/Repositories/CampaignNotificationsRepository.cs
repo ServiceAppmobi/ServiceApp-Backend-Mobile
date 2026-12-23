@@ -108,12 +108,12 @@ public sealed class CampaignNotificationsRepository : ICampaignNotificationsRepo
                 ["new_contact"] = new EntityReference("contact", contactId),
                 ["new_campaignid"] = campaignId.ToString("D")
             };
-            service.Create(notification);
+            var notificationId = service.Create(notification);
             created++;
 
             foreach (var device in devices)
             {
-                var accepted = await _pushDispatcher.SendAsync(device, request.Title.Trim(), request.Message.Trim(), request.DeepLink ?? string.Empty, cancellationToken);
+                var accepted = await _pushDispatcher.SendAsync(device, request.Title.Trim(), request.Message.Trim(), request.DeepLink ?? string.Empty, notificationId, campaignId, cancellationToken);
                 if (accepted) pushAccepted++;
                 else pushFailed++;
             }
