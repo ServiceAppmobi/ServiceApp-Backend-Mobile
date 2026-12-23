@@ -22,13 +22,9 @@ The correct legacy source was found in `ServiceAppmobi/ServiceApp-Backend` (`Roy
 | `GET /api/Account/GetApartmentsList` | `HomeApi.getApartmentList()` | Implemented using the legacy CRM apartment relationships and Tenant/Owner role mapping |
 | `GET /api/Account/GetHomeScreenData?apartmentId=...` | `HomeApi.getHomeScreenData(apartmentId)` | Implemented with CRM balance, rent, due-date and payment history; verifies apartment ownership before returning data |
 | `POST /api/Account/GoogleLogin` | `SocialApiService.signInWithGoogle()` | Implemented with Google tokeninfo issuer, audience, expiry and verified-email checks; issues a ServiceApp JWT only after resolving an existing account |
-| `POST /api/Account/FacebookLogin` | `SocialApiService.signInWithFacebook()` | Implemented with Facebook debug_token app binding, expiry and /me verification; issues a ServiceApp JWT only after resolving an existing account |
+| Facebook Login | Not supported | Removed by product decision; only Apple ID and Google ID social sign-in are supported |
 
-Compatibility tests were added for route presence, authentication on the apartment endpoints, rejection of missing social tokens, and the legacy JSON response fields. The Google audience defaults to the legacy public mobile client ID; Facebook uses the legacy public mobile app ID. The Facebook app secret must be supplied only through server-side configuration (`Facebook:AppSecret` or `FacebookSecret`) and must never be embedded in Android or source control. Read-only inspection of `serviceapp/net10/mobile-api/config` confirmed that no Facebook app secret is currently configured, so Facebook login intentionally fails closed with HTTP 503 until the owner adds it to the existing secret. GitHub Actions .NET 10 build and **24/24 tests passed** on commit `4e2c2e074fc41995f8c6071bb3402c5b148e599a`, including the fail-closed Facebook configuration test.
-
-### Facebook secret configuration re-check (2026-12-23)
-
-A fresh read-only AWS Secrets Manager inspection in `eu-west-2` confirmed that the account currently has exactly one secret, `serviceapp/net10/mobile-api/config`. Its JSON contains no key with “facebook” in its name. No secret values were copied to GitHub, printed, or changed. The required Facebook app secret is not available in the connected AWS account and cannot be safely generated or inferred. Once the owner obtains the secret from the correct Meta developer app, add it to this existing secret as `FacebookSecret` (or `Facebook__AppSecret` if using the hierarchical configuration key), preserving every existing JSON property. Do not create another secret, expose the value in chat, or commit it to source control. A runtime restart/deployment would be required for the running service to load a changed secret; no deployment is authorized by this migration task.
+Compatibility tests cover the supported Apple ID and Google ID sign-in contracts, apartment endpoint authentication, and legacy JSON response fields. Facebook authentication is intentionally not part of the .NET 10 API; no Facebook app secret or Facebook-specific server configuration is required.
 
 ## Registration response parity
 
