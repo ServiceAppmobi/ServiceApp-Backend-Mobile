@@ -13,7 +13,7 @@ namespace RoyalApps.Infrastructure.Notifications;
 
 public interface INotificationPushDispatcher
 {
-    Task<bool> SendAsync(DeviceRegistration device, string title, string body, string deepLink, CancellationToken cancellationToken = default);
+    Task<bool> SendAsync(DeviceRegistration device, string title, string body, string deepLink, Guid notificationId, Guid campaignId, CancellationToken cancellationToken = default);
 }
 
 public sealed class NotificationPushDispatcher : INotificationPushDispatcher
@@ -31,15 +31,15 @@ public sealed class NotificationPushDispatcher : INotificationPushDispatcher
         _logger = logger;
     }
 
-    public async Task<bool> SendAsync(DeviceRegistration device, string title, string body, string deepLink, CancellationToken cancellationToken = default)
+    public async Task<bool> SendAsync(DeviceRegistration device, string title, string body, string deepLink, Guid notificationId, Guid campaignId, CancellationToken cancellationToken = default)
     {
         if (device == null || string.IsNullOrWhiteSpace(device.Handle)) return false;
         try
         {
             if (device.Platform == DevicePlatform.Android)
-                return await SendFcmAsync(device.Handle, title, body, deepLink, cancellationToken);
+                return await SendFcmAsync(device.Handle, title, body, deepLink, notificationId, campaignId, cancellationToken);
             if (device.Platform == DevicePlatform.IoS)
-                return await SendApnsAsync(device.Handle, title, body, deepLink, cancellationToken);
+                return await SendApnsAsync(device.Handle, title, body, deepLink, notificationId, campaignId, cancellationToken);
             _logger.LogWarning("Push platform {Platform} is not supported", device.Platform);
             return false;
         }
@@ -50,7 +50,7 @@ public sealed class NotificationPushDispatcher : INotificationPushDispatcher
         }
     }
 
-    private async Task<bool> SendFcmAsync(string token, string title, string body, string deepLink, CancellationToken cancellationToken)
+    private async Task<bool> SendFcmAsync(string token, string title, string body, string deepLink, Guid notificationId, Guid campaignId, CancellationToken cancellationToken)
     {
         var json = _configuration["Push:FirebaseServiceAccountJson"];
         if (string.IsNullOrWhiteSpace(json))
@@ -72,14 +72,14 @@ public sealed class NotificationPushDispatcher : INotificationPushDispatcher
         {
             Token = token,
             Notification = new FirebaseAdmin.Messaging.Notification { Title = title, Body = body },
-            Data = new Dictionary<string, string> { ["deepLink"] = deepLink ?? string.Empty },
+            Data = new Dictionary<string, string> { ["deepLink"] = deepLink ?? string.Empty, ["type"] = "crm_campaign", ["notificationId"] = notificationId.ToString("D"), ["campaignId"] = campaignId.ToString("D") },
             Android = new AndroidConfig { Priority = Priority.High }
         };
         var result = await FirebaseMessaging.GetMessaging(app).SendAsync(message, false, cancellationToken);
         return !string.IsNullOrWhiteSpace(result);
     }
 
-    private async Task<bool> SendApnsAsync(string deviceToken, string title, string body, string deepLink, CancellationToken cancellationToken)
+    private async Task<bool> SendApnsAsync(string deviceToken, string title, string body, string deepLink, Guid notificationId, Guid campaignId, CancellationToken cancellationToken)
     {
         var teamId = _configuration["Push:ApnsTeamId"];
         var keyId = _configuration["Push:ApnsKeyId"];
@@ -107,7 +107,10 @@ public sealed class NotificationPushDispatcher : INotificationPushDispatcher
         var payload = System.Text.Json.JsonSerializer.Serialize(new
         {
             aps = new { alert = new { title, body }, sound = "default" },
-            deepLink = deepLink ?? string.Empty
+            deepLink = deepLink ?? string.Empty,
+            type = "crm_campaign",
+            notificationId = notificationId.ToString("D"),
+            campaignId = campaignId.ToString("D")
         });
 
         using var request = new HttpRequestMessage(HttpMethod.Post, url)
