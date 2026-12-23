@@ -182,6 +182,7 @@ public sealed class ContactDocumentService : IContactDocumentService
 
     private async Task<Entity> EnsureContactsRootAsync(IOrganizationService crm, Entity site, CancellationToken ct)
     {
+        await EnsureDriveMatchesCrmSiteAsync(site, ct);
         var query = new QueryExpression("sharepointdocumentlocation")
         {
             ColumnSet = new ColumnSet("sharepointdocumentlocationid", "relativeurl", "parentsiteorlocation", "statecode"),
@@ -213,6 +214,30 @@ public sealed class ContactDocumentService : IContactDocumentService
             ["relativeurl"] = "Contacts",
             ["parentsiteorlocation"] = new EntityReference("sharepointsite", site.Id)
         };
+    }
+
+
+    private async Task EnsureDriveMatchesCrmSiteAsync(Entity site, CancellationToken ct)
+    {
+        var siteUrl = site.GetAttributeValue<string>("absoluteurl");
+        if (!Uri.TryCreate(siteUrl, UriKind.Absolute, out var crmSiteUri) ||
+            (crmSiteUri.Scheme != Uri.UriSchemeHttps && crmSiteUri.Scheme != Uri.UriSchemeHttp))
+            throw new InvalidOperationException("The selected CRM SharePoint site has no valid absolute URL.");
+
+        var rootJson = await SendGraphAsync(HttpMethod.Get,
+            $"/drives/{DriveId}/root?$select=id,name,webUrl,folder", null, ct);
+        using var root = JsonDocument.Parse(rootJson);
+        var driveUrl = GetString(root.RootElement, "webUrl");
+        if (!Uri.TryCreate(driveUrl, UriKind.Absolute, out var driveUri))
+            throw new InvalidOperationException("The configured SharePoint drive has no valid root URL.");
+
+        var sitePath = Uri.UnescapeDataString(crmSiteUri.AbsolutePath).TrimEnd('/');
+        var drivePath = Uri.UnescapeDataString(driveUri.AbsolutePath).TrimEnd('/');
+        var sameSite = string.Equals(crmSiteUri.Host, driveUri.Host, StringComparison.OrdinalIgnoreCase) &&
+            (drivePath.Equals(sitePath, StringComparison.OrdinalIgnoreCase) ||
+             drivePath.StartsWith(sitePath + "/", StringComparison.OrdinalIgnoreCase));
+        if (!sameSite)
+            throw new InvalidOperationException("The configured SharePoint drive does not belong to the CRM default SharePoint site; refusing to create contact folders in a different site.");
     }
 
     private async Task<string> EnsureChildFolderAsync(string parentId, string name, CancellationToken ct)
