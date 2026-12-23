@@ -1,6 +1,7 @@
 using System.Globalization;
 using Microsoft.Xrm.Sdk;
 using Microsoft.Xrm.Sdk.Query;
+using Microsoft.Extensions.Configuration;
 using RoyalApps.Areas.api.Consts;
 using RoyalApps.Areas.api.Models.NotificationsModel;
 using RoyalApps.Areas.API.Models;
@@ -23,11 +24,13 @@ public class NotificationsRepository : INotificationsRepository
 
     private readonly ICrmClientFactory _crmFactory;
     private readonly ILocalizationService _localization;
+    private readonly IConfiguration _configuration;
 
-    public NotificationsRepository(ICrmClientFactory crmFactory, ILocalizationService localization)
+    public NotificationsRepository(ICrmClientFactory crmFactory, ILocalizationService localization, IConfiguration configuration)
     {
         _crmFactory = crmFactory;
         _localization = localization;
+        _configuration = configuration;
     }
 
     public BaseOperationResult RegisterOrUpdateDevice(DeviceRegistration deviceRegistration, Guid contactId, CultureInfo culture)
@@ -98,7 +101,22 @@ public class NotificationsRepository : INotificationsRepository
             }
         }
 
+        if (deviceRegistration.IsActive)
+            UpdateContactDeviceMetadata(service, contactId, deviceRegistration);
+
         return new BaseOperationResult(true);
+    }
+
+    private void UpdateContactDeviceMetadata(IOrganizationService service, Guid contactId, DeviceRegistration device)
+    {
+        var update = new Entity("contact", contactId);
+        var osField = _configuration["NotificationAudience:OperatingSystemField"];
+        var osVersionField = _configuration["NotificationAudience:OperatingSystemVersionField"];
+        var appVersionField = _configuration["NotificationAudience:ServiceAppVersionField"];
+        if (!string.IsNullOrWhiteSpace(osField)) update[osField] = device.Platform == DevicePlatform.Android ? "Android" : "iOS";
+        if (!string.IsNullOrWhiteSpace(osVersionField) && !string.IsNullOrWhiteSpace(device.OperatingSystemVersion)) update[osVersionField] = device.OperatingSystemVersion;
+        if (!string.IsNullOrWhiteSpace(appVersionField) && !string.IsNullOrWhiteSpace(device.ServiceAppVersion)) update[appVersionField] = device.ServiceAppVersion;
+        if (update.Attributes.Count > 1) service.Update(update);
     }
 
     public BaseOperationResult DeleteDevice(string deviceId, Guid contactId, CultureInfo culture)
