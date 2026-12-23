@@ -156,8 +156,8 @@ public class AccountController : ApiControllerBase
         }
 
         var emailVerified = principal?.FindFirst("email_verified")?.Value;
-        if (string.Equals(emailVerified, "false", StringComparison.OrdinalIgnoreCase))
-            return BadRequest(new { code = "608", message = "Apple did not verify the e-mail address." });
+        if (!string.Equals(emailVerified, "true", StringComparison.OrdinalIgnoreCase))
+            return BadRequest(new { code = "608", message = "Apple did not provide a verified e-mail address." });
 
         var email = principal?.FindFirst("email")?.Value
             ?? principal?.FindFirst(System.Security.Claims.ClaimTypes.Email)?.Value;
