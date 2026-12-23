@@ -152,7 +152,15 @@ public sealed class ContactDocumentService : IContactDocumentService
             var relative = current.GetAttributeValue<string>("relativeurl");
             if (!string.IsNullOrWhiteSpace(relative)) pathSegments.Insert(0, ValidatePathSegment(relative));
             var parent = current.GetAttributeValue<EntityReference>("parentsiteorlocation");
-            if (parent == null || !string.Equals(parent.LogicalName, "sharepointdocumentlocation", StringComparison.OrdinalIgnoreCase)) break;
+            if (parent == null) throw new InvalidOperationException("CRM SharePoint contact location has no parent site or document location.");
+            if (string.Equals(parent.LogicalName, "sharepointsite", StringComparison.OrdinalIgnoreCase))
+            {
+                var parentSite = crm.Retrieve("sharepointsite", parent.Id, new ColumnSet("absoluteurl", "name", "isdefault", "statecode"));
+                await EnsureDriveMatchesCrmSiteAsync(parentSite, ct);
+                break;
+            }
+            if (!string.Equals(parent.LogicalName, "sharepointdocumentlocation", StringComparison.OrdinalIgnoreCase))
+                throw new InvalidOperationException("CRM SharePoint contact location has an unsupported parent type.");
             current = crm.Retrieve("sharepointdocumentlocation", parent.Id, new ColumnSet("relativeurl", "parentsiteorlocation"));
             if (depth == 19) throw new InvalidOperationException("CRM SharePoint location hierarchy exceeds the supported depth.");
         }
