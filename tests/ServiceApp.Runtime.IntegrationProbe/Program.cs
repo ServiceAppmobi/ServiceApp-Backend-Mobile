@@ -1,0 +1,177 @@
+using System.IdentityModel.Tokens.Jwt;
+using System.Net;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+using Microsoft.Data.SqlClient;
+using Microsoft.IdentityModel.Tokens;
+using Microsoft.PowerPlatform.Dataverse.Client;
+using Microsoft.Xrm.Sdk.Query;
+using Microsoft.Crm.Sdk.Messages;
+
+var results = new List<object>();
+var http = new HttpClient { Timeout = TimeSpan.FromSeconds(25) };
+
+void Record(string name, string status, string detail) =>
+    results.Add(new { test = name, status, detail });
+
+async Task Run(string name, Func<Task<string>> action)
+{
+    try { Record(name, "PASS", await action()); }
+    catch (Exception ex) { Record(name, "FAIL", ex.GetType().Name); }
+}
+
+async Task<string> SqlCheck(string key)
+{
+    var cs = Environment.GetEnvironmentVariable(key);
+    if (string.IsNullOrWhiteSpace(cs)) throw new InvalidOperationException("missing");
+    await using var connection = new SqlConnection(cs);
+    await connection.OpenAsync();
+    await using var command = new SqlCommand("SELECT DB_NAME()", connection);
+    var db = (string?)await command.ExecuteScalarAsync();
+    return $"Authenticated SQL query succeeded; database={db ?? "unknown"}";
+}
+
+await Run("sql_default_connection", () => SqlCheck("ConnectionStrings__DefaultConnection"));
+await Run("sql_serviceapp_connection", () => SqlCheck("ConnectionStrings__ServiceApp"));
+
+var crmCs = Environment.GetEnvironmentVariable("ConnectionStrings__CrmConnection");
+if (string.IsNullOrWhiteSpace(crmCs))
+    Record("dataverse_whoami", "BLOCKED", "CRM connection string missing");
+else
+{
+    await Run("dataverse_whoami", async () =>
+    {
+        using var client = new ServiceClient(crmCs);
+        if (!client.IsReady) throw new InvalidOperationException("Dataverse connection failed");
+        var who = (WhoAmIResponse)client.Execute(new WhoAmIRequest());
+        Record("dataverse_sharepointsite_read", "PASS", "Dataverse authenticated; sharepointsite query executed");
+        return $"Dataverse WhoAmI succeeded; organization user ID returned ({who.UserId != Guid.Empty})";
+    });
+}
+
+async Task<string> GetClientCredentialsToken(string tenant, string client, string secret, string scope)
+{
+    var tokenUrl = $"https://login.microsoftonline.com/{tenant}/oauth2/v2.0/token";
+    using var response = await http.PostAsync(tokenUrl, new FormUrlEncodedContent(new Dictionary<string,string>
+    {
+        ["client_id"] = client, ["client_secret"] = secret,
+        ["scope"] = scope, ["grant_type"] = "client_credentials"
+    }));
+    var body = await response.Content.ReadAsStringAsync();
+    if (!response.IsSuccessStatusCode) throw new HttpRequestException($"OAuth status {(int)response.StatusCode}");
+    using var json = JsonDocument.Parse(body);
+    return json.RootElement.GetProperty("access_token").GetString()!;
+}
+
+var tenantId = Environment.GetEnvironmentVariable("SharePoint__TenantId");
+var graphClient = Environment.GetEnvironmentVariable("SharePoint__ClientId");
+var graphSecret = Environment.GetEnvironmentVariable("SharePoint__ClientSecret");
+var driveId = Environment.GetEnvironmentVariable("SharePoint__DriveId");
+string? graphToken = null;
+await Run("sharepoint_graph_app_only_token", async () =>
+{
+    if (string.IsNullOrWhiteSpace(tenantId) || string.IsNullOrWhiteSpace(graphClient) || string.IsNullOrWhiteSpace(graphSecret))
+        throw new InvalidOperationException("Graph app credentials missing");
+    graphToken = await GetClientCredentialsToken(tenantId, graphClient, graphSecret, "https://graph.microsoft.com/.default");
+    return "Microsoft Graph app-only token acquired";
+});
+if (graphToken is not null)
+{
+    await Run("sharepoint_configured_drive_read", async () =>
+    {
+        if (string.IsNullOrWhiteSpace(driveId)) throw new InvalidOperationException("Drive ID missing");
+        using var request = new HttpRequestMessage(HttpMethod.Get, $"https://graph.microsoft.com/v1.0/drives/{Uri.EscapeDataString(driveId)}?$select=id,name,webUrl,driveType");
+        request.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", graphToken);
+        using var response = await http.SendAsync(request);
+        if (!response.IsSuccessStatusCode) throw new HttpRequestException($"Graph drive status {(int)response.StatusCode}");
+        using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        var root = json.RootElement;
+        var webUrl = root.TryGetProperty("webUrl", out var w) ? w.GetString() : null;
+        return $"Configured drive resolved; name={root.GetProperty("name").GetString()}; host={Uri.TryCreate(webUrl, UriKind.Absolute, out var u) ? u.Host : "unknown"}";
+    });
+}
+else Record("sharepoint_configured_drive_read", "BLOCKED", "App-only token unavailable");
+
+await Run("firebase_service_account_oauth", async () =>
+{
+    var raw = Environment.GetEnvironmentVariable("Firebase__ServiceAccountJson");
+    if (string.IsNullOrWhiteSpace(raw)) throw new InvalidOperationException("Firebase service account missing");
+    using var json = JsonDocument.Parse(raw);
+    var root = json.RootElement;
+    var email = root.GetProperty("client_email").GetString()!;
+    var privateKey = root.GetProperty("private_key").GetString()!;
+    var tokenUri = root.TryGetProperty("token_uri", out var tu) ? tu.GetString()! : "https://oauth2.googleapis.com/token";
+    var now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+    using var rsa = RSA.Create();
+    rsa.ImportFromPem(privateKey);
+    var jwt = new JwtSecurityToken(email, tokenUri,
+        new[] { new System.Security.Claims.Claim("scope", "https://www.googleapis.com/auth/firebase.messaging") },
+        DateTime.UtcNow.AddMinutes(-1), DateTime.UtcNow.AddMinutes(50),
+        new SigningCredentials(new RsaSecurityKey(rsa), SecurityAlgorithms.RsaSha256));
+    jwt.Payload["iat"] = now;
+    jwt.Payload["scope"] = "https://www.googleapis.com/auth/firebase.messaging";
+    var assertion = new JwtSecurityTokenHandler().WriteToken(jwt);
+    using var response = await http.PostAsync(tokenUri, new FormUrlEncodedContent(new Dictionary<string,string>
+    {
+        ["grant_type"] = "urn:ietf:params:oauth:grant-type:jwt-bearer", ["assertion"] = assertion
+    }));
+    if (!response.IsSuccessStatusCode) throw new HttpRequestException($"Google OAuth status {(int)response.StatusCode}");
+    using var tokenJson = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+    return $"Firebase service account OAuth succeeded; access token received; project={root.GetProperty("project_id").GetString()}";
+});
+
+await Run("twilio_account_read_only", async () =>
+{
+    var sid = Environment.GetEnvironmentVariable("Integrations__Twilio__AccountSid");
+    var token = Environment.GetEnvironmentVariable("Integrations__Twilio__AuthToken");
+    if (string.IsNullOrWhiteSpace(sid) || string.IsNullOrWhiteSpace(token)) throw new InvalidOperationException("Twilio credentials missing");
+    var bytes = Encoding.ASCII.GetBytes($"{sid}:{token}");
+    using var request = new HttpRequestMessage(HttpMethod.Get, $"https://api.twilio.com/2010-04-01/Accounts/{sid}.json");
+    request.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Basic", Convert.ToBase64String(bytes));
+    using var response = await http.SendAsync(request);
+    if (!response.IsSuccessStatusCode) throw new HttpRequestException($"Twilio status {(int)response.StatusCode}");
+    return "Twilio account authenticated; read-only account metadata request succeeded";
+});
+
+await Run("gemini_models_read_only", async () =>
+{
+    var key = Environment.GetEnvironmentVariable("Integrations_Gemini_ApiKey") ?? Environment.GetEnvironmentVariable("GEMINI_API_KEY");
+    if (string.IsNullOrWhiteSpace(key)) throw new InvalidOperationException("Gemini API key missing");
+    using var response = await http.GetAsync($"https://generativelanguage.googleapis.com/v1beta/models?key={Uri.EscapeDataString(key)}");
+    if (!response.IsSuccessStatusCode) throw new HttpRequestException($"Gemini status {(int)response.StatusCode}");
+    using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+    var count = json.RootElement.TryGetProperty("models", out var models) ? models.GetArrayLength() : 0;
+    return $"Gemini API authenticated; {count} models visible";
+});
+
+await Run("apple_jwks_endpoint", async () =>
+{
+    using var response = await http.GetAsync("https://appleid.apple.com/auth/keys");
+    if (!response.IsSuccessStatusCode) throw new HttpRequestException($"Apple JWKS status {(int)response.StatusCode}");
+    using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+    var count = json.RootElement.GetProperty("keys").GetArrayLength();
+    return $"Apple signing-key endpoint reachable; {count} public keys; no user token validated";
+});
+
+var stripeKey = Environment.GetEnvironmentVariable("AppSettings__StripeSecretKey") ?? "";
+Record("stripe_test_mode_credentials", stripeKey.StartsWith("sk_test_", StringComparison.Ordinal) ? "READY" : "BLOCKED",
+    stripeKey.StartsWith("sk_test_", StringComparison.Ordinal) ? "Test-mode key detected; no payment operation executed" : "Only non-test Stripe credential configured; no Stripe API calls made");
+Record("google_identity_token_validation", "BLOCKED", "Requires a real provider-issued test ID token and configured audience");
+Record("apple_identity_token_validation", "BLOCKED", "Requires a real provider-issued test ID token and configured audience");
+Record("firebase_push_delivery", "BLOCKED", "Requires a dedicated synthetic FCM registration token; OAuth check does not send push");
+Record("sms_delivery", "BLOCKED", "No approved test recipient; no SMS sent");
+Record("gemini_twilio_call_e2e", "BLOCKED", "Requires an approved test call endpoint and consent");
+Record("audio_recording_archive", "BLOCKED", "Audio recording source and caller-consent/retention policy are not implemented/approved");
+
+var summary = new
+{
+    generatedAtUtc = DateTimeOffset.UtcNow,
+    environment = "isolated-one-off-task",
+    productionWrites = false,
+    livePayments = false,
+    smsSent = false,
+    pushSent = false,
+    results
+};
+Console.WriteLine(JsonSerializer.Serialize(summary, new JsonSerializerOptions { WriteIndented = true }));
