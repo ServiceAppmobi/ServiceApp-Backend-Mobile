@@ -18,7 +18,13 @@ void Record(string name, string status, string detail) =>
 async Task Run(string name, Func<Task<string>> action)
 {
     try { Record(name, "PASS", await action()); }
-    catch (Exception ex) { Record(name, "FAIL", ex.GetType().Name); }
+    catch (Exception ex)
+    {
+        var detail = ex.Message.StartsWith("SAFE:", StringComparison.Ordinal)
+            ? ex.Message.Substring(5, Math.Min(ex.Message.Length - 5, 240))
+            : ex.GetType().Name;
+        Record(name, "FAIL", detail);
+    }
 }
 
 async Task<string> SqlCheck(string key)
@@ -44,7 +50,11 @@ else
     await Run("dataverse_whoami", async () =>
     {
         using var client = new ServiceClient(crmCs);
-        if (!client.IsReady) throw new InvalidOperationException("Dataverse connection failed");
+        if (!client.IsReady)
+        {
+            var diagnostic = (client.LastError ?? "No provider error detail").Replace(crmCs, "[REDACTED]", StringComparison.Ordinal);
+            throw new InvalidOperationException("SAFE: Dataverse client not ready; " + diagnostic);
+        }
         var who = (WhoAmIResponse)client.Execute(new WhoAmIRequest());
         var query = new QueryExpression("sharepointsite")
         {
@@ -99,7 +109,17 @@ if (graphToken is not null)
         using var request = new HttpRequestMessage(HttpMethod.Get, $"https://graph.microsoft.com/v1.0/drives/{Uri.EscapeDataString(driveId)}?$select=id,name,webUrl,driveType");
         request.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", graphToken);
         using var response = await http.SendAsync(request);
-        if (!response.IsSuccessStatusCode) throw new HttpRequestException($"Graph drive status {(int)response.StatusCode}");
+        if (!response.IsSuccessStatusCode)
+        {
+            string graphCode = "unknown";
+            try
+            {
+                using var errorJson = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+                graphCode = errorJson.RootElement.GetProperty("error").GetProperty("code").GetString() ?? "unknown";
+            }
+            catch { }
+            throw new HttpRequestException($"SAFE: Graph HTTP {(int)response.StatusCode}; code={graphCode}");
+        }
         using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
         var root = json.RootElement;
         var webUrl = root.TryGetProperty("webUrl", out var w) ? w.GetString() : null;
