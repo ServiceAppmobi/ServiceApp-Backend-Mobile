@@ -16,6 +16,7 @@ using RoyalApps.Areas.api.Models.NotificationsModel;
 using RoyalApps.Infrastructure.Identity;
 using RoyalApps.Infrastructure.Auth;
 using RoyalApps.Repositories;
+using RoyalApps.Infrastructure.SharePoint;
 
 namespace ServiceApp.Mobile.Api.Tests;
 
@@ -29,6 +30,45 @@ public class MobileApiCompatibilityTests : IClassFixture<MobileApiCompatibilityT
     }
 
 
+
+
+    [Fact]
+    public void ContactDocumentCategories_ArePhysicallySeparated()
+    {
+        Assert.Equal("File Manager", ContactDocumentService.CategoryFolder(ContactDocumentCategory.FileManager));
+        Assert.Equal("Presupuesto", ContactDocumentService.CategoryFolder(ContactDocumentCategory.Presupuesto));
+        Assert.Equal("AI Receptionist", ContactDocumentService.CategoryFolder(ContactDocumentCategory.AiReceptionist));
+        Assert.Equal(3, new[]
+        {
+            ContactDocumentService.CategoryFolder(ContactDocumentCategory.FileManager),
+            ContactDocumentService.CategoryFolder(ContactDocumentCategory.Presupuesto),
+            ContactDocumentService.CategoryFolder(ContactDocumentCategory.AiReceptionist)
+        }.Distinct(StringComparer.OrdinalIgnoreCase).Count());
+    }
+
+    [Theory]
+    [InlineData(ContactDocumentCategory.Presupuesto, "quote.pdf", "application/pdf", true)]
+    [InlineData(ContactDocumentCategory.Presupuesto, "quote.docx", "application/vnd.openxmlformats-officedocument.wordprocessingml.document", false)]
+    [InlineData(ContactDocumentCategory.Presupuesto, "quote.pdf", "text/plain", false)]
+    [InlineData(ContactDocumentCategory.AiReceptionist, "call.mp3", "audio/mpeg", true)]
+    [InlineData(ContactDocumentCategory.AiReceptionist, "call.txt", "text/plain", true)]
+    [InlineData(ContactDocumentCategory.AiReceptionist, "quote.pdf", "application/pdf", false)]
+    [InlineData(ContactDocumentCategory.FileManager, "notes.pdf", "application/pdf", true)]
+    [InlineData(ContactDocumentCategory.FileManager, "payload.exe", "application/octet-stream", false)]
+    public void ContactDocumentCategories_EnforceFileTypePolicy(
+        ContactDocumentCategory category, string fileName, string contentType, bool expected)
+    {
+        Assert.Equal(expected, ContactDocumentService.IsAllowedFile(category, fileName, contentType));
+    }
+
+    [Fact]
+    public async Task ContactDocumentEndpoints_RequireBearerAuthentication()
+    {
+        var client = _factory.CreateClient();
+        Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync("/api/file/getall")).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync("/api/Presupuesto/GetDocuments")).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync("/api/AIReceptionist/GetDocuments")).StatusCode);
+    }
 
     [Fact]
     public async Task FacebookLogin_WithoutServerSecret_FailsClosedWithoutCallingProvider()
