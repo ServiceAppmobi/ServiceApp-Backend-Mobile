@@ -90,7 +90,12 @@ async Task<string> GetClientCredentialsToken(string tenant, string client, strin
         ["scope"] = scope, ["grant_type"] = "client_credentials"
     }));
     var body = await response.Content.ReadAsStringAsync();
-    if (!response.IsSuccessStatusCode) throw new HttpRequestException($"OAuth status {(int)response.StatusCode}");
+    if (!response.IsSuccessStatusCode)
+    {
+        string errorCode = "unknown";
+        try { using var error = JsonDocument.Parse(body); errorCode = error.RootElement.TryGetProperty("error", out var e) ? e.GetString() ?? "unknown" : "unknown"; } catch { }
+        throw new HttpRequestException($"SAFE: OAuth HTTP {(int)response.StatusCode}; code={errorCode}");
+    }
     using var json = JsonDocument.Parse(body);
     return json.RootElement.GetProperty("access_token").GetString()!;
 }
