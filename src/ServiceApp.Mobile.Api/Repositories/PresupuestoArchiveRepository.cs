@@ -24,7 +24,7 @@ public sealed record PresupuestoArchiveRequest(
     string CountryDescription = "", string TaxId = "", string ProviderPhone = "",
     string ProviderEmail = "", string InstallationDate = "", string PaymentMethod = "",
     string PackageName = "inicio", decimal Labor = 0, decimal Materials = 0,
-    decimal Discount = 0, IReadOnlyList<PresupuestoArchiveLineItem>? Services = null);
+    decimal Discount = 0, IReadOnlyList<PresupuestoArchiveLineItem>? Services = null, string PaymentIntentId = "");
 
 public interface IPresupuestoArchiveRepository
 {
@@ -53,6 +53,11 @@ public sealed class PresupuestoArchiveRepository : IPresupuestoArchiveRepository
     public async Task<PresupuestoArchiveItem> CreateAsync(Guid ownerContactId, PresupuestoArchiveRequest request, CancellationToken ct)
     {
         Validate(request);
+        if (!string.IsNullOrWhiteSpace(request.PaymentIntentId))
+        {
+            var existing = FindByPaymentIntent(ownerContactId, request.PaymentIntentId);
+            if (existing != null) return existing;
+        }
         var bytes = QuotePdf.Create(request);
         var id = Guid.NewGuid();
         var fileName = $"Presupuesto-{Safe(request.DocumentNumber)}-{id:N}.pdf";
@@ -65,7 +70,7 @@ public sealed class PresupuestoArchiveRepository : IPresupuestoArchiveRepository
             var service = _crm.CreateOrganizationService();
             var metadata = new
             {
-                source = "Presupuesto", ownerContactId, documentId = id,
+                source = "Presupuesto", ownerContactId, documentId = id, paymentIntentId = request.PaymentIntentId,
                 fileName, sharePointPath = drivePath, webUrl,
                 customerName = request.CustomerName, customerEmail = request.CustomerEmail,
                 serviceName = request.ServiceName, amount = request.Amount,
@@ -94,6 +99,43 @@ public sealed class PresupuestoArchiveRepository : IPresupuestoArchiveRepository
 
         return new PresupuestoArchiveItem(id, fileName, request.CustomerName,
             request.ServiceName, request.Amount, request.Currency, DateTime.UtcNow, "created");
+    }
+
+    private PresupuestoArchiveItem? FindByPaymentIntent(Guid ownerContactId, string paymentIntentId)
+    {
+        var service = _crm.CreateOrganizationService();
+        var query = new QueryExpression("annotation")
+        {
+            ColumnSet = new ColumnSet("subject", "notetext", "filename", "createdon"),
+            Criteria = new FilterExpression(LogicalOperator.And),
+            TopCount = 5000
+        };
+        query.Criteria.AddCondition("objectid", ConditionOperator.Equal, ownerContactId);
+        query.Criteria.AddCondition("subject", ConditionOperator.BeginsWith, SourcePrefix);
+        foreach (var note in service.RetrieveMultiple(query).Entities)
+        {
+            try
+            {
+                using var json = JsonDocument.Parse(note.GetAttributeValue<string>("notetext") ?? "{}");
+                var root = json.RootElement;
+                if (!root.TryGetProperty("paymentIntentId", out var stored) ||
+                    !string.Equals(stored.GetString(), paymentIntentId, StringComparison.Ordinal)) continue;
+                return new PresupuestoArchiveItem(
+                    Guid.Parse(root.GetProperty("documentId").GetString()!),
+                    note.GetAttributeValue<string>("filename") ?? "",
+                    root.GetProperty("customerName").GetString() ?? "",
+                    root.GetProperty("serviceName").GetString() ?? "",
+                    root.GetProperty("amount").GetDecimal(),
+                    root.GetProperty("currency").GetString() ?? "",
+                    note.GetAttributeValue<DateTime>("createdon"),
+                    root.GetProperty("status").GetString() ?? "created");
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "Skipping malformed Presupuesto annotation {Id} during idempotency lookup", note.Id);
+            }
+        }
+        return null;
     }
 
     public IReadOnlyList<PresupuestoArchiveItem> List(Guid ownerContactId, string search, string sort)
