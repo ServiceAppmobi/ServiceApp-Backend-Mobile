@@ -93,8 +93,16 @@ async Task<string> GetClientCredentialsToken(string tenant, string client, strin
     if (!response.IsSuccessStatusCode)
     {
         string errorCode = "unknown";
-        try { using var error = JsonDocument.Parse(body); errorCode = error.RootElement.TryGetProperty("error", out var e) ? e.GetString() ?? "unknown" : "unknown"; } catch { }
-        throw new HttpRequestException($"SAFE: OAuth HTTP {(int)response.StatusCode}; code={errorCode}");
+        string aadsts = "none";
+        try
+        {
+            using var error = JsonDocument.Parse(body);
+            errorCode = error.RootElement.TryGetProperty("error", out var e) ? e.GetString() ?? "unknown" : "unknown";
+            if (error.RootElement.TryGetProperty("error_description", out var desc))
+                aadsts = desc.GetString()?.Split(' ', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault(p => p.StartsWith("AADSTS", StringComparison.OrdinalIgnoreCase)) ?? "none";
+        }
+        catch { }
+        throw new HttpRequestException($"SAFE: OAuth HTTP {(int)response.StatusCode}; code={errorCode}; aadsts={aadsts}");
     }
     using var json = JsonDocument.Parse(body);
     return json.RootElement.GetProperty("access_token").GetString()!;
