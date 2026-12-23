@@ -214,6 +214,8 @@ public sealed class CampaignNotificationsRepository : ICampaignNotificationsRepo
     private static void ValidateCampaign(CreateNotificationCampaignRequest request)
     {
         if (request == null) throw new ArgumentNullException(nameof(request));
+        request.Audience = string.IsNullOrWhiteSpace(request.Audience) ? "all" : request.Audience.Trim();
+        request.Platform = string.IsNullOrWhiteSpace(request.Platform) ? "all" : request.Platform.Trim();
         if (string.IsNullOrWhiteSpace(request.Title) || request.Title.Length > 120)
             throw new ArgumentException("Title is required and must be at most 120 characters.");
         if (string.IsNullOrWhiteSpace(request.Message) || request.Message.Length > 4000)
