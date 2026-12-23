@@ -35,6 +35,7 @@ async Task<string> SqlCheck(string key)
 await Run("sql_default_connection", () => SqlCheck("ConnectionStrings__DefaultConnection"));
 await Run("sql_serviceapp_connection", () => SqlCheck("ConnectionStrings__ServiceApp"));
 
+var crmSiteHosts = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 var crmCs = Environment.GetEnvironmentVariable("ConnectionStrings__CrmConnection");
 if (string.IsNullOrWhiteSpace(crmCs))
     Record("dataverse_whoami", "BLOCKED", "CRM connection string missing");
@@ -45,7 +46,20 @@ else
         using var client = new ServiceClient(crmCs);
         if (!client.IsReady) throw new InvalidOperationException("Dataverse connection failed");
         var who = (WhoAmIResponse)client.Execute(new WhoAmIRequest());
-        Record("dataverse_sharepointsite_read", "PASS", "Dataverse authenticated; sharepointsite query executed");
+        var query = new QueryExpression("sharepointsite")
+        {
+            ColumnSet = new ColumnSet("absoluteurl", "name"),
+            TopCount = 50
+        };
+        var sites = client.RetrieveMultiple(query).Entities;
+        foreach (var entity in sites)
+        {
+            var absoluteUrl = entity.GetAttributeValue<string>("absoluteurl");
+            if (Uri.TryCreate(absoluteUrl, UriKind.Absolute, out var siteUri))
+                crmSiteHosts.Add(siteUri.Host);
+        }
+        Record("dataverse_sharepointsite_read", sites.Count > 0 ? "PASS" : "BLOCKED",
+            $"Authenticated SharePoint site metadata query; rows={sites.Count}; hosts={crmSiteHosts.Count}");
         return $"Dataverse WhoAmI succeeded; organization user ID returned ({who.UserId != Guid.Empty})";
     });
 }
@@ -69,6 +83,7 @@ var graphClient = Environment.GetEnvironmentVariable("SharePoint__ClientId");
 var graphSecret = Environment.GetEnvironmentVariable("SharePoint__ClientSecret");
 var driveId = Environment.GetEnvironmentVariable("SharePoint__DriveId");
 string? graphToken = null;
+string? graphDriveHost = null;
 await Run("sharepoint_graph_app_only_token", async () =>
 {
     if (string.IsNullOrWhiteSpace(tenantId) || string.IsNullOrWhiteSpace(graphClient) || string.IsNullOrWhiteSpace(graphSecret))
@@ -88,10 +103,19 @@ if (graphToken is not null)
         using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
         var root = json.RootElement;
         var webUrl = root.TryGetProperty("webUrl", out var w) ? w.GetString() : null;
-        return $"Configured drive resolved; name={root.GetProperty("name").GetString()}; host={Uri.TryCreate(webUrl, UriKind.Absolute, out var u) ? u.Host : "unknown"}";
+        graphDriveHost = Uri.TryCreate(webUrl, UriKind.Absolute, out var u) ? u.Host : null;
+        return $"Configured drive resolved; name={root.GetProperty("name").GetString()}; host={graphDriveHost ?? "unknown"}";
     });
 }
 else Record("sharepoint_configured_drive_read", "BLOCKED", "App-only token unavailable");
+if (graphDriveHost is not null)
+{
+    var match = crmSiteHosts.Contains(graphDriveHost);
+    Record("sharepoint_crm_site_drive_match", match ? "PASS" : "BLOCKED",
+        match ? "Configured drive host matches CRM sharepointsite metadata" :
+        $"Configured drive host does not match CRM sharepointsite hosts; crmSiteHosts={crmSiteHosts.Count}");
+}
+else Record("sharepoint_crm_site_drive_match", "BLOCKED", "Graph drive metadata unavailable");
 
 await Run("firebase_service_account_oauth", async () =>
 {
