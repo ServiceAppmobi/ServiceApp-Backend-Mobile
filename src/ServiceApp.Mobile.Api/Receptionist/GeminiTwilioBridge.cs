@@ -8,6 +8,10 @@ using System.Threading;
 using System.Threading.Tasks;
 using Newtonsoft.Json.Linq;
 using NLog;
+using System.IO;
+using System.Text;
+using RoyalApps.Infrastructure.SharePoint;
+using RoyalApps.Repositories;
 using Twilio;
 using Twilio.Rest.Api.V2010.Account;
 using Twilio.Types;
@@ -24,12 +28,15 @@ namespace RoyalApps.Areas.api.Receptionist
         private static readonly Logger Log = LogManager.GetCurrentClassLogger();
 
         private readonly WebSocket _twilioWs;
+        private readonly IContactDocumentService _contactDocuments;
+        private readonly IUserDetailsRepository _userDetails;
         private readonly List<ReceptionistTranscriptLineDto> _transcript = new List<ReceptionistTranscriptLineDto>();
         private readonly object _transcriptLock = new object();
 
         private string _streamSid;
         private string _callSid;
         private string _tenantId;
+        private string _tenantOwnerUserId;
         private string _callerPhone;
         private string _callerName;
         private string _serviceName;
@@ -37,9 +44,11 @@ namespace RoyalApps.Areas.api.Receptionist
         private string _callStatus = "answered";
         private DateTime _startedUtc = DateTime.UtcNow;
 
-        public GeminiTwilioBridge(WebSocket twilioWs)
+        public GeminiTwilioBridge(WebSocket twilioWs, IContactDocumentService contactDocuments = null, IUserDetailsRepository userDetails = null)
         {
             _twilioWs = twilioWs;
+            _contactDocuments = contactDocuments;
+            _userDetails = userDetails;
         }
 
         public async Task RunAsync()
@@ -74,7 +83,7 @@ namespace RoyalApps.Areas.api.Receptionist
                 catch { }
             }
 
-            PersistCompletedCall();
+            await PersistCompletedCallAsync().ConfigureAwait(false);
         }
 
         private async Task PumpTwilioToGeminiAsync(ClientWebSocket geminiWs, TaskCompletionSource<bool> twilioReady, CancellationTokenSource cts)
@@ -113,6 +122,7 @@ namespace RoyalApps.Areas.api.Receptionist
                     }
 
                     var tenant = ReceptionistStore.Instance.GetTenant(_tenantId);
+                    _tenantOwnerUserId = tenant != null ? tenant.OwnerUserId : null;
                     var cfg = tenant != null ? tenant.Config : ReceptionistConfigDto.CreateDefault();
 
                     if (!setupSent)
@@ -374,7 +384,7 @@ namespace RoyalApps.Areas.api.Receptionist
             }
         }
 
-        private void PersistCompletedCall()
+        private async Task PersistCompletedCallAsync()
         {
             if (string.IsNullOrWhiteSpace(_tenantId)) return;
             var durationSec = Math.Max(1, (int)(DateTime.UtcNow - _startedUtc).TotalSeconds);
@@ -403,10 +413,71 @@ namespace RoyalApps.Areas.api.Receptionist
             try
             {
                 ReceptionistStore.Instance.SaveCall(_tenantId, call, durationSec);
+                await ArchiveTranscriptToSharePointAsync(call).ConfigureAwait(false);
             }
             catch (Exception ex)
             {
                 Log.Error(ex, "GeminiTwilioBridge: Failed to persist completed call.");
+            }
+        }
+
+
+        private async Task ArchiveTranscriptToSharePointAsync(ReceptionistCallDto call)
+        {
+            if (_contactDocuments == null || _userDetails == null || call == null || call.Transcript == null || call.Transcript.Count == 0)
+                return;
+
+            try
+            {
+                AspNetUserDetails details = null;
+                if (!string.IsNullOrWhiteSpace(_tenantOwnerUserId))
+                {
+                    details = _userDetails.GetByUserId(_tenantOwnerUserId)
+                        ?? _userDetails.GetByLoginOrEmail(_tenantOwnerUserId, null);
+                    if (details == null && _tenantOwnerUserId.Contains("@", StringComparison.Ordinal))
+                        details = _userDetails.GetByLoginOrEmail(_tenantOwnerUserId, _tenantOwnerUserId);
+                }
+
+                if (details == null || !Guid.TryParse(details.UserIdCrm, out var contactId))
+                {
+                    Log.Warn("GeminiTwilioBridge: transcript saved in receptionist store but SharePoint contact could not be resolved for tenant {0}.", _tenantId);
+                    return;
+                }
+
+                var text = new StringBuilder();
+                text.AppendLine("ServiceApp AI Receptionist — call transcript");
+                text.AppendLine("Call ID: " + (call.Id ?? string.Empty));
+                text.AppendLine("Started: " + (call.Time ?? string.Empty));
+                text.AppendLine("Caller: " + (call.Name ?? string.Empty));
+                text.AppendLine("Phone: " + (call.Phone ?? string.Empty));
+                text.AppendLine("Summary: " + (call.Summary ?? string.Empty));
+                text.AppendLine();
+                foreach (var line in call.Transcript)
+                {
+                    var speaker = string.IsNullOrWhiteSpace(line.Role) ? (line.Speaker ?? "unknown") : line.Role;
+                    text.AppendLine(speaker + ": " + (line.Text ?? string.Empty));
+                }
+
+                var safeId = new string((call.Id ?? Guid.NewGuid().ToString("N"))
+                    .Where(ch => char.IsLetterOrDigit(ch) || ch == '-' || ch == '_').Take(80).ToArray());
+                if (string.IsNullOrWhiteSpace(safeId)) safeId = Guid.NewGuid().ToString("N");
+                var bytes = Encoding.UTF8.GetBytes(text.ToString());
+                using (var stream = new MemoryStream(bytes, writable: false))
+                {
+                    await _contactDocuments.UploadAsync(
+                        contactId,
+                        ContactDocumentCategory.AiReceptionist,
+                        "call-" + safeId + "-transcript.txt",
+                        "text/plain",
+                        stream,
+                        bytes.Length,
+                        CancellationToken.None).ConfigureAwait(false);
+                }
+            }
+            catch (Exception ex)
+            {
+                // A failed SharePoint archive must not interrupt call completion or billing.
+                Log.Error(ex, "GeminiTwilioBridge: failed to archive call transcript to the AI Receptionist SharePoint category.");
             }
         }
 
