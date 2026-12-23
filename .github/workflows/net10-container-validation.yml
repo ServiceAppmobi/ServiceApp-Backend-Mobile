@@ -1,3 +1,4 @@
+# ECR validation workflow: narrowly scoped to the mobile API repository.
 name: .NET 10 container publish (isolated validation only)
 
 on:
