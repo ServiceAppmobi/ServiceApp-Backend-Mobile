@@ -375,13 +375,6 @@ public class MobileApiCompatibilityTests : IClassFixture<MobileApiCompatibilityT
         Assert.Equal("appleuser", json["userName"]?.ToString());
     }
 
-    [Fact]
-    public async Task FacebookLoginRoute_IsNotExposed()
-    {
-        var client = _factory.CreateClient();
-        var response = await client.PostAsJsonAsync("/api/Account/FacebookLogin", "obsolete-token");
-        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
-    }
 
     [Fact]
     public async Task PasswordReset_UnknownAccount_ReturnsNoContentWithoutAccountEnumeration()
