@@ -37,6 +37,8 @@ public class DeviceRegistration : DeviceRegistrationBase
     public string Handle { get; set; }
     public DevicePlatform Platform { get; set; }
     public bool IsActive { get; set; }
+    public string OperatingSystemVersion { get; set; }
+    public string ServiceAppVersion { get; set; }
 
     public static string IsValid(DeviceRegistration model)
     {
