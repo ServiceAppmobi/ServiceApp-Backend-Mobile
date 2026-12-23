@@ -403,36 +403,6 @@ public class AccountController : ApiControllerBase
             info?["picture"]?.ToString(), info?["locale"]?.ToString(), ct);
     }
 
-    [HttpPost]
-    [AllowAnonymous]
-    [Route("/api/Account/FacebookLogin")]
-    public async Task<IActionResult> FacebookLogin([FromBody] string userToken, CancellationToken ct)
-    {
-        if (string.IsNullOrWhiteSpace(userToken)) return BadRequest();
-        var appId = _configuration["Facebook:AppId"] ?? _configuration["FacebookAppId"] ?? "2050484848492908";
-        var appSecret = _configuration["Facebook:AppSecret"] ?? _configuration["FacebookSecret"];
-        if (string.IsNullOrWhiteSpace(appId) || string.IsNullOrWhiteSpace(appSecret))
-            return StatusCode((int)HttpStatusCode.ServiceUnavailable, new { code = "610", message = "Facebook login is not configured on the server." });
-        using var http = new HttpClient();
-        var debugUrl = "https://graph.facebook.com/debug_token?input_token=" + Uri.EscapeDataString(userToken.Trim())
-            + "&access_token=" + Uri.EscapeDataString(appId.Trim() + "|" + appSecret.Trim());
-        var debugResponse = await http.GetAsync(debugUrl, ct);
-        if (!debugResponse.IsSuccessStatusCode) return Unauthorized(new { code = "610", message = "Facebook token is invalid." });
-        var debug = JsonNode.Parse(await debugResponse.Content.ReadAsStringAsync(ct))?["data"];
-        if (debug?["is_valid"]?.GetValue<bool>() != true || !string.Equals(debug?["app_id"]?.ToString(), appId.Trim(), StringComparison.Ordinal))
-            return Unauthorized(new { code = "610", message = "Facebook token was not issued for this application." });
-        if (long.TryParse(debug?["expires_at"]?.ToString(), out var expiry) && expiry > 0
-            && DateTimeOffset.FromUnixTimeSeconds(expiry) <= DateTimeOffset.UtcNow)
-            return Unauthorized(new { code = "610", message = "Facebook token has expired." });
-        var meResponse = await http.GetAsync("https://graph.facebook.com/me?fields=email,first_name,last_name,locale,picture.type(large)&access_token=" + Uri.EscapeDataString(userToken.Trim()), ct);
-        if (!meResponse.IsSuccessStatusCode) return Unauthorized(new { code = "610", message = "Facebook profile could not be verified." });
-        var me = JsonNode.Parse(await meResponse.Content.ReadAsStringAsync(ct));
-        var email = me?["email"]?.GetValue<string>();
-        if (string.IsNullOrWhiteSpace(email)) return BadRequest(new { code = "608", message = "Facebook did not provide an email address." });
-        return await CreateSocialLoginResponse(email, me?["first_name"]?.ToString(), me?["last_name"]?.ToString(),
-            me?["picture"]?["data"]?["url"]?.ToString(), me?["locale"]?.ToString(), ct);
-    }
-
     private async Task<IActionResult> CreateSocialLoginResponse(string email, string firstName, string lastName,
         string picture, string locale, CancellationToken ct)
     {
