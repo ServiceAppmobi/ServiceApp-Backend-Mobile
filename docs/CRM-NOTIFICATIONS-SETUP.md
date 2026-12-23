@@ -51,6 +51,13 @@ Create a second Dataverse table, logical name `new_serviceappnotificationcampaig
 | `new_pushfailed` | Whole number | Push attempts not accepted |
 | `new_sentutc` | Date and time | Submission timestamp |
 
+For the **selected contacts** audience, create a child table `new_serviceappnotificationcampaigncontact` with:
+- `new_name` — primary name (text).
+- `new_campaign` — lookup to `new_serviceappnotificationcampaign`.
+- `new_contact` — lookup to Contact.
+
+The CRM form uses a subgrid to add recipients. The cloud flow queries the child rows for the campaign and sends the distinct Contact IDs in `contactIds`. For the single-contact option, use the campaign's `new_contact` lookup and send `contactId`.
+
 The cloud flow should trigger only when an authorized administrator changes a record to Approved or Scheduled. For Scheduled records, use a server-side **Delay until** action with `new_scheduledutc`; do not call the API before that time. At the due time, change status to Processing, map the campaign fields to the API request, then write the response counts and campaign ID back to this campaign record and set Sent or Failed. For selected-contact audiences, the flow must pass the selected contact GUIDs in `contactIds`. For one contact, pass `contactId`.
 
 ## CRM send action
