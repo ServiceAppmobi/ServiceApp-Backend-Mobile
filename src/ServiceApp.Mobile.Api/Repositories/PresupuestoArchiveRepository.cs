@@ -1,10 +1,8 @@
-using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Json;
 using System.Security.Cryptography;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
-using Microsoft.Identity.Client;
 using Microsoft.Xrm.Sdk;
 using Microsoft.Xrm.Sdk.Query;
 using RoyalApps.Infrastructure.Crm;
@@ -44,15 +42,12 @@ public sealed class PresupuestoArchiveRepository : IPresupuestoArchiveRepository
 {
     private const string SourcePrefix = "SERVICEAPP_PRESUPUESTO|";
     private readonly ICrmClientFactory _crm;
-    private readonly IConfiguration _config;
-    private readonly IHttpClientFactory _http;
     private readonly ILogger<PresupuestoArchiveRepository> _logger;
     private readonly IContactDocumentService _contactDocuments;
 
-    public PresupuestoArchiveRepository(ICrmClientFactory crm, IConfiguration config,
-        IHttpClientFactory http, ILogger<PresupuestoArchiveRepository> logger,
-        IContactDocumentService contactDocuments)
-    { _crm = crm; _config = config; _http = http; _logger = logger; _contactDocuments = contactDocuments; }
+    public PresupuestoArchiveRepository(ICrmClientFactory crm,
+        ILogger<PresupuestoArchiveRepository> logger, IContactDocumentService contactDocuments)
+    { _crm = crm; _logger = logger; _contactDocuments = contactDocuments; }
 
     public async Task<PresupuestoArchiveItem> CreateAsync(Guid ownerContactId, PresupuestoArchiveRequest request, CancellationToken ct)
     {
@@ -233,85 +228,6 @@ public sealed class PresupuestoArchiveRepository : IPresupuestoArchiveRepository
     }
 
 
-    private async Task EnsureProviderFolderAsync(string folderName, CancellationToken ct)
-    {
-        // The configured SharePoint library already has a Contact root folder.
-        // Keep provider archives under Contact/{CRM contact GUID}, not at library root.
-        await EnsureFolderAsync("root/children", "Contact", ct);
-        await EnsureFolderAsync($"root:/Contact:/children", folderName, ct);
-    }
-
-    private async Task EnsureFolderAsync(string collectionPath, string folderName, CancellationToken ct)
-    {
-        var drive = Required("SharePoint:DriveId");
-        var url = $"https://graph.microsoft.com/v1.0/drives/{Uri.EscapeDataString(drive)}/{collectionPath}";
-        var payload = JsonSerializer.Serialize(new Dictionary<string, object>
-        {
-            ["name"] = folderName,
-            ["folder"] = new { },
-            ["@microsoft.graph.conflictBehavior"] = "fail"
-        });
-        using var response = await SendGraphAsync(HttpMethod.Post, url, Encoding.UTF8.GetBytes(payload), "application/json", ct);
-        if (response.IsSuccessStatusCode || response.StatusCode == System.Net.HttpStatusCode.Conflict) return;
-        var body = await response.Content.ReadAsStringAsync(ct);
-        throw new InvalidOperationException($"SharePoint folder '{folderName}' could not be prepared: {(int)response.StatusCode} {body}");
-    }
-
-    private async Task<string> UploadToSharePointAsync(string path, byte[] bytes, CancellationToken ct)
-    {
-        var drive = Required("SharePoint:DriveId");
-        var url = $"https://graph.microsoft.com/v1.0/drives/{Uri.EscapeDataString(drive)}/root:/{EncodePath(path)}:/content";
-        using var response = await SendGraphAsync(HttpMethod.Put, url, bytes, "application/pdf", ct);
-        var body = await response.Content.ReadAsStringAsync(ct);
-        response.EnsureSuccessStatusCode();
-        using var json = JsonDocument.Parse(body);
-        return json.RootElement.TryGetProperty("webUrl", out var webUrl) ? webUrl.GetString() ?? "" : "";
-    }
-
-    private async Task<byte[]> DownloadFromSharePointAsync(string path, CancellationToken ct)
-    {
-        var drive = Required("SharePoint:DriveId");
-        var url = $"https://graph.microsoft.com/v1.0/drives/{Uri.EscapeDataString(drive)}/root:/{EncodePath(path)}:/content";
-        using var response = await SendGraphAsync(HttpMethod.Get, url, null, null, ct);
-        response.EnsureSuccessStatusCode();
-        return await response.Content.ReadAsByteArrayAsync(ct);
-    }
-
-    private async Task DeleteFromSharePointAsync(string path)
-    {
-        // Rollback must not inherit request cancellation: the client may disconnect
-        // after upload, but the orphan cleanup still needs a chance to complete.
-        using var cleanup = new CancellationTokenSource(TimeSpan.FromSeconds(15));
-        try
-        {
-            var drive = Required("SharePoint:DriveId");
-            var url = $"https://graph.microsoft.com/v1.0/drives/{Uri.EscapeDataString(drive)}/root:/{EncodePath(path)}";
-            using var response = await SendGraphAsync(HttpMethod.Delete, url, null, null, cleanup.Token);
-            if (!response.IsSuccessStatusCode && response.StatusCode != System.Net.HttpStatusCode.NotFound)
-                _logger.LogError("SharePoint rollback returned HTTP {StatusCode} for {Path}", (int)response.StatusCode, path);
-        }
-        catch (Exception ex) { _logger.LogError(ex, "Could not roll back SharePoint upload {Path}", path); }
-    }
-
-    private async Task<HttpResponseMessage> SendGraphAsync(HttpMethod method, string url, byte[]? body, string? contentType, CancellationToken ct)
-    {
-        var tenant = Required("SharePoint:TenantId");
-        var appId = Required("SharePoint:ClientId");
-        var secret = Required("SharePoint:ClientSecret");
-        var app = ConfidentialClientApplicationBuilder.Create(appId).WithClientSecret(secret)
-            .WithAuthority($"https://login.microsoftonline.com/{tenant}").Build();
-        var token = await app.AcquireTokenForClient(new[] { "https://graph.microsoft.com/.default" }).ExecuteAsync(ct);
-        var request = new HttpRequestMessage(method, url);
-        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token.AccessToken);
-        if (body != null) request.Content = new ByteArrayContent(body);
-        if (request.Content != null && contentType != null) request.Content.Headers.ContentType = new MediaTypeHeaderValue(contentType);
-        return await _http.CreateClient("SharePointGraph").SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct);
-    }
-
-    private string Required(string key) => _config[key] is { Length: > 0 } value && !value.Contains("REPLACE_ON_SERVER", StringComparison.OrdinalIgnoreCase)
-        ? value : throw new InvalidOperationException($"{key} is not configured in the backend environment.");
-
-    private static string EncodePath(string path) => string.Join("/", path.Split('/').Select(Uri.EscapeDataString));
     private static string Safe(string value) => new string((value ?? "").Where(c => char.IsLetterOrDigit(c) || c == '-').Take(40).DefaultIfEmpty('0').ToArray());
     private static void Validate(PresupuestoArchiveRequest r)
     {
