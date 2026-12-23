@@ -30,7 +30,7 @@ public class ClientController : ApiControllerBase
     {
         var contactId = GetContactId();
         if (!contactId.HasValue) return ErrorResponse(CommonConsts.E501, HttpStatusCode.Unauthorized);
-        return Ok(_clientRepository.GetOrdersByStatus(contactId.Value, 1));
+        return Ok(_clientRepository.GetOrdersByStatus(contactId.Value, 1, accepted: true));
     }
 
     [HttpGet]
@@ -38,7 +38,7 @@ public class ClientController : ApiControllerBase
     {
         var contactId = GetContactId();
         if (!contactId.HasValue) return ErrorResponse(CommonConsts.E501, HttpStatusCode.Unauthorized);
-        return Ok(_clientRepository.GetOrdersByStatus(contactId.Value, 1));
+        return Ok(_clientRepository.GetOrdersByStatus(contactId.Value, 1, accepted: false));
     }
 
     [HttpGet]
@@ -52,7 +52,11 @@ public class ClientController : ApiControllerBase
     [HttpPost]
     public IActionResult SetDatesAndIssueDescription([FromBody] OrderRealizationDateRequest request)
     {
-        if (request == null || request.OrderId == Guid.Empty)
+        if (request == null)
+            return ErrorResponse(CommonConsts.E502, HttpStatusCode.BadRequest);
+        if (request.OrderId == Guid.Empty && Guid.TryParse(request.id, out var orderId))
+            request.OrderId = orderId;
+        if (request.OrderId == Guid.Empty)
             return ErrorResponse(CommonConsts.E502, HttpStatusCode.BadRequest);
         var contactId = GetContactId();
         if (!contactId.HasValue) return ErrorResponse(CommonConsts.E501, HttpStatusCode.Unauthorized);
@@ -64,7 +68,11 @@ public class ClientController : ApiControllerBase
     [HttpPost]
     public IActionResult SetOrderOpinion([FromBody] OrderOpinionRequest request)
     {
-        if (request == null || request.OrderId == Guid.Empty)
+        if (request == null)
+            return ErrorResponse(CommonConsts.E502, HttpStatusCode.BadRequest);
+        if (request.OrderId == Guid.Empty && Guid.TryParse(request.id, out var orderId))
+            request.OrderId = orderId;
+        if (request.OrderId == Guid.Empty)
             return ErrorResponse(CommonConsts.E502, HttpStatusCode.BadRequest);
         var contactId = GetContactId();
         if (!contactId.HasValue) return ErrorResponse(CommonConsts.E501, HttpStatusCode.Unauthorized);
@@ -76,7 +84,11 @@ public class ClientController : ApiControllerBase
     [HttpPost]
     public IActionResult CloseOrder([FromBody] CloseOrderRequest request)
     {
-        if (request == null || request.OrderId == Guid.Empty)
+        if (request == null)
+            return ErrorResponse(CommonConsts.E502, HttpStatusCode.BadRequest);
+        if (request.OrderId == Guid.Empty && Guid.TryParse(request.id, out var orderId))
+            request.OrderId = orderId;
+        if (request.OrderId == Guid.Empty)
             return ErrorResponse(CommonConsts.E502, HttpStatusCode.BadRequest);
         var contactId = GetContactId();
         if (!contactId.HasValue) return ErrorResponse(CommonConsts.E501, HttpStatusCode.Unauthorized);
@@ -88,7 +100,11 @@ public class ClientController : ApiControllerBase
     [HttpPost]
     public IActionResult DeletePendingOrder([FromBody] DeleteOrderRequest request)
     {
-        if (request == null || request.OrderId == Guid.Empty)
+        if (request == null)
+            return ErrorResponse(CommonConsts.E502, HttpStatusCode.BadRequest);
+        if (request.OrderId == Guid.Empty && Guid.TryParse(request.id, out var orderId))
+            request.OrderId = orderId;
+        if (request.OrderId == Guid.Empty)
             return ErrorResponse(CommonConsts.E502, HttpStatusCode.BadRequest);
         var contactId = GetContactId();
         if (!contactId.HasValue) return ErrorResponse(CommonConsts.E501, HttpStatusCode.Unauthorized);

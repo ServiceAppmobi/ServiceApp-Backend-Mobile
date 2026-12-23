@@ -525,10 +525,7 @@
   <data name="Expand" xml:space="preserve">
     <value>Подробный просмотр</value>
   </data>
-  <data name="FacebookLogin" xml:space="preserve">
-    <value>Логин в фейсбук</value>
-  </data>
-  <data name="Failures" xml:space="preserve">
+<data name="Failures" xml:space="preserve">
     <value>Отказы</value>
   </data>
   <data name="FeeForHousing" xml:space="preserve">

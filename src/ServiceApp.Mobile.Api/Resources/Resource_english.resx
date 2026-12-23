@@ -1089,10 +1089,7 @@
   <data name="DetailsBalance" xml:space="preserve">
     <value>Details of the components of the balance</value>
   </data>
-  <data name="FacebookLogin" xml:space="preserve">
-    <value />
-  </data>
-  <data name="Profits" xml:space="preserve">
+<data name="Profits" xml:space="preserve">
     <value>Profits</value>
   </data>
   <data name="ExhibitorAccount" xml:space="preserve">

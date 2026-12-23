@@ -1098,10 +1098,7 @@
   <data name="DetailsBalance" xml:space="preserve">
     <value>Szczegóły składowe salda</value>
   </data>
-  <data name="FacebookLogin" xml:space="preserve">
-    <value>Login with Facebook</value>
-  </data>
-  <data name="Profits" xml:space="preserve">
+<data name="Profits" xml:space="preserve">
     <value>Przychód</value>
   </data>
   <data name="ExhibitorAccount" xml:space="preserve">

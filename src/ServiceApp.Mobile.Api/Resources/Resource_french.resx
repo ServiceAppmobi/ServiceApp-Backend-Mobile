@@ -525,10 +525,7 @@
   <data name="Expand" xml:space="preserve">
     <value>Vue d_taill_e</value>
   </data>
-  <data name="FacebookLogin" xml:space="preserve">
-    <value>Identifiant Facebook</value>
-  </data>
-  <data name="Failures" xml:space="preserve">
+<data name="Failures" xml:space="preserve">
     <value>Les _checs</value>
   </data>
   <data name="FeeForHousing" xml:space="preserve">
