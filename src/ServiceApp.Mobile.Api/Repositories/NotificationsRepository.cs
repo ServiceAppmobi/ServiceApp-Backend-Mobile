@@ -116,7 +116,7 @@ public class NotificationsRepository : INotificationsRepository
         if (!string.IsNullOrWhiteSpace(osField)) update[osField] = device.Platform == DevicePlatform.Android ? "Android" : "iOS";
         if (!string.IsNullOrWhiteSpace(osVersionField) && !string.IsNullOrWhiteSpace(device.OperatingSystemVersion)) update[osVersionField] = device.OperatingSystemVersion;
         if (!string.IsNullOrWhiteSpace(appVersionField) && !string.IsNullOrWhiteSpace(device.ServiceAppVersion)) update[appVersionField] = device.ServiceAppVersion;
-        if (update.Attributes.Count > 1) service.Update(update);
+        if (update.Attributes.Count > 0) service.Update(update);
     }
 
     public BaseOperationResult DeleteDevice(string deviceId, Guid contactId, CultureInfo culture)
