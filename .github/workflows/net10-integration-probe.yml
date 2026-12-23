@@ -35,7 +35,7 @@ jobs:
       - name: Build and publish isolated probe image
         uses: docker/build-push-action@v6
         with:
-          context: .
+          context: tests/ServiceApp.Runtime.IntegrationProbe
           file: tests/ServiceApp.Runtime.IntegrationProbe/Dockerfile
           push: true
           platforms: linux/amd64
