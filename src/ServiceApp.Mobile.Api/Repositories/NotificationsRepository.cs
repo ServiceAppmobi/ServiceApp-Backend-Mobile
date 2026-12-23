@@ -48,6 +48,10 @@ public class NotificationsRepository : INotificationsRepository
 
         if (deviceRegistration.IsActive)
         {
+            // Keep the Contact's summary fields current while preserving each device
+            // as its own record in new_urzadzenia. Missing custom Contact columns are
+            // tolerated until the administrator creates them in Dataverse.
+            UpdateContactDeviceMetadata(service, contactId, deviceRegistration);
             var query = new QueryExpression("new_urzadzenia")
             {
                 ColumnSet = new ColumnSet("new_urzadzeniaid", "statuscode"),
@@ -111,6 +115,63 @@ public class NotificationsRepository : INotificationsRepository
         }
 
         return new BaseOperationResult(true);
+    }
+
+    private static void UpdateContactDeviceMetadata(
+        IOrganizationService service, Guid contactId, DeviceRegistration deviceRegistration)
+    {
+        var contact = new Entity("contact", contactId)
+        {
+            ["new_mobilos"] = new OptionSetValue((int)deviceRegistration.Platform)
+        };
+        if (!string.IsNullOrWhiteSpace(deviceRegistration.OperatingSystemVersion))
+            contact["new_wersjasystemu"] = deviceRegistration.OperatingSystemVersion.Trim();
+        if (!string.IsNullOrWhiteSpace(deviceRegistration.ServiceAppVersion))
+            contact["new_wersjaserviceapp"] = deviceRegistration.ServiceAppVersion.Trim();
+
+        try
+        {
+            service.Update(contact);
+        }
+        catch (Exception ex) when (IsMissingContactMetadataColumn(ex))
+        {
+            // Dataverse rejects the whole update if any not-yet-created custom
+            // column is present. Retry independently so already-created columns
+            // can still be populated before the full schema is available.
+            UpdateContactMetadataField(service, contactId, "new_mobilos",
+                new OptionSetValue((int)deviceRegistration.Platform));
+            if (!string.IsNullOrWhiteSpace(deviceRegistration.OperatingSystemVersion))
+                UpdateContactMetadataField(service, contactId, "new_wersjasystemu",
+                    deviceRegistration.OperatingSystemVersion.Trim());
+            if (!string.IsNullOrWhiteSpace(deviceRegistration.ServiceAppVersion))
+                UpdateContactMetadataField(service, contactId, "new_wersjaserviceapp",
+                    deviceRegistration.ServiceAppVersion.Trim());
+        }
+    }
+
+    private static void UpdateContactMetadataField(
+        IOrganizationService service, Guid contactId, string attributeName, object value)
+    {
+        try
+        {
+            var contact = new Entity("contact", contactId) { [attributeName] = value };
+            service.Update(contact);
+        }
+        catch (Exception ex) when (IsMissingContactMetadataColumn(ex))
+        {
+            // This particular custom column has not been created in Dataverse yet.
+        }
+    }
+
+    private static bool IsMissingContactMetadataColumn(Exception exception)
+    {
+        var message = exception.ToString();
+        var knownColumns = new[] { "new_mobilos", "new_wersjasystemu", "new_wersjaserviceapp" };
+        return knownColumns.Any(column => message.Contains(column, StringComparison.OrdinalIgnoreCase))
+            && (message.Contains("attribute", StringComparison.OrdinalIgnoreCase)
+                || message.Contains("metadata", StringComparison.OrdinalIgnoreCase)
+                || message.Contains("not found", StringComparison.OrdinalIgnoreCase)
+                || message.Contains("does not exist", StringComparison.OrdinalIgnoreCase));
     }
 
     public BaseOperationResult DeleteDevice(string deviceId, Guid contactId, CultureInfo culture)
