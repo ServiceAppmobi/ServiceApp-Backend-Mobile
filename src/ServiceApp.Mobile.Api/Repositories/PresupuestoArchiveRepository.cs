@@ -8,6 +8,7 @@ using Microsoft.Identity.Client;
 using Microsoft.Xrm.Sdk;
 using Microsoft.Xrm.Sdk.Query;
 using RoyalApps.Infrastructure.Crm;
+using RoyalApps.Infrastructure.SharePoint;
 
 namespace RoyalApps.Repositories;
 
@@ -46,10 +47,12 @@ public sealed class PresupuestoArchiveRepository : IPresupuestoArchiveRepository
     private readonly IConfiguration _config;
     private readonly IHttpClientFactory _http;
     private readonly ILogger<PresupuestoArchiveRepository> _logger;
+    private readonly IContactDocumentService _contactDocuments;
 
     public PresupuestoArchiveRepository(ICrmClientFactory crm, IConfiguration config,
-        IHttpClientFactory http, ILogger<PresupuestoArchiveRepository> logger)
-    { _crm = crm; _config = config; _http = http; _logger = logger; }
+        IHttpClientFactory http, ILogger<PresupuestoArchiveRepository> logger,
+        IContactDocumentService contactDocuments)
+    { _crm = crm; _config = config; _http = http; _logger = logger; _contactDocuments = contactDocuments; }
 
     public async Task<PresupuestoArchiveItem> CreateAsync(Guid ownerContactId, PresupuestoArchiveRequest request, CancellationToken ct)
     {
@@ -62,9 +65,13 @@ public sealed class PresupuestoArchiveRepository : IPresupuestoArchiveRepository
         var bytes = QuotePdf.Create(request);
         var id = StableDocumentId(ownerContactId, request.PaymentIntentId);
         var fileName = $"Presupuesto-{Safe(request.DocumentNumber)}-{id:N}.pdf";
-        var drivePath = $"Contact/{ownerContactId:D}/{fileName}";
-        await EnsureProviderFolderAsync(ownerContactId.ToString("D"), ct);
-        var webUrl = await UploadToSharePointAsync(drivePath, bytes, ct);
+        ContactDocumentItem uploaded;
+        using (var stream = new MemoryStream(bytes))
+        {
+            uploaded = await _contactDocuments.UploadAsync(
+                ownerContactId, ContactDocumentCategory.Presupuesto,
+                fileName, "application/pdf", stream, bytes.LongLength, ct);
+        }
 
         try
         {
@@ -72,7 +79,7 @@ public sealed class PresupuestoArchiveRepository : IPresupuestoArchiveRepository
             var metadata = new
             {
                 source = "Presupuesto", ownerContactId, documentId = id, paymentIntentId = request.PaymentIntentId,
-                fileName, sharePointPath = drivePath, webUrl,
+                fileName, sharePointItemId = uploaded.Id,
                 customerName = request.CustomerName, customerEmail = request.CustomerEmail,
                 serviceName = request.ServiceName, amount = request.Amount,
                 currency = request.Currency, createdUtc = DateTime.UtcNow,
@@ -84,8 +91,6 @@ public sealed class PresupuestoArchiveRepository : IPresupuestoArchiveRepository
                 ["notetext"] = JsonSerializer.Serialize(metadata),
                 ["filename"] = fileName,
                 ["mimetype"] = "application/pdf",
-                // Keep the PDF available in the provider contact's Dynamics timeline
-                // as a real annotation attachment, in addition to the SharePoint copy.
                 ["documentbody"] = Convert.ToBase64String(bytes),
                 ["objectid"] = new EntityReference("contact", ownerContactId)
             };
@@ -103,8 +108,16 @@ public sealed class PresupuestoArchiveRepository : IPresupuestoArchiveRepository
                 return raced;
             }
 
-            // Do not leave an unindexed document in SharePoint if CRM metadata fails.
-            await DeleteFromSharePointAsync(drivePath);
+            // Roll back only this category's item under the authenticated CRM contact.
+            try
+            {
+                await _contactDocuments.DeleteAsync(ownerContactId, ContactDocumentCategory.Presupuesto,
+                    uploaded.Id, CancellationToken.None);
+            }
+            catch (Exception cleanupError)
+            {
+                _logger.LogError(cleanupError, "Could not remove orphaned Presupuesto SharePoint item {ItemId}", uploaded.Id);
+            }
             throw;
         }
 
@@ -207,10 +220,16 @@ public sealed class PresupuestoArchiveRepository : IPresupuestoArchiveRepository
         var note = service.RetrieveMultiple(query).Entities.SingleOrDefault()
             ?? throw new KeyNotFoundException("Presupuesto document was not found.");
         using var json = JsonDocument.Parse(note.GetAttributeValue<string>("notetext") ?? "{}");
-        var path = json.RootElement.GetProperty("sharePointPath").GetString()
-            ?? throw new InvalidOperationException("SharePoint path is missing.");
-        var content = await DownloadFromSharePointAsync(path, ct);
-        return (content, note.GetAttributeValue<string>("filename") ?? "Presupuesto.pdf");
+        var itemId = json.RootElement.GetProperty("sharePointItemId").GetString()
+            ?? throw new InvalidOperationException("SharePoint item reference is missing.");
+        var (stream, _, fileName) = await _contactDocuments.DownloadAsync(
+            ownerContactId, ContactDocumentCategory.Presupuesto, itemId, ct);
+        await using (stream)
+        using (var output = new MemoryStream())
+        {
+            await stream.CopyToAsync(output, ct);
+            return (output.ToArray(), fileName ?? note.GetAttributeValue<string>("filename") ?? "Presupuesto.pdf");
+        }
     }
 
 
