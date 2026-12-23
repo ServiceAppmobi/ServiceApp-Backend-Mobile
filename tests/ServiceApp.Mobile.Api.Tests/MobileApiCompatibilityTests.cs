@@ -70,6 +70,28 @@ public class MobileApiCompatibilityTests : IClassFixture<MobileApiCompatibilityT
         Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync("/api/AIReceptionist/GetDocuments")).StatusCode);
     }
 
+
+    [Fact]
+    public void ContactDocumentProvisioning_UsesStableNonPiiFolderNames()
+    {
+        var contactId = Guid.Parse("12345678-1234-1234-1234-123456789abc");
+        Assert.Equal("Contact-12345678123412341234123456789abc", ContactDocumentService.ContactFolderName(contactId));
+        Assert.NotEqual(ContactDocumentService.ContactFolderName(contactId), ContactDocumentService.ContactFolderName(Guid.NewGuid()));
+    }
+
+    [Fact]
+    public void ContactDocumentProvisioning_CreatesExactlyThreeIndependentCategories()
+    {
+        var folders = Enum.GetValues<ContactDocumentCategory>()
+            .Select(ContactDocumentService.CategoryFolder)
+            .ToArray();
+        Assert.Equal(3, folders.Length);
+        Assert.Equal(3, folders.Distinct(StringComparer.OrdinalIgnoreCase).Count());
+        Assert.Contains("File Manager", folders);
+        Assert.Contains("Presupuesto", folders);
+        Assert.Contains("AI Receptionist", folders);
+    }
+
     [Fact]
     public async Task FacebookLogin_WithoutServerSecret_FailsClosedWithoutCallingProvider()
     {
