@@ -96,6 +96,61 @@ async Task<string> GetClientCredentialsToken(string tenant, string client, strin
 }
 
 var tenantId = Environment.GetEnvironmentVariable("SharePoint__TenantId");
+if (!string.IsNullOrWhiteSpace(crmCs))
+{
+    await Run("dataverse_direct_oauth_and_whoami", async () =>
+    {
+        var parts = crmCs.Split(';', StringSplitOptions.RemoveEmptyEntries)
+            .Select(p => p.Split('=', 2))
+            .Where(p => p.Length == 2)
+            .ToDictionary(p => p[0].Trim(), p => p[1].Trim(), StringComparer.OrdinalIgnoreCase);
+        var crmUrl = parts.TryGetValue("Url", out var url) ? url.TrimEnd('/') : "";
+        var crmClientId = parts.TryGetValue("ClientId", out var id) ? id : "";
+        var crmClientSecret = parts.TryGetValue("ClientSecret", out var secret) ? secret : "";
+        if (!Uri.TryCreate(crmUrl, UriKind.Absolute, out var crmUri) ||
+            string.IsNullOrWhiteSpace(tenantId) || string.IsNullOrWhiteSpace(crmClientId) ||
+            string.IsNullOrWhiteSpace(crmClientSecret))
+            throw new InvalidOperationException("SAFE: CRM URL, tenant, client ID or secret missing");
+        var crmBase = crmUri.GetLeftPart(UriPartial.Authority);
+        var token = await GetClientCredentialsToken(tenantId, crmClientId, crmClientSecret, crmBase + "/.default");
+        using var request = new HttpRequestMessage(HttpMethod.Get, crmBase + "/api/data/v9.2/WhoAmI");
+        request.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", token);
+        request.Headers.Add("OData-Version", "4.0");
+        request.Headers.Add("OData-MaxVersion", "4.0");
+        using var response = await http.SendAsync(request);
+        if (!response.IsSuccessStatusCode)
+        {
+            string code = "unknown";
+            try { using var error = JsonDocument.Parse(await response.Content.ReadAsStringAsync()); code = error.RootElement.GetProperty("error").GetProperty("code").GetString() ?? "unknown"; } catch { }
+            throw new HttpRequestException($"SAFE: Dataverse API HTTP {(int)response.StatusCode}; code={code}");
+        }
+        using var who = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        using var sitesRequest = new HttpRequestMessage(HttpMethod.Get, crmBase + "/api/data/v9.2/sharepointsites?$select=absoluteurl,name");
+        sitesRequest.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", token);
+        sitesRequest.Headers.Add("OData-Version", "4.0");
+        sitesRequest.Headers.Add("OData-MaxVersion", "4.0");
+        using var sitesResponse = await http.SendAsync(sitesRequest);
+        if (sitesResponse.IsSuccessStatusCode)
+        {
+            using var sitesJson = JsonDocument.Parse(await sitesResponse.Content.ReadAsStringAsync());
+            if (sitesJson.RootElement.TryGetProperty("value", out var values))
+                foreach (var site in values.EnumerateArray())
+                    if (site.TryGetProperty("absoluteurl", out var absolute) &&
+                        Uri.TryCreate(absolute.GetString(), UriKind.Absolute, out var siteUri))
+                        crmSiteHosts.Add(siteUri.Host);
+            Record("dataverse_sharepointsite_read", "PASS", $"CRM SharePoint site metadata read; hosts={crmSiteHosts.Count}");
+        }
+        else
+        {
+            string code = "unknown";
+            try { using var error = JsonDocument.Parse(await sitesResponse.Content.ReadAsStringAsync()); code = error.RootElement.GetProperty("error").GetProperty("code").GetString() ?? "unknown"; } catch { }
+            Record("dataverse_sharepointsite_read", "FAIL", $"Dataverse sites query HTTP {(int)sitesResponse.StatusCode}; code={code}");
+        }
+        return "Direct Dataverse client-credentials OAuth and WhoAmI succeeded";
+    });
+}
+else Record("dataverse_direct_oauth_and_whoami", "BLOCKED", "CRM connection string missing");
+
 var graphClient = Environment.GetEnvironmentVariable("SharePoint__ClientId");
 var graphSecret = Environment.GetEnvironmentVariable("SharePoint__ClientSecret");
 var driveId = Environment.GetEnvironmentVariable("SharePoint__DriveId");
