@@ -71,8 +71,17 @@ public sealed class NotificationPushDispatcher : INotificationPushDispatcher
         var message = new Message
         {
             Token = token,
-            Notification = new FirebaseAdmin.Messaging.Notification { Title = title, Body = body },
-            Data = new Dictionary<string, string> { ["deepLink"] = deepLink ?? string.Empty, ["type"] = "crm_campaign", ["notificationId"] = notificationId.ToString("D"), ["campaignId"] = campaignId.ToString("D") },
+            // Data-only high-priority FCM lets the existing MyFirebaseMessagingService
+            // build the tray notification and preserve routing extras on the tap intent.
+            Data = new Dictionary<string, string>
+            {
+                ["title"] = title,
+                ["body"] = body,
+                ["deepLink"] = deepLink ?? string.Empty,
+                ["type"] = "crm_campaign",
+                ["notificationId"] = notificationId.ToString("D"),
+                ["campaignId"] = campaignId.ToString("D")
+            },
             Android = new AndroidConfig { Priority = Priority.High }
         };
         var result = await FirebaseMessaging.GetMessaging(app).SendAsync(message, false, cancellationToken);
