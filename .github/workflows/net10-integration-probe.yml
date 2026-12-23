@@ -1,0 +1,50 @@
+name: .NET 10 isolated integration probe image
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - fix/mobile-order-state-parity
+    paths:
+      - "tests/ServiceApp.Runtime.IntegrationProbe/**"
+      - ".github/workflows/net10-integration-probe.yml"
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: net10-integration-probe-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build-and-publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure AWS credentials (ECR publish only)
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: arn:aws:iam::214205820001:role/ServiceApp-MobileApi-ECR-Publish-PR6
+          aws-region: eu-west-2
+          role-session-name: integration-probe-${{ github.run_id }}
+      - name: Login to ECR
+        id: ecr
+        uses: aws-actions/amazon-ecr-login@v2
+      - uses: docker/setup-buildx-action@v3
+      - name: Build and publish isolated probe image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: tests/ServiceApp.Runtime.IntegrationProbe/Dockerfile
+          push: true
+          platforms: linux/amd64
+          tags: ${{ steps.ecr.outputs.registry }}/serviceapp-mobile-api:${{ github.sha }}-integration-probe
+          labels: |
+            org.opencontainers.image.source=https://github.com/${{ github.repository }}
+            org.opencontainers.image.revision=${{ github.sha }}
+            org.opencontainers.image.description=One-off read-only integration probe; not production API
+      - name: Print isolated image reference
+        run: |
+          echo "Image: ${{ steps.ecr.outputs.registry }}/serviceapp-mobile-api:${{ github.sha }}-integration-probe"
+          echo "This workflow only publishes an image. It does not create or update ECS services."
