@@ -90,11 +90,11 @@ Example request:
 
 The mobile clients already send `operatingSystemVersion` and `serviceAppVersion` during device registration. The API writes these values to the existing Contact fields using configurable logical-name mappings; it does not create duplicate fields. Configure the exact logical names for the existing CRM fields labelled **OS**, **OS Version**, and **ServiceApp Version**:
 
-- `NotificationAudience:OperatingSystemField`
-- `NotificationAudience:OperatingSystemVersionField`
-- `NotificationAudience:ServiceAppVersionField`
+- `NotificationAudience:OperatingSystemField` = `new_mobileos`
+- `NotificationAudience:OperatingSystemVersionField` = `new_osversion`
+- `NotificationAudience:ServiceAppVersionField` = `new_serviceappversion`
 
-The API uses the existing device registration table for registered-device/platform targeting. Optional exact-match filters `operatingSystemVersion` and `serviceAppVersion` are applied to the configured Contact fields.
+The API uses the existing device registration table for registered-device/platform targeting. During every active device registration or refresh, it also writes the device metadata to the existing Contact fields: `new_mobileos` (Android/iOS), `new_osversion`, and `new_serviceappversion`. Optional exact-match filters `operatingSystemVersion` and `serviceAppVersion` are applied to the configured Contact fields.
 
 ## Required server secrets/configuration
 
