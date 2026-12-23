@@ -9,7 +9,6 @@ using System.Threading.Tasks;
 using Newtonsoft.Json.Linq;
 using NLog;
 using System.IO;
-using System.Text;
 using RoyalApps.Infrastructure.SharePoint;
 using RoyalApps.Repositories;
 using Twilio;
