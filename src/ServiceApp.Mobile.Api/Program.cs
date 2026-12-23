@@ -8,6 +8,7 @@ using RoyalApps.Infrastructure.Auth;
 using RoyalApps.Infrastructure.Crm;
 using RoyalApps.Infrastructure.Identity;
 using RoyalApps.Infrastructure.Localization;
+using RoyalApps.Infrastructure.SharePoint;
 using RoyalApps.Repositories;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -16,6 +17,9 @@ var builder = WebApplication.CreateBuilder(args);
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddSingleton<ILocalizationService, LocalizationService>();
 builder.Services.AddSingleton<ICrmClientFactory, CrmClientFactory>();
+builder.Services.AddHttpClient("SharePointGraph");
+builder.Services.AddScoped<IPresupuestoArchiveRepository, PresupuestoArchiveRepository>();
+builder.Services.AddScoped<IContactDocumentService, ContactDocumentService>();
 builder.Services.AddScoped<ILegacyIdentityService, LegacyIdentityService>();
 builder.Services.AddSingleton<IOAuthTokenService, OAuthTokenService>();
 builder.Services.AddScoped<IHomeAccountLookupRepository, HomeAccountLookupRepository>();
