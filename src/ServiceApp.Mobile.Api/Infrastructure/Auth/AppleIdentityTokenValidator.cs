@@ -34,7 +34,7 @@ public sealed class AppleIdentityTokenValidator : IAppleIdentityTokenValidator
         if (audiences == null || audiences.Length == 0)
             audiences = !string.IsNullOrWhiteSpace(singleAudience)
                 ? new[] { singleAudience }
-                : new[] { "com.izarzadca.bepro", "com.izarzadca.bepro-dev" };
+                : new[] { "com.izarzadca.bepro" };
         if (audiences.Length == 0)
             throw new InvalidOperationException("Apple:ClientId or Apple:ClientIds must be configured with the Sign in with Apple client identifier.");
 
