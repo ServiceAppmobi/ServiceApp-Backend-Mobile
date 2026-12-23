@@ -88,7 +88,7 @@ public sealed class ContactDocumentsController : ApiControllerBase
             return Ok(files.Select(f => new
             {
                 name = f.Name,
-                url = f.Id,
+                url = BuildDownloadToken(f),
                 lastModified = f.LastModified,
                 size = f.Size,
                 contentType = f.ContentType
@@ -108,7 +108,7 @@ public sealed class ContactDocumentsController : ApiControllerBase
         {
             await using var stream = file.OpenReadStream();
             var saved = await _documents.UploadAsync(contactId, category, file.FileName, file.ContentType, stream, file.Length, ct);
-            return Ok(new { id = saved.Id, name = saved.Name, url = saved.Id, lastModified = saved.LastModified });
+            return Ok(new { id = saved.Id, name = saved.Name, url = BuildDownloadToken(saved), lastModified = saved.LastModified });
         }
         catch (InvalidDataException ex) { return BadRequest(new { error = ex.Message }); }
         catch (ArgumentOutOfRangeException ex) { return BadRequest(new { error = ex.Message }); }
@@ -122,7 +122,8 @@ public sealed class ContactDocumentsController : ApiControllerBase
         if (contactId == Guid.Empty) return Unauthorized();
         try
         {
-            var result = await _documents.DownloadAsync(contactId, category, itemId, ct);
+            var parsedItemId = ParseDownloadToken(itemId);
+            var result = await _documents.DownloadAsync(contactId, category, parsedItemId, ct);
             return File(result.Content, result.ContentType, result.FileName);
         }
         catch (FileNotFoundException) { return NotFound(); }
@@ -144,6 +145,17 @@ public sealed class ContactDocumentsController : ApiControllerBase
         catch (ArgumentException ex) { return BadRequest(new { error = ex.Message }); }
         catch (InvalidOperationException ex) { return StatusCode(503, new { error = ex.Message }); }
         catch (HttpRequestException) { return StatusCode(502, new { error = "Document storage is temporarily unavailable." }); }
+    }
+
+    private static string BuildDownloadToken(ContactDocumentItem file) => $"{file.Id}/{file.Name}";
+
+    private static string ParseDownloadToken(string token)
+    {
+        if (string.IsNullOrWhiteSpace(token)) throw new ArgumentException("A document identifier is required.");
+        var separator = token.IndexOf('/');
+        var id = separator >= 0 ? token[..separator] : token;
+        if (id.Length > 512 || id.Any(char.IsControl)) throw new ArgumentException("Invalid document identifier.");
+        return id;
     }
 
     private Guid GetContactId()
