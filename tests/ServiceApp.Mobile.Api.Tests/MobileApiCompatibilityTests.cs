@@ -93,10 +93,10 @@ public class MobileApiCompatibilityTests : IClassFixture<MobileApiCompatibilityT
     }
 
     [Fact]
-    public async Task FacebookLogin_WithoutServerSecret_FailsClosedWithoutCallingProvider()
+    public async Task FacebookLoginRoute_IsNotExposed()
     {
-        var response = await _factory.CreateClient().PostAsJsonAsync("/api/Account/FacebookLogin", "untrusted-token");
-        Assert.Equal(HttpStatusCode.ServiceUnavailable, response.StatusCode);
+        var response = await _factory.CreateClient().PostAsJsonAsync("/api/Account/FacebookLogin", "obsolete-token");
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
     }
 
     [Fact]
