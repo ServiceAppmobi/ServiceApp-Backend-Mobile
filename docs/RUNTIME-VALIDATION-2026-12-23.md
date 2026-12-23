@@ -83,3 +83,40 @@ An isolated Fargate task was launched from that exact PR-head image using tempor
 7. SMS and Gemini/Twilio E2E — NOT PASS (credentials present; no approved test recipient/call; audio recording not implemented).
 
 No production payments, customer SMS/push messages, CRM contact writes, SharePoint file/folder writes, backend deployments, iOS changes, or ECS service updates were performed.
+
+
+## Authenticated isolated integration probe — 2026-12-23
+
+A separate .NET 10 console probe was added under `tests/ServiceApp.Runtime.IntegrationProbe/`. Its container is published by `.github/workflows/net10-integration-probe.yml` to the existing mobile API ECR repository with a commit-specific `-integration-probe` tag. The probe runs only as a one-off Fargate task; it is not part of the production API image or ECS service.
+
+The latest probe image for commit `ab04fe57b904e6bcd9a47d1cb1e4d47b408f31d0` was run as ECS task-definition revision 6. The container exited with code 0 after emitting the result document to CloudWatch Logs.
+
+### Authenticated read-only results
+
+- `ConnectionStrings__DefaultConnection`: **PASS** — authenticated SQL connection and `SELECT DB_NAME()` succeeded against `izarzadcaprod2`.
+- `ConnectionStrings__ServiceApp`: **PASS** — authenticated SQL connection and `SELECT DB_NAME()` succeeded against `izarzadcaprod2`.
+- Firebase service account: **PASS** — signed service-account assertion exchanged successfully for a Firebase Messaging OAuth access token for project `service-app-d0fbe`. No FCM message was sent because no synthetic device registration token is available.
+- Twilio: **PASS** — authenticated read-only account metadata request succeeded. No SMS or call was initiated.
+- Gemini: **PASS** — API-key authentication and model-list request succeeded; 50 models were returned. No live voice session was opened.
+- Apple: **PASS (JWKS endpoint only)** — Apple public signing-key endpoint responded and returned 3 keys. No user identity token was available, so token signature/audience validation was not an end-to-end PASS.
+
+### Confirmed integration failures / external prerequisites
+
+- Dynamics Dataverse: **FAIL** — both the .NET Dataverse client and a direct client-credentials OAuth probe failed. Entra returned HTTP 401 `invalid_client`, `AADSTS7000215` (invalid client secret). The existing `ConnectionStrings__CrmConnection` secret must be updated with a valid client secret for the configured CRM application. No CRM read/write or synthetic contact creation was attempted.
+- SharePoint Graph: app-only OAuth token acquisition **PASS**, but the token contains only the `Sites.Selected` application role. Reading the configured drive returns HTTP 403 `accessDenied`. The app needs an explicit site-level permission grant on the authoritative CRM SharePoint site, and the configured Drive ID must be confirmed against that site's document library. The authoritative CRM site could not be read while Dataverse authentication is failing. No folders or files were created and no shared secret was changed.
+- Stripe: **BLOCKED** — only a live/restricted Stripe key is configured; no test-mode key/account is available. No Stripe API mutation or live payment was attempted.
+- Apple and Google identity: **BLOCKED** — provider-issued test ID tokens and the matching configured audiences are required. Apple JWKS reachability alone does not validate a user's token.
+- Firebase delivery: **BLOCKED** — requires a synthetic FCM registration token. OAuth access was verified, but no push was sent.
+- SMS and call E2E: **BLOCKED** — requires an explicitly approved test recipient/caller and controlled test call. No customer-facing SMS or call was initiated.
+- Audio recording: **BLOCKED** — the current bridge archives transcript text, but audio recording capture/archive is not implemented. Recording must remain disabled until caller-consent wording and retention/deletion policy are approved.
+
+### Production safety
+
+- Probe tasks were one-off Fargate tasks with no load balancer and no service association. All completed probe tasks exited with code 0 and stopped.
+- The existing `serviceapp-net10-mobile-api-parallel` service remained on task-definition revision 10, desired/running count 1/1.
+- No production API deployment, ECS service update, SQL write, CRM write, SharePoint write, Stripe transaction, push notification, SMS, or live call was performed.
+- The dedicated ECR-publish role remains restricted to publishing images into the single `serviceapp-mobile-api` ECR repository; it has no ECS deployment or production write permissions.
+
+### Final runtime status
+
+The SQL authenticated connection, Firebase service-account OAuth, Twilio account authentication, Gemini API authentication, and Apple JWKS endpoint are now directly verified. The remaining non-PASS gates are blocked by the invalid CRM client secret, missing SharePoint site grant, absence of Stripe test credentials, missing provider-issued identity tokens, missing FCM test token, no approved SMS/call test recipient, and missing recording consent/retention requirements. These cannot be made PASS by changing application code alone or by using production credentials against real customers.
