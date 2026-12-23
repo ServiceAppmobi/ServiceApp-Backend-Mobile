@@ -25,6 +25,9 @@ public sealed class CreateNotificationCampaignRequest
 
     // all | Android | iOS
     public string Platform { get; set; } = "all";
+
+    public string OperatingSystemVersion { get; set; } = string.Empty;
+    public string ServiceAppVersion { get; set; } = string.Empty;
 }
 
 public sealed class NotificationInboxItem
