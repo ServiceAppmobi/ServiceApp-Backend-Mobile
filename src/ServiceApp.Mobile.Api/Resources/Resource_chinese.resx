@@ -525,10 +525,7 @@
   <data name="Expand" xml:space="preserve">
     <value>詳細視圖</value>
   </data>
-  <data name="FacebookLogin" xml:space="preserve">
-    <value>Facebook登入</value>
-  </data>
-  <data name="Failures" xml:space="preserve">
+<data name="Failures" xml:space="preserve">
     <value>故障</value>
   </data>
   <data name="FeeForHousing" xml:space="preserve">
