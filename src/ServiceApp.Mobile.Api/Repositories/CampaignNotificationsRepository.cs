@@ -18,12 +18,14 @@ public sealed class CampaignNotificationsRepository : ICampaignNotificationsRepo
     private const int ActiveDeviceStatus = 1;
     private readonly ICrmClientFactory _crmFactory;
     private readonly INotificationPushDispatcher _pushDispatcher;
+    private readonly IConfiguration _configuration;
     private readonly ILogger<CampaignNotificationsRepository> _logger;
 
-    public CampaignNotificationsRepository(ICrmClientFactory crmFactory, INotificationPushDispatcher pushDispatcher, ILogger<CampaignNotificationsRepository> logger)
+    public CampaignNotificationsRepository(ICrmClientFactory crmFactory, INotificationPushDispatcher pushDispatcher, IConfiguration configuration, ILogger<CampaignNotificationsRepository> logger)
     {
         _crmFactory = crmFactory;
         _pushDispatcher = pushDispatcher;
+        _configuration = configuration;
         _logger = logger;
     }
 
@@ -127,7 +129,7 @@ public sealed class CampaignNotificationsRepository : ICampaignNotificationsRepo
         };
     }
 
-    private static List<Guid> ResolveTargets(IOrganizationService service, CreateNotificationCampaignRequest request)
+    private List<Guid> ResolveTargets(IOrganizationService service, CreateNotificationCampaignRequest request)
     {
         IEnumerable<Guid> requested;
         if (request.Audience.Equals("contact", StringComparison.OrdinalIgnoreCase))
@@ -153,7 +155,28 @@ public sealed class CampaignNotificationsRepository : ICampaignNotificationsRepo
                 .Where(id => id != Guid.Empty);
         }
 
-        return requested.Where(id => id != Guid.Empty).Distinct().Take(10000).ToList();
+        var targets = requested.Where(id => id != Guid.Empty).Distinct().Take(10000).ToList();
+        var osVersionFilter = request.OperatingSystemVersion?.Trim();
+        var appVersionFilter = request.ServiceAppVersion?.Trim();
+        if (string.IsNullOrEmpty(osVersionFilter) && string.IsNullOrEmpty(appVersionFilter)) return targets;
+
+        var osVersionField = _configuration["NotificationAudience:OperatingSystemVersionField"];
+        var appVersionField = _configuration["NotificationAudience:ServiceAppVersionField"];
+        if (!string.IsNullOrEmpty(osVersionFilter) && string.IsNullOrWhiteSpace(osVersionField))
+            throw new InvalidOperationException("NotificationAudience:OperatingSystemVersionField must map the existing CRM OS Version field before filtering.");
+        if (!string.IsNullOrEmpty(appVersionFilter) && string.IsNullOrWhiteSpace(appVersionField))
+            throw new InvalidOperationException("NotificationAudience:ServiceAppVersionField must map the existing CRM ServiceApp Version field before filtering.");
+
+        var columns = new ColumnSet(new[] { osVersionField, appVersionField }.Where(x => !string.IsNullOrWhiteSpace(x)).ToArray());
+        return targets.Where(contactId =>
+        {
+            var contact = service.Retrieve("contact", contactId, columns);
+            var osMatches = string.IsNullOrEmpty(osVersionFilter)
+                || string.Equals(contact.GetAttributeValue<string>(osVersionField), osVersionFilter, StringComparison.OrdinalIgnoreCase);
+            var appMatches = string.IsNullOrEmpty(appVersionFilter)
+                || string.Equals(contact.GetAttributeValue<string>(appVersionField), appVersionFilter, StringComparison.OrdinalIgnoreCase);
+            return osMatches && appMatches;
+        }).ToList();
     }
 
     private static List<DeviceRegistration> GetActiveDevices(IOrganizationService service, Guid contactId, string platform)
