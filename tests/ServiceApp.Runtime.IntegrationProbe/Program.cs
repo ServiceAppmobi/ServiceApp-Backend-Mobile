@@ -56,7 +56,7 @@ else
             var safeMessage = (ex.Message ?? "").Replace(crmCs, "[REDACTED]", StringComparison.Ordinal);
             throw new InvalidOperationException("SAFE: Dataverse constructor " + ex.GetType().Name + "; " + safeMessage);
         }
-        using (client)
+        using var clientScope = client;
         if (!client.IsReady)
         {
             var diagnostic = (client.LastError ?? "No provider error detail").Replace(crmCs, "[REDACTED]", StringComparison.Ordinal);
