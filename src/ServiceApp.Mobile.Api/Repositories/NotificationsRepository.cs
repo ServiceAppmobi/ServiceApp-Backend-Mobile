@@ -5,6 +5,8 @@ using Google.Apis.Auth.OAuth2;
 using Newtonsoft.Json;
 using Microsoft.Xrm.Sdk;
 using Microsoft.Xrm.Sdk.Query;
+using Microsoft.Xrm.Sdk.Messages;
+using Microsoft.Xrm.Sdk.Metadata;
 using RoyalApps.Areas.api.Consts;
 using RoyalApps.Areas.api.Models.NotificationsModel;
 using RoyalApps.Areas.API.Models;
@@ -120,58 +122,89 @@ public class NotificationsRepository : INotificationsRepository
     private static void UpdateContactDeviceMetadata(
         IOrganizationService service, Guid contactId, DeviceRegistration deviceRegistration)
     {
-        var contact = new Entity("contact", contactId)
+        // Resolve columns from the Contact table by the exact display labels shown
+        // on the user's Contact form. Never assume publisher prefix/logical names.
+        var metadataRequest = new RetrieveEntityRequest
         {
-            ["new_mobilos"] = new OptionSetValue((int)deviceRegistration.Platform)
+            LogicalName = "contact",
+            EntityFilters = EntityFilters.Attributes,
+            RetrieveAsIfPublished = true
         };
+        var metadata = ((RetrieveEntityResponse)service.Execute(metadataRequest)).EntityMetadata;
+        var attributes = metadata.Attributes ?? Array.Empty<AttributeMetadata>();
+
+        var mobileOs = FindContactAttribute(attributes, "Mobile OS");
+        var osVersion = FindContactAttribute(attributes, "OS version");
+        var appVersion = FindContactAttribute(attributes, "ServiceApp version");
+
+        var contact = new Entity("contact", contactId);
+        contact[mobileOs.LogicalName] = BuildMobileOsValue(mobileOs, deviceRegistration.Platform);
+
         if (!string.IsNullOrWhiteSpace(deviceRegistration.OperatingSystemVersion))
-            contact["new_wersjasystemu"] = deviceRegistration.OperatingSystemVersion.Trim();
+        {
+            EnsureStringColumn(osVersion, "OS version");
+            contact[osVersion.LogicalName] = deviceRegistration.OperatingSystemVersion.Trim();
+        }
+
         if (!string.IsNullOrWhiteSpace(deviceRegistration.ServiceAppVersion))
-            contact["new_wersjaserviceapp"] = deviceRegistration.ServiceAppVersion.Trim();
+        {
+            EnsureStringColumn(appVersion, "ServiceApp version");
+            contact[appVersion.LogicalName] = deviceRegistration.ServiceAppVersion.Trim();
+        }
 
-        try
-        {
-            service.Update(contact);
-        }
-        catch (Exception ex) when (IsMissingContactMetadataColumn(ex))
-        {
-            // Dataverse rejects the whole update if any not-yet-created custom
-            // column is present. Retry independently so already-created columns
-            // can still be populated before the full schema is available.
-            UpdateContactMetadataField(service, contactId, "new_mobilos",
-                new OptionSetValue((int)deviceRegistration.Platform));
-            if (!string.IsNullOrWhiteSpace(deviceRegistration.OperatingSystemVersion))
-                UpdateContactMetadataField(service, contactId, "new_wersjasystemu",
-                    deviceRegistration.OperatingSystemVersion.Trim());
-            if (!string.IsNullOrWhiteSpace(deviceRegistration.ServiceAppVersion))
-                UpdateContactMetadataField(service, contactId, "new_wersjaserviceapp",
-                    deviceRegistration.ServiceAppVersion.Trim());
-        }
+        service.Update(contact);
     }
 
-    private static void UpdateContactMetadataField(
-        IOrganizationService service, Guid contactId, string attributeName, object value)
+    private static AttributeMetadata FindContactAttribute(
+        IEnumerable<AttributeMetadata> attributes, string displayName)
     {
-        try
-        {
-            var contact = new Entity("contact", contactId) { [attributeName] = value };
-            service.Update(contact);
-        }
-        catch (Exception ex) when (IsMissingContactMetadataColumn(ex))
-        {
-            // This particular custom column has not been created in Dataverse yet.
-        }
+        var matches = attributes.Where(attribute =>
+            attribute.DisplayName?.LocalizedLabels?.Any(label =>
+                string.Equals(label.Label?.Trim(), displayName, StringComparison.OrdinalIgnoreCase)) == true
+            || string.Equals(attribute.DisplayName?.UserLocalizedLabel?.Label?.Trim(),
+                displayName, StringComparison.OrdinalIgnoreCase)).ToArray();
+
+        if (matches.Length != 1)
+            throw new InvalidOperationException(
+                $"Expected exactly one Contact column with display name '{displayName}', but found {matches.Length}. " +
+                "Publish the Contact customizations and verify the column display names.");
+
+        return matches[0];
     }
 
-    private static bool IsMissingContactMetadataColumn(Exception exception)
+    private static object BuildMobileOsValue(AttributeMetadata attribute, DevicePlatform platform)
     {
-        var message = exception.ToString();
-        var knownColumns = new[] { "new_mobilos", "new_wersjasystemu", "new_wersjaserviceapp" };
-        return knownColumns.Any(column => message.Contains(column, StringComparison.OrdinalIgnoreCase))
-            && (message.Contains("attribute", StringComparison.OrdinalIgnoreCase)
-                || message.Contains("metadata", StringComparison.OrdinalIgnoreCase)
-                || message.Contains("not found", StringComparison.OrdinalIgnoreCase)
-                || message.Contains("does not exist", StringComparison.OrdinalIgnoreCase));
+        var platformName = platform == DevicePlatform.iOS ? "iOS" : "Android";
+
+        if (attribute is StringAttributeMetadata)
+            return platformName;
+
+        if (attribute is PicklistAttributeMetadata picklist)
+        {
+            var option = picklist.OptionSet?.Options?.FirstOrDefault(item =>
+                item.Label?.LocalizedLabels?.Any(label =>
+                    string.Equals(label.Label?.Trim(), platformName, StringComparison.OrdinalIgnoreCase)) == true
+                || string.Equals(item.Label?.UserLocalizedLabel?.Label?.Trim(),
+                    platformName, StringComparison.OrdinalIgnoreCase));
+
+            if (option?.Value == null)
+                throw new InvalidOperationException(
+                    $"The Contact column '{attribute.LogicalName}' is a Choice column but has no '{platformName}' option.");
+
+            return new OptionSetValue(option.Value.Value);
+        }
+
+        throw new InvalidOperationException(
+            $"The Contact column '{attribute.LogicalName}' (Mobile OS) must be Text or Choice, " +
+            $"but its Dataverse type is '{attribute.AttributeType}'.");
+    }
+
+    private static void EnsureStringColumn(AttributeMetadata attribute, string displayName)
+    {
+        if (attribute is not StringAttributeMetadata)
+            throw new InvalidOperationException(
+                $"The Contact column '{attribute.LogicalName}' ('{displayName}') must be a single-line Text column, " +
+                $"but its Dataverse type is '{attribute.AttributeType}'.");
     }
 
     public BaseOperationResult DeleteDevice(string deviceId, Guid contactId, CultureInfo culture)
