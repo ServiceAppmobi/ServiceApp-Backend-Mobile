@@ -111,7 +111,10 @@ app.Map("/Areas/api/Receptionist/TwilioMediaStreamHandler.ashx", async context =
         return;
     }
     using var ws = await context.WebSockets.AcceptWebSocketAsync();
-    var bridge = new RoyalApps.Areas.api.Receptionist.GeminiTwilioBridge(ws);
+    var bridge = new RoyalApps.Areas.api.Receptionist.GeminiTwilioBridge(
+        ws,
+        context.RequestServices.GetRequiredService<RoyalApps.Infrastructure.SharePoint.IContactDocumentService>(),
+        context.RequestServices.GetRequiredService<RoyalApps.Repositories.IUserDetailsRepository>());
     await bridge.RunAsync();
 });
 app.MapControllers();
