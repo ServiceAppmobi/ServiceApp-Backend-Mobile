@@ -2,7 +2,7 @@ name: .NET 10 API CI
 
 on:
   pull_request:
-    branches: [main]
+    branches: [main, fix/mobile-order-state-parity]
   push:
     branches: [main, "fix/**", "migration/**"]
 
