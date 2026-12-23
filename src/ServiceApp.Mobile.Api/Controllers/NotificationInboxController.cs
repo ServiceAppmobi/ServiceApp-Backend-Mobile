@@ -43,21 +43,26 @@ public sealed class NotificationInboxController : ApiControllerBase
         return _notifications.MarkRead(notificationId, contactId) ? NoContent() : NotFound();
     }
 
-    // Intended for a server-side Dataverse/Power Automate flow. The key must be stored
-    // in a secure environment variable/connection, never in a browser script or mobile app.
+    // Intended for a server-side Dataverse/Power Automate flow. Store the key in a
+    // secure environment variable/connection, never in browser JavaScript or a mobile app.
     [HttpPost]
     [AllowAnonymous]
-    public IActionResult CreateCampaign([FromBody] CreateNotificationCampaignRequest request)
+    public async Task<IActionResult> CreateCampaign([FromBody] CreateNotificationCampaignRequest request, CancellationToken cancellationToken)
     {
         var expected = _configuration["NotificationAdmin:ApiKey"];
         var supplied = Request.Headers["X-ServiceApp-Notification-Key"].FirstOrDefault();
-        if (string.IsNullOrWhiteSpace(expected) || string.IsNullOrWhiteSpace(supplied)
-            || !CryptographicOperations.FixedTimeEquals(Encoding.UTF8.GetBytes(expected), Encoding.UTF8.GetBytes(supplied)))
+        if (string.IsNullOrWhiteSpace(expected) || string.IsNullOrWhiteSpace(supplied))
+            return Unauthorized();
+
+        var expectedBytes = Encoding.UTF8.GetBytes(expected);
+        var suppliedBytes = Encoding.UTF8.GetBytes(supplied);
+        if (expectedBytes.Length != suppliedBytes.Length || !CryptographicOperations.FixedTimeEquals(expectedBytes, suppliedBytes))
             return Unauthorized();
 
         try
         {
-            return Ok(_notifications.CreateCampaign(request));
+            var result = await _notifications.CreateCampaignAsync(request, cancellationToken);
+            return Ok(result);
         }
         catch (ArgumentException ex)
         {
