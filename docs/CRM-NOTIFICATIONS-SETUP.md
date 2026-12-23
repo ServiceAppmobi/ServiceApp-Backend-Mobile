@@ -49,10 +49,30 @@ Example request:
 }
 ```
 
-## Required server configuration
+## Existing CRM contact field mapping
 
-Set `NotificationAdmin:ApiKey` as a secret in the existing ECS task secret/configuration. Do not commit the value. The global `Api-Key` filter remains in force when `AppSettings:ValidateApiKey=true`; the server-side flow must also supply the existing `Api-Key` header if that setting is enabled.
+The mobile clients already send `operatingSystemVersion` and `serviceAppVersion` during device registration. The API writes these values to the existing Contact fields using configurable logical-name mappings; it does not create duplicate fields. Configure the exact logical names for the existing CRM fields labelled **OS**, **OS Version**, and **ServiceApp Version**:
 
-## Important implementation boundary
+- `NotificationAudience:OperatingSystemField`
+- `NotificationAudience:OperatingSystemVersionField`
+- `NotificationAudience:ServiceAppVersionField`
 
-This branch currently implements durable inbox persistence and recipient fan-out. It does not claim FCM/APNs push delivery, CRM table creation, CRM form/command creation, or production deployment. Push delivery needs configured provider credentials and end-to-end testing against real device tokens. Do not deploy until the Dataverse table exists and the API build/tests pass.
+The API uses the existing device registration table for registered-device/platform targeting. Optional exact-match filters `operatingSystemVersion` and `serviceAppVersion` are applied to the configured Contact fields.
+
+## Required server secrets/configuration
+
+Set the following in the existing ECS task secret/configuration; never commit values:
+
+- `NotificationAdmin:ApiKey` — server-to-server key used by the CRM flow.
+- `Push:FirebaseServiceAccountJson` — Firebase service-account JSON for Android FCM.
+- `Push:ApnsTeamId`, `Push:ApnsKeyId`, `Push:ApnsBundleId`, `Push:ApnsPrivateKeyPem` — Apple APNs token-auth credentials for iOS.
+- `Push:ApnsUseSandbox` — `true` only for development/sandbox APNs tokens; `false` for production tokens.
+- The three `NotificationAudience:*Field` settings listed above, using the exact logical names from the existing CRM contact fields.
+
+The global `Api-Key` filter remains in force when `AppSettings:ValidateApiKey=true`; the server-side flow must also supply the existing `Api-Key` header if that setting is enabled.
+
+The push dispatcher reports provider acceptance, not delivery to or display on a handset. Device delivery/read receipts require client-side inbox integration and end-to-end tests.
+
+## Remaining integration and deployment gates
+
+This branch adds the CRM-backed inbox API, campaign fan-out, FCM/APNs dispatch code, and secure server-to-server campaign endpoint. It does not create the Dataverse table, configure the CRM campaign form/command or Power Automate flow, configure ECS secrets, or add the new inbox UI to Android/iOS. Those items must be completed and tested before production deployment. Do not deploy until the Dataverse schema exists, the three CRM field logical names are mapped, all provider secrets are installed, and API/mobile end-to-end tests pass.
