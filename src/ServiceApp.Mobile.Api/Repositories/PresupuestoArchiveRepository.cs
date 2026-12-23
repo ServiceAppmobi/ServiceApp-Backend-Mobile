@@ -85,7 +85,7 @@ public sealed class PresupuestoArchiveRepository : IPresupuestoArchiveRepository
                 currency = request.Currency, createdUtc = DateTime.UtcNow,
                 status = "created"
             };
-            var note = new Entity("annotation")
+            var note = new Entity("annotation", id)
             {
                 ["subject"] = SourcePrefix + id.ToString("D"),
                 ["notetext"] = JsonSerializer.Serialize(metadata),
@@ -224,7 +224,7 @@ public sealed class PresupuestoArchiveRepository : IPresupuestoArchiveRepository
             ?? throw new InvalidOperationException("SharePoint item reference is missing.");
         var (stream, _, fileName) = await _contactDocuments.DownloadAsync(
             ownerContactId, ContactDocumentCategory.Presupuesto, itemId, ct);
-        await using (stream)
+        using (stream)
         using (var output = new MemoryStream())
         {
             await stream.CopyToAsync(output, ct);
