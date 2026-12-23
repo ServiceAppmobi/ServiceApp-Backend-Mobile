@@ -49,7 +49,14 @@ else
 {
     await Run("dataverse_whoami", async () =>
     {
-        using var client = new ServiceClient(crmCs);
+        ServiceClient client;
+        try { client = new ServiceClient(crmCs); }
+        catch (Exception ex)
+        {
+            var safeMessage = (ex.Message ?? "").Replace(crmCs, "[REDACTED]", StringComparison.Ordinal);
+            throw new InvalidOperationException("SAFE: Dataverse constructor " + ex.GetType().Name + "; " + safeMessage);
+        }
+        using (client)
         if (!client.IsReady)
         {
             var diagnostic = (client.LastError ?? "No provider error detail").Replace(crmCs, "[REDACTED]", StringComparison.Ordinal);
@@ -99,7 +106,9 @@ await Run("sharepoint_graph_app_only_token", async () =>
     if (string.IsNullOrWhiteSpace(tenantId) || string.IsNullOrWhiteSpace(graphClient) || string.IsNullOrWhiteSpace(graphSecret))
         throw new InvalidOperationException("Graph app credentials missing");
     graphToken = await GetClientCredentialsToken(tenantId, graphClient, graphSecret, "https://graph.microsoft.com/.default");
-    return "Microsoft Graph app-only token acquired";
+    var graphJwt = new JwtSecurityTokenHandler().ReadJwtToken(graphToken);
+    var appRoles = graphJwt.Claims.Where(c => c.Type == "roles").Select(c => c.Value).ToArray();
+    return "Microsoft Graph app-only token acquired; roles=" + string.Join(",", appRoles);
 });
 if (graphToken is not null)
 {
