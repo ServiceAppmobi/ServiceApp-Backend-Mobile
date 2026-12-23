@@ -26,10 +26,13 @@ The correct legacy source was found in `ServiceAppmobi/ServiceApp-Backend` (`Roy
 
 Compatibility tests were added for route presence, authentication on the apartment endpoints, rejection of missing social tokens, and the legacy JSON response fields. The Google audience defaults to the legacy public mobile client ID; Facebook uses the legacy public mobile app ID. The Facebook app secret must be supplied only through server-side configuration (`Facebook:AppSecret` or `FacebookSecret`) and must never be embedded in Android or source control. Read-only inspection of `serviceapp/net10/mobile-api/config` confirmed that no Facebook app secret is currently configured, so Facebook login intentionally fails closed with HTTP 503 until the owner adds it to the existing secret. GitHub Actions .NET 10 build and **24/24 tests passed** on commit `4e2c2e074fc41995f8c6071bb3402c5b148e599a`, including the fail-closed Facebook configuration test.
 
+### Facebook secret configuration re-check (2026-12-23)
+
+A fresh read-only AWS Secrets Manager inspection in `eu-west-2` confirmed that the account currently has exactly one secret, `serviceapp/net10/mobile-api/config`. Its JSON contains no key with “facebook” in its name. No secret values were copied to GitHub, printed, or changed. The required Facebook app secret is not available in the connected AWS account and cannot be safely generated or inferred. Once the owner obtains the secret from the correct Meta developer app, add it to this existing secret as `FacebookSecret` (or `Facebook__AppSecret` if using the hierarchical configuration key), preserving every existing JSON property. Do not create another secret, expose the value in chat, or commit it to source control. A runtime restart/deployment would be required for the running service to load a changed secret; no deployment is authorized by this migration task.
+
 ## Registration response parity
 
 - `GET /api/Account/GetUserDataByPhone?phoneNumber=...&smsCode=...` now returns the profile with `accessToken` and `userName`, as required by Android `PhoneActivateView`.
-
 
 ## Remaining Android route requiring the original file-service implementation
 
@@ -37,7 +40,9 @@ A broader scan of the current Android Retrofit interfaces found two additional c
 - `GET /api/file/getall` — returns file records (`name`, `url`, `lastModified`).
 - `POST /api/file/DownloadFile` — accepts the file URL as a JSON string and streams the downloaded file bytes.
 
-These routes are not present in the available legacy source repository `ServiceAppmobi/ServiceApp-Backend` (its API controller directory has no file controller), and the placeholder `2026.10.10-WebService` repository has no source. The storage provider, authorization rules, and URL allow-list/validation contract therefore cannot be verified. Do not implement a guessed proxy or accept arbitrary URLs; that could create an SSRF vulnerability or expose private files. The original file-service controller/repository or the correct source repository is required to port this feature safely.
+The Android implementation confirms that the client displays the returned name/date and sends the record URL back to the API for download. It does not establish the authoritative storage provider, tenant/folder scope, ownership rules, or the allowed URL hosts. These routes are not present in the available legacy source repository `ServiceAppmobi/ServiceApp-Backend` (its API controller directory has no file controller), and the placeholder `2026.10.10-WebService` repository has no source. The organization's accessible repositories were searched for the route names, FileManager identifiers, SharePoint/DriveItem references and file metadata fields; no original service implementation was found. The AWS configuration does contain SharePoint-related configuration fields, but that alone does not prove that these Android endpoints use SharePoint or establish the correct library/folder and authorization semantics.
+
+Do not implement a guessed proxy or accept arbitrary URLs; that could create an SSRF vulnerability or expose private files. To finish this feature safely, the owner must provide the original File Manager controller/repository, the actual legacy service repository, or the authoritative SharePoint library/folder and access rules. Then port it with authenticated user scoping, strict host/path allow-listing, and tests for cross-user access denial and invalid URLs.
 
 ## Stripe SetupIntent verification boundary
 
