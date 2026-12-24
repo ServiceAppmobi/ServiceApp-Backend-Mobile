@@ -1,6 +1,9 @@
 using System.Globalization;
+using System.Collections.Concurrent;
 using Microsoft.Xrm.Sdk;
 using Microsoft.Xrm.Sdk.Query;
+using Microsoft.Xrm.Sdk.Messages;
+using Microsoft.Xrm.Sdk.Metadata;
 using Microsoft.Extensions.Configuration;
 using RoyalApps.Areas.api.Consts;
 using RoyalApps.Areas.api.Models.NotificationsModel;
@@ -25,12 +28,19 @@ public class NotificationsRepository : INotificationsRepository
     private readonly ICrmClientFactory _crmFactory;
     private readonly ILocalizationService _localization;
     private readonly IConfiguration _configuration;
+    private readonly ILogger<NotificationsRepository> _logger;
+    private readonly ConcurrentDictionary<string, AttributeMetadata> _contactFieldMetadata = new(StringComparer.OrdinalIgnoreCase);
 
-    public NotificationsRepository(ICrmClientFactory crmFactory, ILocalizationService localization, IConfiguration configuration)
+    public NotificationsRepository(
+        ICrmClientFactory crmFactory,
+        ILocalizationService localization,
+        IConfiguration configuration,
+        ILogger<NotificationsRepository> logger)
     {
         _crmFactory = crmFactory;
         _localization = localization;
         _configuration = configuration;
+        _logger = logger;
     }
 
     public BaseOperationResult RegisterOrUpdateDevice(DeviceRegistration deviceRegistration, Guid contactId, CultureInfo culture)
@@ -116,10 +126,116 @@ public class NotificationsRepository : INotificationsRepository
         var osField = _configuration["NotificationAudience:OperatingSystemField"];
         var osVersionField = _configuration["NotificationAudience:OperatingSystemVersionField"];
         var appVersionField = _configuration["NotificationAudience:ServiceAppVersionField"];
-        if (!string.IsNullOrWhiteSpace(osField)) update[osField] = device.Platform == DevicePlatform.Android ? "Android" : "iOS";
-        if (!string.IsNullOrWhiteSpace(osVersionField) && !string.IsNullOrWhiteSpace(device.OperatingSystemVersion)) update[osVersionField] = device.OperatingSystemVersion;
-        if (!string.IsNullOrWhiteSpace(appVersionField) && !string.IsNullOrWhiteSpace(device.ServiceAppVersion)) update[appVersionField] = device.ServiceAppVersion;
-        if (update.Attributes.Count > 0) service.Update(update);
+
+        if (!string.IsNullOrWhiteSpace(osField))
+            SetOperatingSystemContactField(service, update, osField,
+                device.Platform == DevicePlatform.Android ? "Android" : "iOS");
+
+        if (!string.IsNullOrWhiteSpace(osVersionField) && !string.IsNullOrWhiteSpace(device.OperatingSystemVersion))
+            SetStringContactField(service, update, osVersionField, device.OperatingSystemVersion);
+
+        if (!string.IsNullOrWhiteSpace(appVersionField) && !string.IsNullOrWhiteSpace(device.ServiceAppVersion))
+            SetStringContactField(service, update, appVersionField, device.ServiceAppVersion);
+
+        if (update.Attributes.Count > 0)
+            service.Update(update);
+    }
+
+    private void SetOperatingSystemContactField(
+        IOrganizationService service, Entity update, string fieldName, string operatingSystem)
+    {
+        try
+        {
+            var metadata = GetContactFieldMetadata(service, fieldName);
+            if (metadata is StringAttributeMetadata)
+            {
+                update[fieldName] = operatingSystem;
+                return;
+            }
+
+            if (metadata is not PicklistAttributeMetadata picklist)
+            {
+                _logger.LogWarning(
+                    "Contact field {FieldName} is not a supported string or picklist field; skipping OS metadata update.",
+                    fieldName);
+                return;
+            }
+
+            var target = NormalizeOperatingSystem(operatingSystem);
+            var option = picklist.OptionSet?.Options?.FirstOrDefault(candidate =>
+                candidate.Label?.LocalizedLabels?.Any(label =>
+                    NormalizeOperatingSystem(label.Label) == target) == true);
+
+            if (option?.Value is int optionValue)
+            {
+                update[fieldName] = new OptionSetValue(optionValue);
+                return;
+            }
+
+            _logger.LogWarning(
+                "No {OperatingSystem} option exists in Contact picklist {FieldName}; the device registration will continue without changing that field.",
+                operatingSystem, fieldName);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(
+                ex,
+                "Could not map Contact OS field {FieldName}; device registration will continue without changing that field.",
+                fieldName);
+        }
+    }
+
+    private void SetStringContactField(
+        IOrganizationService service, Entity update, string fieldName, string value)
+    {
+        try
+        {
+            var metadata = GetContactFieldMetadata(service, fieldName);
+            if (metadata is StringAttributeMetadata)
+                update[fieldName] = value;
+            else
+                _logger.LogWarning(
+                    "Contact field {FieldName} is not a string field; skipping device version metadata update.",
+                    fieldName);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(
+                ex,
+                "Could not update Contact version field {FieldName}; device registration will continue.",
+                fieldName);
+        }
+    }
+
+    private AttributeMetadata GetContactFieldMetadata(IOrganizationService service, string fieldName)
+    {
+        return _contactFieldMetadata.GetOrAdd(fieldName, name =>
+        {
+            var response = (RetrieveAttributeResponse)service.Execute(new RetrieveAttributeRequest
+            {
+                EntityLogicalName = "contact",
+                LogicalName = name,
+                RetrieveAsIfPublished = true
+            });
+            return response.AttributeMetadata;
+        });
+    }
+
+    private static string NormalizeOperatingSystem(string value)
+    {
+        var normalized = new string((value ?? string.Empty)
+            .Where(char.IsLetterOrDigit)
+            .Select(char.ToLowerInvariant)
+            .ToArray());
+
+        if (normalized.Contains("android", StringComparison.Ordinal))
+            return "android";
+        if (normalized.Contains("ios", StringComparison.Ordinal)
+            || normalized.Contains("iphone", StringComparison.Ordinal)
+            || normalized.Contains("ipad", StringComparison.Ordinal)
+            || normalized.Contains("apple", StringComparison.Ordinal))
+            return "ios";
+        return normalized;
     }
 
     public BaseOperationResult DeleteDevice(string deviceId, Guid contactId, CultureInfo culture)
