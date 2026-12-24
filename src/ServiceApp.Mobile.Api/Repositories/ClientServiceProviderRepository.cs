@@ -14,7 +14,7 @@ namespace RoyalApps.Repositories;
 
 public interface IClientOrderRepository
 {
-    List<OrderSummaryModel> GetOrdersByStatus(Guid contactId, int statusCode, bool? accepted = null);
+    List<OrderSummaryModel> GetOrdersByStatus(Guid contactId, int statusCode, bool? accepted = null, CultureInfo culture = null);
     BaseOperationResult SetDatesAndIssueDescription(Guid contactId, OrderRealizationDateRequest request);
     BaseOperationResult SetOrderOpinion(Guid contactId, OrderOpinionRequest request);
     BaseOperationResult CloseOrder(Guid contactId, Guid orderId);
@@ -36,7 +36,7 @@ public interface IServiceRepository
 
 public interface IProviderOrderRepository
 {
-    List<OrderSummaryModel> GetProviderOrders(Guid accountId, int infoStatusCode, bool? accepted = null);
+    List<OrderSummaryModel> GetProviderOrders(Guid accountId, int infoStatusCode, bool? accepted = null, CultureInfo culture = null);
     OrderSummaryModel GetOrderDetails(Guid orderId);
     BaseOperationResult AcceptOrder(Guid accountId, Guid orderId);
     BaseOperationResult RejectOrder(Guid accountId, Guid orderId);
@@ -112,6 +112,48 @@ internal static class CrmValueHelpers
             ? radius : null;
     }
 
+    public static Dictionary<Guid, string> GetSubjectTranslations(IOrganizationService service, int langCode)
+    {
+        var query = new QueryExpression("new_tematy_tlumaczenia")
+        {
+            ColumnSet = new ColumnSet("new_temat", "new_tlumaczenie"),
+            Criteria = new FilterExpression
+            {
+                Conditions =
+                {
+                    new ConditionExpression("new_jezyk", ConditionOperator.Equal, langCode),
+                    new ConditionExpression("new_temat", ConditionOperator.NotNull)
+                }
+            }
+        };
+
+        var dict = new Dictionary<Guid, string>();
+        foreach (var e in service.RetrieveMultiple(query).Entities)
+        {
+            var refId = e.GetAttributeValue<EntityReference>("new_temat")?.Id;
+            var text = e.GetAttributeValue<string>("new_tlumaczenie");
+            if (refId.HasValue && !string.IsNullOrWhiteSpace(text))
+                dict[refId.Value] = text;
+        }
+        return dict;
+    }
+
+    public static void ApplyOrderServiceNameTranslations(
+        IOrganizationService service, List<OrderSummaryModel> orders, CultureInfo culture)
+    {
+        if (orders == null || orders.Count == 0) return;
+        var langCode = DictionariesRepository.GetLanguageOptionValue(culture);
+        var translations = GetSubjectTranslations(service, langCode);
+        if (translations.Count == 0) return;
+        foreach (var order in orders)
+        {
+            if (Guid.TryParse(order.serviceId, out var serviceId) &&
+                translations.TryGetValue(serviceId, out var translated) &&
+                !string.IsNullOrWhiteSpace(translated))
+                order.serviceName = translated;
+        }
+    }
+
     public static int FromCrmRating(OptionSetValue value) => value?.Value switch
     {
         100000005 => 0,
@@ -130,7 +172,7 @@ public class ClientOrderRepository : IClientOrderRepository
 
     public ClientOrderRepository(ICrmClientFactory crmFactory) => _crmFactory = crmFactory;
 
-    public List<OrderSummaryModel> GetOrdersByStatus(Guid contactId, int statusCode, bool? accepted = null)
+    public List<OrderSummaryModel> GetOrdersByStatus(Guid contactId, int statusCode, bool? accepted = null, CultureInfo culture = null)
     {
         var service = _crmFactory.CreateOrganizationService();
         var query = new QueryExpression("new_zlecenieuslugi")
@@ -180,7 +222,9 @@ public class ClientOrderRepository : IClientOrderRepository
         }
         query.AddOrder("new_datarozpoczeciazlecenia", OrderType.Descending);
 
-        return CrmValueHelpers.RetrieveAll(service, query).Select(e => MapOrder(service, e)).ToList();
+        var orders = CrmValueHelpers.RetrieveAll(service, query).Select(e => MapOrder(service, e)).ToList();
+        CrmValueHelpers.ApplyOrderServiceNameTranslations(service, orders, culture);
+        return orders;
     }
 
     private static BaseOperationResult ClientFailure(string code, string message) =>
@@ -1147,7 +1191,7 @@ public class ServiceRepository : IServiceRepository
             }
         }).Entities;
 
-        var translations = GetSubjectTranslations(service, langCode);
+        var translations = CrmValueHelpers.GetSubjectTranslations(service, langCode);
 
         return subjects.Select(e => new ServiceGroupModel
         {
@@ -1174,7 +1218,7 @@ public class ServiceRepository : IServiceRepository
         };
 
         var subjects = service.RetrieveMultiple(query).Entities;
-        var translations = GetSubjectTranslations(service, langCode);
+        var translations = CrmValueHelpers.GetSubjectTranslations(service, langCode);
 
         return subjects.Select(e => new ServiceIdModel
         {
@@ -1182,32 +1226,6 @@ public class ServiceRepository : IServiceRepository
             serviceId = e.Id,
             name = translations.TryGetValue(e.Id, out var t) ? t : e.GetAttributeValue<string>("title")
         }).OrderBy(x => x.name).ToList();
-    }
-
-    private static Dictionary<Guid, string> GetSubjectTranslations(IOrganizationService service, int langCode)
-    {
-        var query = new QueryExpression("new_tematy_tlumaczenia")
-        {
-            ColumnSet = new ColumnSet("new_temat", "new_tlumaczenie"),
-            Criteria = new FilterExpression
-            {
-                Conditions =
-                {
-                    new ConditionExpression("new_jezyk", ConditionOperator.Equal, langCode),
-                    new ConditionExpression("new_temat", ConditionOperator.NotNull)
-                }
-            }
-        };
-
-        var dict = new Dictionary<Guid, string>();
-        foreach (var e in service.RetrieveMultiple(query).Entities)
-        {
-            var refId = e.GetAttributeValue<EntityReference>("new_temat")?.Id;
-            var text = e.GetAttributeValue<string>("new_tlumaczenie");
-            if (refId.HasValue && !string.IsNullOrWhiteSpace(text))
-                dict[refId.Value] = text;
-        }
-        return dict;
     }
 
     private static ServiceProviderSummaryModel MapProvider(Entity e) => new()
@@ -1519,7 +1537,7 @@ public class ProviderOrderRepository : IProviderOrderRepository
         return state;
     }
 
-    public List<OrderSummaryModel> GetProviderOrders(Guid contactId, int statusCode, bool? accepted = null)
+    public List<OrderSummaryModel> GetProviderOrders(Guid contactId, int statusCode, bool? accepted = null, CultureInfo culture = null)
     {
         var service = _crmFactory.CreateOrganizationService();
         var accountId = CrmValueHelpers.ResolveProviderAccountId(service, contactId);
@@ -1574,7 +1592,9 @@ public class ProviderOrderRepository : IProviderOrderRepository
                 }
             }
 
-            return pending.OrderByDescending(x => x.RealizationDate ?? DateTime.MinValue).ToList();
+            var result = pending.OrderByDescending(x => x.RealizationDate ?? DateTime.MinValue).ToList();
+            CrmValueHelpers.ApplyOrderServiceNameTranslations(service, result, culture);
+            return result;
         }
 
         var query = new QueryExpression("new_zlecenieuslugi")
@@ -1596,12 +1616,14 @@ public class ProviderOrderRepository : IProviderOrderRepository
             query.Criteria.AddCondition("new_panstwo", ConditionOperator.NotNull);
 
         query.AddOrder("new_datarozpoczeciazlecenia", OrderType.Descending);
-        return CrmValueHelpers.RetrieveAll(service, query).Select(e =>
+        var orders = CrmValueHelpers.RetrieveAll(service, query).Select(e =>
         {
             var model = ClientOrderRepository.MapOrder(service, e);
             EnrichProviderOrder(service, e, model, providerContact, contactPaymentRequired, accepted == false);
             return model;
         }).ToList();
+        CrmValueHelpers.ApplyOrderServiceNameTranslations(service, orders, culture);
+        return orders;
     }
 
     private static void EnrichProviderOrder(

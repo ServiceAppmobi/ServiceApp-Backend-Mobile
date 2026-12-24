@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
@@ -494,7 +495,7 @@ public class MobileApiCompatibilityTests : IClassFixture<MobileApiCompatibilityT
 
     private sealed class FakeProviderOrderRepository : IProviderOrderRepository
     {
-        public List<OrderSummaryModel> GetProviderOrders(Guid accountId, int infoStatusCode, bool? accepted = null) =>
+        public List<OrderSummaryModel> GetProviderOrders(Guid accountId, int infoStatusCode, bool? accepted = null, CultureInfo culture = null) =>
             accepted == true
                 ? new List<OrderSummaryModel>
                 {
