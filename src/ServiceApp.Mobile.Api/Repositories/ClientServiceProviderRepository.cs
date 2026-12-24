@@ -302,22 +302,33 @@ public class ServiceRepository : IServiceRepository
         var originLat = request.Latitude.Value;
         var originLng = request.Longitude.Value;
         var results = new List<ServiceProviderSummaryModel>();
+        var providerAccounts = service.RetrieveMultiple(query).Entities;
+        var primaryContactIds = providerAccounts
+            .Select(account => account.GetAttributeValue<EntityReference>("primarycontactid")?.Id)
+            .Where(id => id.HasValue)
+            .Select(id => id.Value)
+            .Distinct()
+            .ToArray();
 
-        foreach (var account in service.RetrieveMultiple(query).Entities)
+        var contactsById = new Dictionary<Guid, Entity>();
+        if (primaryContactIds.Length > 0)
+        {
+            var contactQuery = new QueryExpression("contact")
+            {
+                ColumnSet = new ColumnSet("new_latgeo", "new_lnggeo"),
+                Criteria = new FilterExpression(LogicalOperator.And)
+            };
+            contactQuery.Criteria.AddCondition("contactid", ConditionOperator.In,
+                primaryContactIds.Cast<object>().ToArray());
+            foreach (var contact in service.RetrieveMultiple(contactQuery).Entities)
+                contactsById[contact.Id] = contact;
+        }
+
+        foreach (var account in providerAccounts)
         {
             var primaryContact = account.GetAttributeValue<EntityReference>("primarycontactid");
-            if (primaryContact == null) continue;
-
-            Entity contact;
-            try
-            {
-                contact = service.Retrieve("contact", primaryContact.Id,
-                    new ColumnSet("new_latgeo", "new_lnggeo"));
-            }
-            catch
-            {
+            if (primaryContact == null || !contactsById.TryGetValue(primaryContact.Id, out var contact))
                 continue;
-            }
 
             var lat = ReadCoordinate(contact, "new_latgeo");
             var lng = ReadCoordinate(contact, "new_lnggeo");
