@@ -131,15 +131,20 @@ public sealed class DataverseNotificationSchemaProvisioner
             .Select(a => a.LogicalName)
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
 
-    private void CreateAttribute(
-        IOrganizationService service, EntityMetadata entity, AttributeMetadata attribute)
+    private HashSet<string> GetAttributeNames(IOrganizationService service, EntityMetadata entity)
     {
         if (!_attributeCache.TryGetValue(entity.LogicalName, out var names))
         {
             names = AttributeNames(RetrieveEntity(service, entity.LogicalName));
             _attributeCache[entity.LogicalName] = names;
         }
+        return names;
+    }
 
+    private void CreateAttribute(
+        IOrganizationService service, EntityMetadata entity, AttributeMetadata attribute)
+    {
+        var names = GetAttributeNames(service, entity);
         var logicalName = attribute.SchemaName.ToLowerInvariant();
         if (names.Contains(logicalName)) return;
 
@@ -214,13 +219,44 @@ public sealed class DataverseNotificationSchemaProvisioner
         IOrganizationService service, EntityMetadata entity, string schemaName,
         string label, string targetEntity)
     {
-        CreateAttribute(service, entity, new LookupAttributeMetadata
+        var names = GetAttributeNames(service, entity);
+        var logicalName = schemaName.ToLowerInvariant();
+        if (names.Contains(logicalName)) return;
+
+        // Dataverse does not allow LookupAttributeMetadata through CreateAttributeRequest.
+        // A lookup must be created as a one-to-many relationship.
+        service.Execute(new CreateOneToManyRelationshipRequest
         {
-            SchemaName = schemaName,
-            DisplayName = new Label(label, LabelLanguage),
-            RequiredLevel = Optional,
-            Targets = new[] { targetEntity }
+            OneToManyRelationship = new OneToManyRelationshipMetadata
+            {
+                SchemaName = $"{entity.SchemaName}_{schemaName}_{targetEntity}",
+                ReferencedEntity = targetEntity,
+                ReferencingEntity = entity.LogicalName,
+                AssociatedMenuConfiguration = new AssociatedMenuConfiguration
+                {
+                    Behavior = AssociatedMenuBehavior.UseCollectionName,
+                    Group = AssociatedMenuGroup.Details,
+                    Label = new Label($"{label}s", LabelLanguage),
+                    Order = 10000
+                },
+                CascadeConfiguration = new CascadeConfiguration
+                {
+                    Assign = CascadeType.NoCascade,
+                    Delete = CascadeType.RemoveLink,
+                    Merge = CascadeType.NoCascade,
+                    Reparent = CascadeType.NoCascade,
+                    Share = CascadeType.NoCascade,
+                    Unshare = CascadeType.NoCascade
+                }
+            },
+            Lookup = new LookupAttributeMetadata
+            {
+                SchemaName = schemaName,
+                DisplayName = new Label(label, LabelLanguage),
+                RequiredLevel = Optional
+            }
         });
+        names.Add(logicalName);
     }
 
     private void VerifyExistingContactFields(IOrganizationService service)
