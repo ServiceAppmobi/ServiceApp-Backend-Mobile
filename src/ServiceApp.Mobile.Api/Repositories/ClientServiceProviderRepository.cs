@@ -38,7 +38,7 @@ public interface IProviderOrderRepository
     BaseOperationResult AcceptOrder(Guid accountId, Guid orderId);
     BaseOperationResult RejectOrder(Guid accountId, Guid orderId);
     BaseOperationResult MarkOrderAsPaid(Guid orderId);
-    decimal GetOrderAcceptCost(Guid accountId);
+    OrderAcceptCostModel GetOrderAcceptCost(Guid accountId);
 }
 
 public class ClientOrderRepository : IClientOrderRepository
@@ -115,7 +115,21 @@ public class ClientOrderRepository : IClientOrderRepository
         if (paymentContactId.HasValue)
         {
             var feeContact = service.Retrieve("contact", paymentContactId.Value,
-                new ColumnSet("new_oplatazaprzyjeciezlecenia"));
+                new ColumnSet("new_oplatazaprzyjeciezlecenia", "new_latgeo", "new_lnggeo"));
+            var providerLatitude = ReadNumber(feeContact, "new_latgeo");
+            var providerLongitude = ReadNumber(feeContact, "new_lnggeo");
+            if (providerLatitude.HasValue && providerLongitude.HasValue)
+            {
+                foreach (var order in orders)
+                {
+                    if (order.lat.HasValue && order.lng.HasValue)
+                    {
+                        var distance = DistanceKm(providerLatitude.Value, providerLongitude.Value, order.lat.Value, order.lng.Value);
+                        order.distanceToCustomer = distance.ToString("0.#", CultureInfo.InvariantCulture) + " km";
+                    }
+                }
+            }
+
             var paymentRequired = feeContact.GetAttributeValue<bool?>("new_oplatazaprzyjeciezlecenia") == true;
             if (paymentRequired)
             {
@@ -199,6 +213,17 @@ public class ClientOrderRepository : IClientOrderRepository
         return orders;
     }
 
+    private static double DistanceKm(double latitude1, double longitude1, double latitude2, double longitude2)
+    {
+        const double earthRadiusKm = 6371.0088;
+        var dLat = (latitude2 - latitude1) * Math.PI / 180d;
+        var dLng = (longitude2 - longitude1) * Math.PI / 180d;
+        var a = Math.Pow(Math.Sin(dLat / 2d), 2d)
+            + Math.Cos(latitude1 * Math.PI / 180d) * Math.Cos(latitude2 * Math.PI / 180d)
+            * Math.Pow(Math.Sin(dLng / 2d), 2d);
+        return earthRadiusKm * 2d * Math.Atan2(Math.Sqrt(a), Math.Sqrt(1d - a));
+    }
+
     private static double? ReadNumber(Entity entity, string field)
     {
         if (!entity.Attributes.TryGetValue(field, out var raw) || raw == null) return null;
@@ -243,10 +268,42 @@ public class ClientOrderRepository : IClientOrderRepository
     public BaseOperationResult SetOrderOpinion(Guid contactId, OrderOpinionRequest request)
     {
         var service = _crmFactory.CreateOrganizationService();
-        var entity = new Entity("new_zlecenieuslugi", request.OrderId);
-        var crmRating = ToCrmRating(request.Rating);
-        if (crmRating != null) entity["new_zadowoleniezuslugi"] = crmRating;
-        service.Update(entity);
+        var order = service.Retrieve("new_zlecenieuslugi", request.OrderId,
+            new ColumnSet("statuscode", "new_uslugazleconaprzez", "new_firmaprzyjmujacazlecenie"));
+        if (order.GetAttributeValue<OptionSetValue>("statuscode")?.Value != 100000000)
+            return new BaseOperationResult(false);
+
+        var existingQuery = new QueryExpression("new_opiniaklienta")
+        {
+            ColumnSet = new ColumnSet(false),
+            TopCount = 1,
+            Criteria = new FilterExpression()
+        };
+        existingQuery.Criteria.AddCondition("new_zlecenieuslugi", ConditionOperator.Equal, request.OrderId);
+        if (service.RetrieveMultiple(existingQuery).Entities.Any())
+            return new BaseOperationResult(false);
+
+        var client = order.GetAttributeValue<EntityReference>("new_uslugazleconaprzez");
+        var provider = order.GetAttributeValue<EntityReference>("new_firmaprzyjmujacazlecenie");
+        var opinion = new Entity("new_opiniaklienta")
+        {
+            ["new_zlecenieuslugi"] = new EntityReference("new_zlecenieuslugi", request.OrderId),
+            ["new_poziomzadowolenia"] = ToCrmRating(request.Rating),
+            ["new_kontakt"] = client,
+            ["new_firma"] = provider,
+            ["new_name"] = client?.Name ?? string.Empty
+        };
+        var opinionId = service.Create(opinion);
+        if (!string.IsNullOrWhiteSpace(request.Opinion))
+        {
+            var note = new Entity("annotation")
+            {
+                ["objectid"] = new EntityReference("new_opiniaklienta", opinionId),
+                ["subject"] = "Opinia klienta",
+                ["notetext"] = request.Opinion
+            };
+            service.Create(note);
+        }
         return new BaseOperationResult(true);
     }
 
@@ -356,24 +413,194 @@ public class ServiceRepository : IServiceRepository
 
     public Guid RegisterServiceRequest(Guid contactId, RegisterServiceModel request)
     {
+        if (request == null || request.ServiceTypeId == Guid.Empty)
+            throw new ArgumentException("A valid serviceId is required.", nameof(request));
+
         var service = _crmFactory.CreateOrganizationService();
+        var subject = service.Retrieve("subject", request.ServiceTypeId, new ColumnSet("title"));
+        var subjectName = subject.GetAttributeValue<string>("title") ?? string.Empty;
+
+        var streetName = request.Street;
+        Guid? cityId = null;
+        Guid? postalCodeId = null;
+        Guid? countryId = Guid.TryParse(request.CountryId, out var parsedCountry) ? parsedCountry : null;
+        var latitude = request.Latitude;
+        var longitude = request.Longitude;
+
+        // Match the legacy saved-address behaviour: the contact stores its
+        // street as new_adres, while orders store a new_ulica lookup.
+        if (string.Equals(request.PlaceType, "100000001", StringComparison.Ordinal))
+        {
+            var contact = service.Retrieve("contact", contactId,
+                new ColumnSet("new_ulica", "new_miejscowosc", "new_kodpocztowy", "new_kraj", "new_latgeo", "new_lnggeo"));
+            var savedStreet = contact.GetAttributeValue<EntityReference>("new_ulica");
+            streetName = ResolveLookupName(service, savedStreet);
+            cityId = contact.GetAttributeValue<EntityReference>("new_miejscowosc")?.Id;
+            postalCodeId = contact.GetAttributeValue<EntityReference>("new_kodpocztowy")?.Id;
+            countryId = contact.GetAttributeValue<EntityReference>("new_kraj")?.Id ?? countryId;
+            latitude = ReadCoordinate(contact, "new_latgeo") ?? latitude;
+            longitude = ReadCoordinate(contact, "new_lnggeo") ?? longitude;
+        }
+        else
+        {
+            cityId = GetOrCreateLookupId(service, "new_miejscowosc", request.City);
+            postalCodeId = GetOrCreateLookupId(service, "new_kodpocztowy", request.PostalCode);
+        }
+
+        var streetId = GetOrCreateLookupId(service, "new_ulica", streetName);
+        if ((!latitude.HasValue || !longitude.HasValue)
+            && !string.IsNullOrWhiteSpace(request.Street)
+            && !string.IsNullOrWhiteSpace(request.City))
+        {
+            var coordinates = ResolveAddressCoordinates(new GetCompaniesModel
+            {
+                Street = request.Street,
+                Number = request.Number,
+                PostalCode = request.PostalCode,
+                City = request.City
+            });
+            if (coordinates.HasValue)
+            {
+                latitude = coordinates.Value.Latitude;
+                longitude = coordinates.Value.Longitude;
+            }
+        }
+
         var order = new Entity("new_zlecenieuslugi")
         {
-            ["new_klient"] = new EntityReference("contact", contactId),
-            ["new_typuslugi"] = new EntityReference("new_typuslugi", request.ServiceTypeId),
-            ["new_opis"] = request.Description ?? string.Empty,
-            ["new_adres"] = request.Address ?? string.Empty,
-            ["statuscode"] = new OptionSetValue(1)
+            ["new_rodzajuslugi"] = new EntityReference("subject", request.ServiceTypeId),
+            ["new_name"] = subjectName,
+            ["new_uslugazleconaprzez"] = new EntityReference("contact", contactId),
+            ["new_usugaprzyjetaprzez"] = new EntityReference("contact", contactId),
+            ["statuscode"] = new OptionSetValue(1),
+            ["new_potwierdzenieprzyjeciazlecenia"] = false
         };
-        if (request.RealizationDate.HasValue) order["new_datarealizacji"] = request.RealizationDate.Value;
-        return service.Create(order);
+        if (streetId.HasValue) order["new_ulica"] = new EntityReference("new_ulica", streetId.Value);
+        if (cityId.HasValue) order["new_miejscowosc"] = new EntityReference("new_miejscowosc", cityId.Value);
+        if (postalCodeId.HasValue) order["new_kodpocztowy"] = new EntityReference("new_kodpocztowy", postalCodeId.Value);
+        if (countryId.HasValue) order["new_panstwo"] = new EntityReference("new_panstwo", countryId.Value);
+        if (!string.IsNullOrWhiteSpace(request.Number)) order["new_numer"] = request.Number;
+        if (latitude.HasValue) order["new_latgeo"] = latitude.Value.ToString(CultureInfo.InvariantCulture);
+        if (longitude.HasValue) order["new_lnggeo"] = longitude.Value.ToString(CultureInfo.InvariantCulture);
+        if (int.TryParse(request.PlaceType, out var placeType))
+            order["new_typlokalicacji"] = new OptionSetValue(placeType);
+        if (DateTime.TryParse(request.StartDateTime, CultureInfo.InvariantCulture, DateTimeStyles.AssumeLocal, out var start))
+            order["new_datarozpoczeciazlecenia"] = start;
+        else if (request.RealizationDate.HasValue)
+            order["new_datarozpoczeciazlecenia"] = request.RealizationDate.Value;
+        if (DateTime.TryParse(request.EndDateTime, CultureInfo.InvariantCulture, DateTimeStyles.AssumeLocal, out var end))
+            order["new_datazakonczeniazlecenia"] = end;
+
+        var orderId = service.Create(order);
+
+        if (!string.IsNullOrWhiteSpace(request.Description))
+        {
+            service.Create(new Entity("annotation")
+            {
+                ["objectid"] = new EntityReference("new_zlecenieuslugi", orderId),
+                ["subject"] = "Opis problemu",
+                ["notetext"] = request.Description
+            });
+        }
+
+        if (request.Photos != null)
+        {
+            foreach (var photo in request.Photos.Where(x => !string.IsNullOrWhiteSpace(x)))
+            {
+                service.Create(new Entity("annotation")
+                {
+                    ["objectid"] = new EntityReference("new_zlecenieuslugi", orderId),
+                    ["documentbody"] = photo,
+                    ["filename"] = Guid.NewGuid().ToString("N") + ".jpg",
+                    ["mimetype"] = "image/jpeg"
+                });
+            }
+        }
+
+        // Dispatch the new request only to selected, registered providers that
+        // supply this exact subject. The legacy mobile apps send provider
+        // contact IDs; account IDs are also accepted for compatibility.
+        var providerIds = (request.ProviderIds ?? new List<Guid>()).Distinct().ToList();
+        foreach (var providerId in providerIds)
+        {
+            var providerAccountId = ResolveAccountOrPrimaryContact(service, providerId);
+            if (!providerAccountId.HasValue) continue;
+
+            var accountQuery = new QueryExpression("account")
+            {
+                ColumnSet = new ColumnSet("accountid"),
+                TopCount = 1,
+                Criteria = new FilterExpression()
+            };
+            accountQuery.Criteria.AddCondition("accountid", ConditionOperator.Equal, providerAccountId.Value);
+            accountQuery.Criteria.AddCondition("customertypecode", ConditionOperator.Equal, 100000001);
+            var serviceLink = accountQuery.AddLink("new_swiadczona_usuga", "accountid", "new_klient", JoinOperator.Inner);
+            serviceLink.LinkCriteria.AddCondition("new_swiadczona_usluga", ConditionOperator.Equal, request.ServiceTypeId);
+            if (!service.RetrieveMultiple(accountQuery).Entities.Any()) continue;
+
+            service.Create(new Entity("new_z")
+            {
+                ["new_name"] = "Informacja o zgłoszeniu",
+                ["new_osobazglaszajaca"] = new EntityReference("contact", contactId),
+                ["new_informacjawysanadofirmid"] = new EntityReference("new_zlecenieuslugi", orderId),
+                ["statuscode"] = new OptionSetValue(1),
+                ["new_potwierdzenieprzyjecia"] = false,
+                ["new_informacjawysanado"] = new EntityReference("account", providerAccountId.Value)
+            });
+        }
+
+        return orderId;
+    }
+
+    private static Guid? GetOrCreateLookupId(IOrganizationService service, string entityName, string name)
+    {
+        if (string.IsNullOrWhiteSpace(name)) return null;
+        var query = new QueryExpression(entityName)
+        {
+            ColumnSet = new ColumnSet("new_name"),
+            TopCount = 1,
+            Criteria = new FilterExpression()
+        };
+        query.Criteria.AddCondition("new_name", ConditionOperator.Equal, name.Trim());
+        var existing = service.RetrieveMultiple(query).Entities.FirstOrDefault();
+        if (existing != null) return existing.Id;
+        return service.Create(new Entity(entityName) { ["new_name"] = name.Trim() });
+    }
+
+    private static string ResolveLookupName(IOrganizationService service, EntityReference reference)
+    {
+        if (reference == null) return null;
+        if (!string.IsNullOrWhiteSpace(reference.Name)) return reference.Name;
+        var entity = service.Retrieve(reference.LogicalName, reference.Id, new ColumnSet(true));
+        return entity.GetAttributeValue<string>("new_name")
+            ?? entity.GetAttributeValue<string>("name");
+    }
+
+    private static Guid? ResolveAccountOrPrimaryContact(IOrganizationService service, Guid accountOrContactId)
+    {
+        var direct = new QueryExpression("account")
+        {
+            ColumnSet = new ColumnSet(false),
+            TopCount = 1,
+            Criteria = new FilterExpression()
+        };
+        direct.Criteria.AddCondition("accountid", ConditionOperator.Equal, accountOrContactId);
+        if (service.RetrieveMultiple(direct).Entities.Any()) return accountOrContactId;
+
+        var byContact = new QueryExpression("account")
+        {
+            ColumnSet = new ColumnSet(false),
+            TopCount = 1,
+            Criteria = new FilterExpression()
+        };
+        byContact.Criteria.AddCondition("primarycontactid", ConditionOperator.Equal, accountOrContactId);
+        return service.RetrieveMultiple(byContact).Entities.FirstOrDefault()?.Id;
     }
 
     public OrderSummaryModel GetServiceRequest(Guid orderId)
     {
         var service = _crmFactory.CreateOrganizationService();
-        var entity = service.Retrieve("new_zlecenieuslugi", orderId,
-            new ColumnSet("new_zlecenieuslugiid", "new_name", "new_opis", "new_adres", "createdon", "new_datarealizacji", "statuscode", "new_poziomzadowolenia", "new_opinia", "new_oplacone"));
+        var entity = service.Retrieve("new_zlecenieuslugi", orderId, new ColumnSet(true));
         return ClientOrderRepository.HydrateOrderDetails(service, new[] { entity }).FirstOrDefault();
     }
 
@@ -388,20 +615,27 @@ public class ServiceRepository : IServiceRepository
     public List<OrderSummaryModel> GetServiceProviderOpinions(Guid providerId)
     {
         var service = _crmFactory.CreateOrganizationService();
-        var query = new QueryExpression("new_zlecenieuslugi")
+        var opinions = new QueryExpression("new_opiniaklienta")
         {
-            ColumnSet = new ColumnSet("new_zlecenieuslugiid", "new_name", "new_opis", "createdon", "new_poziomzadowolenia", "new_opinia"),
-            Criteria = new FilterExpression
-            {
-                Conditions =
-                {
-                    new ConditionExpression("new_uslugodawca", ConditionOperator.Equal, providerId),
-                    new ConditionExpression("new_poziomzadowolenia", ConditionOperator.NotNull)
-                }
-            }
+            ColumnSet = new ColumnSet("new_zlecenieuslugi"),
+            Criteria = new FilterExpression()
         };
-        query.AddOrder("createdon", OrderType.Descending);
-        return service.RetrieveMultiple(query).Entities.Select(ClientOrderRepository.MapOrder).ToList();
+        var orderLink = opinions.AddLink("new_zlecenieuslugi", "new_zlecenieuslugi", "new_zlecenieuslugiid", JoinOperator.Inner);
+        orderLink.LinkCriteria.AddCondition("new_firmaprzyjmujacazlecenie", ConditionOperator.Equal, providerId);
+
+        var orderIds = service.RetrieveMultiple(opinions).Entities
+            .Select(x => x.GetAttributeValue<EntityReference>("new_zlecenieuslugi")?.Id)
+            .Where(x => x.HasValue).Select(x => x.Value).Distinct().ToArray();
+        if (orderIds.Length == 0) return new List<OrderSummaryModel>();
+
+        var orders = new QueryExpression("new_zlecenieuslugi")
+        {
+            ColumnSet = new ColumnSet(true),
+            Criteria = new FilterExpression()
+        };
+        orders.Criteria.AddCondition("new_zlecenieuslugiid", ConditionOperator.In, orderIds.Cast<object>().ToArray());
+        orders.AddOrder("createdon", OrderType.Descending);
+        return ClientOrderRepository.HydrateOrderDetails(service, service.RetrieveMultiple(orders).Entities);
     }
 
     public List<ServiceProviderSummaryModel> GetServiceProviders(Guid contactId, GetCompaniesModel request)
@@ -906,5 +1140,43 @@ public class ProviderOrderRepository : IProviderOrderRepository
         return new BaseOperationResult(true);
     }
 
-    public decimal GetOrderAcceptCost(Guid accountId) => 0m;
+    public OrderAcceptCostModel GetOrderAcceptCost(Guid accountId)
+    {
+        var service = _crmFactory.CreateOrganizationService();
+        accountId = ResolveProviderAccountId(service, accountId);
+        var account = service.Retrieve("account", accountId, new ColumnSet("new_cennik"));
+        var priceList = account.GetAttributeValue<EntityReference>("new_cennik");
+        if (priceList == null) return new OrderAcceptCostModel { Value = false };
+
+        var query = new QueryExpression("productpricelevel")
+        {
+            ColumnSet = new ColumnSet("amount"),
+            TopCount = 1,
+            Criteria = new FilterExpression()
+        };
+        query.Criteria.AddCondition("pricelevelid", ConditionOperator.Equal, priceList.Id);
+
+        var product = query.AddLink("product", "productid", "productid", JoinOperator.Inner);
+        product.EntityAlias = "product";
+        product.Columns = new ColumnSet("name");
+        product.LinkCriteria.AddCondition("name", ConditionOperator.Equal, "Akceptacja zlecenia usługi");
+
+        var currency = query.AddLink("transactioncurrency", "transactioncurrencyid", "transactioncurrencyid", JoinOperator.Inner);
+        currency.EntityAlias = "currency";
+        currency.Columns = new ColumnSet("isocurrencycode");
+
+        var row = service.RetrieveMultiple(query).Entities.FirstOrDefault();
+        var amount = row?.GetAttributeValue<Money>("amount")?.Value;
+        var currencyCode = row?.GetAttributeValue<AliasedValue>("currency.isocurrencycode")?.Value as string;
+        if (!amount.HasValue || string.IsNullOrWhiteSpace(currencyCode))
+            return new OrderAcceptCostModel { Value = false };
+
+        return new OrderAcceptCostModel
+        {
+            Value = true,
+            // The legacy endpoint exposes the amount in minor currency units.
+            Price = (Math.Round(amount.Value, 2) * 100m).ToString("0.##", CultureInfo.InvariantCulture),
+            Currency = currencyCode
+        };
+    }
 }
