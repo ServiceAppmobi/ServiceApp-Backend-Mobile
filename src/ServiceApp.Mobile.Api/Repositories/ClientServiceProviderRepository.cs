@@ -396,8 +396,8 @@ public class ServiceRepository : IServiceRepository
         var subjectName = subject.GetAttributeValue<string>("title") ?? string.Empty;
 
         var streetName = request.Street;
-        var cityId = GetOrCreateLookupId(service, "new_miejscowosc", request.City);
-        var postalCodeId = GetOrCreateLookupId(service, "new_kodpocztowy", request.PostalCode);
+        Guid? cityId = null;
+        Guid? postalCodeId = null;
         Guid? countryId = Guid.TryParse(request.CountryId, out var parsedCountry) ? parsedCountry : null;
         var latitude = request.Latitude;
         var longitude = request.Longitude;
@@ -415,6 +415,11 @@ public class ServiceRepository : IServiceRepository
             countryId = contact.GetAttributeValue<EntityReference>("new_kraj")?.Id ?? countryId;
             latitude = ReadCoordinate(contact, "new_latgeo") ?? latitude;
             longitude = ReadCoordinate(contact, "new_lnggeo") ?? longitude;
+        }
+        else
+        {
+            cityId = GetOrCreateLookupId(service, "new_miejscowosc", request.City);
+            postalCodeId = GetOrCreateLookupId(service, "new_kodpocztowy", request.PostalCode);
         }
 
         var streetId = GetOrCreateLookupId(service, "new_ulica", streetName);
