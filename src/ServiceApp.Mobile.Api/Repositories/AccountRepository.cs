@@ -154,7 +154,7 @@ public class AccountRepository : IAccountRepository
         account["new_telefonkomrkowy"] = profile.Phone ?? string.Empty;
         account["primarycontactid"] = new EntityReference("contact", contactId);
         account["new_ulica"] = new EntityReference("new_adres", streetId.Value);
-        account["new_miejscowosc"] = new EntityReference("new_miejscowosc", cityId.Value);
+        account["new_miejscowo"] = new EntityReference("new_miejscowosc", cityId.Value);
         account["new_numerbudynku"] = new EntityReference("new_numerbloku", numberId.Value);
         account["new_kodpocztowy"] = new EntityReference("new_kodpocztowy", postalId.Value);
         account["new_pastwo"] = new EntityReference("new_panstwo", countryId);
@@ -809,14 +809,14 @@ public class AccountRepository : IAccountRepository
             if (accountId.HasValue)
                 account = service.Retrieve("account", accountId.Value,
                     new ColumnSet("name", "description", "new_nip", "new_obszardzialalnosci",
-                        "new_ulica", "new_numerbudynku", "new_miejscowosc", "new_kodpocztowy",
+                        "new_ulica", "new_numerbudynku", "new_miejscowo", "new_kodpocztowy",
                         "new_pastwo", "new_cennik"));
         }
 
         var companyStreet = account?.GetAttributeValue<EntityReference>("new_ulica")?.Name ?? streetRef?.Name;
         var companyNumber = account?.GetAttributeValue<EntityReference>("new_numerbudynku")?.Name
             ?? entity.GetAttributeValue<string>("new_budynek");
-        var companyCity = account?.GetAttributeValue<EntityReference>("new_miejscowosc")?.Name ?? cityRef?.Name;
+        var companyCity = account?.GetAttributeValue<EntityReference>("new_miejscowo")?.Name ?? cityRef?.Name;
         var companyPostal = account?.GetAttributeValue<EntityReference>("new_kodpocztowy")?.Name ?? postalRef?.Name;
         var companyCountry = account?.GetAttributeValue<EntityReference>("new_pastwo")?.Name ?? countryRef?.Name;
         var areaValue = account?.GetAttributeValue<OptionSetValue>("new_obszardzialalnosci")?.Value ?? 0;
