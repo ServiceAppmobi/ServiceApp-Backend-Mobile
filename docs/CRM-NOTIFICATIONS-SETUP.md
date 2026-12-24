@@ -9,9 +9,11 @@ The Mobile API branch adds:
 
 Inbox records are stored in Dynamics 365/Dataverse and remain available when the mobile app is offline. The campaign endpoint creates one inbox record for each eligible registered contact. Push transport is a separate delivery stage and must not be reported as delivered merely because an inbox record exists.
 
-## Dataverse schema required
+## Dataverse schema provisioning
 
-Create a custom table with logical name `new_serviceappnotification` (primary name column `new_name`) and these columns:
+The backend now provisions the three required Dataverse tables and missing columns idempotently at startup, using the existing `ConnectionStrings:CrmConnection` identity. It checks the existing Contact table but never creates duplicate Contact fields. If the CRM identity lacks metadata/table-create privileges, startup logs the exact provisioning failure and the inbox/campaign endpoints remain unavailable; grant the existing integration identity the required Dataverse customisation privileges rather than creating a second CRM app registration.
+
+The following schema is the expected contract and remains the manual fallback/reference. The inbox table has logical name `new_serviceappnotification` (primary name column `new_name`) and these columns:
 
 | Logical name | Type | Required |
 |---|---|---|
@@ -112,4 +114,13 @@ The API uses the CRM campaign row GUID as an idempotency key. Existing recipient
 
 ## Remaining integration and deployment gates
 
-This branch adds the CRM-backed inbox API, campaign fan-out, FCM/APNs dispatch code, and secure server-to-server campaign endpoint. It does not create the Dataverse table, configure the CRM campaign form/command or Power Automate flow, configure ECS secrets, or add the new inbox UI to Android/iOS. Those items must be completed and tested before production deployment. Do not deploy until the Dataverse schema exists, the three CRM field logical names are mapped, all provider secrets are installed, and API/mobile end-to-end tests pass.
+This branch adds the CRM-backed inbox API, campaign fan-out, FCM/APNs dispatch code, idempotent Dataverse schema provisioning, and a secure server-to-server campaign endpoint. The companion Android and iOS notification-inbox changes are tracked in PR #54 in each mobile repository. The existing ECS task now has the Firebase and APNs provider credentials wired in.
+
+Still required before CRM campaign sending can be enabled:
+- Configure the three `NotificationAudience` mappings in ECS to the verified existing Contact fields.
+- Set `NotificationAdmin:ApiKey` in the ECS secret store and store the matching value in a secured Power Automate environment variable/connection.
+- Create the administrator-facing CRM campaign form/command and the Power Automate approval/scheduling flow described above.
+- Verify that the existing CRM integration identity can create/read the three notification tables; the startup provisioner logs success or the permission failure.
+- Complete end-to-end FCM/APNs tests with real registered device tokens and verify CRM reporting.
+
+The mobile inbox endpoints can be built and deployed before the campaign flow is ready, but do not expose campaign sending or mark end-to-end CRM notifications as complete until the secure flow and real-device delivery checks pass.
