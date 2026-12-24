@@ -26,6 +26,7 @@ builder.Services.AddScoped<ICampaignNotificationsRepository, CampaignNotificatio
 builder.Services.AddHttpClient("apns");
 builder.Services.AddSingleton<INotificationPushDispatcher, NotificationPushDispatcher>();
 builder.Services.AddSingleton<DataverseNotificationSchemaProvisioner>();
+builder.Services.AddHostedService<DataverseNotificationSchemaHostedService>();
 builder.Services.AddScoped<IDictionariesRepository, DictionariesRepository>();
 builder.Services.AddScoped<IRegisterRepository, RegisterRepository>();
 builder.Services.AddScoped<IAccountRepository, AccountRepository>();
@@ -82,19 +83,6 @@ builder.Services.Configure<ForwardedHeadersOptions>(options =>
 });
 
 var app = builder.Build();
-
-// Provision only missing CRM notification entities/columns using the existing
-// Dataverse connection. This is idempotent and never alters existing Contact fields.
-// Failure is logged without taking the already-running mobile API offline.
-try
-{
-    var schemaProvisioner = app.Services.GetRequiredService<DataverseNotificationSchemaProvisioner>();
-    schemaProvisioner.EnsureSchema();
-}
-catch (Exception ex)
-{
-    app.Logger.LogError(ex, "Dataverse notification schema provisioning failed; notification inbox/campaign endpoints will remain unavailable until CRM schema access is corrected.");
-}
 
 app.UseForwardedHeaders();
 
