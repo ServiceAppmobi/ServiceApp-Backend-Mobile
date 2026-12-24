@@ -117,6 +117,7 @@ public class ClientOrderRepository : IClientOrderRepository
                 Criteria = new FilterExpression()
             };
             notes.Criteria.AddCondition("objectid", ConditionOperator.In, orderIds.Cast<object>().ToArray());
+            notes.Criteria.AddCondition("subject", ConditionOperator.Equal, "Opis problemu");
             foreach (var note in service.RetrieveMultiple(notes).Entities)
             {
                 var orderId = note.GetAttributeValue<EntityReference>("objectid")?.Id;
