@@ -27,6 +27,7 @@ builder.Services.AddHttpClient("apns");
 builder.Services.AddSingleton<INotificationPushDispatcher, NotificationPushDispatcher>();
 builder.Services.AddSingleton<DataverseNotificationSchemaProvisioner>();
 builder.Services.AddHostedService<DataverseNotificationSchemaHostedService>();
+builder.Services.AddHostedService<NotificationProviderConfigurationHostedService>();
 builder.Services.AddScoped<IDictionariesRepository, DictionariesRepository>();
 builder.Services.AddScoped<IRegisterRepository, RegisterRepository>();
 builder.Services.AddScoped<IAccountRepository, AccountRepository>();
