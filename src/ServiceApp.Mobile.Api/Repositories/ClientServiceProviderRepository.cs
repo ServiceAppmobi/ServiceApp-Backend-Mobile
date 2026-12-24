@@ -242,8 +242,8 @@ public class ServiceRepository : IServiceRepository
                 // "My address" is the authenticated CRM contact's saved address.
                 var contact = service.Retrieve("contact", contactId,
                     new ColumnSet("new_latgeo", "new_lnggeo"));
-                request.Latitude = contact.GetAttributeValue<double?>("new_latgeo");
-                request.Longitude = contact.GetAttributeValue<double?>("new_lnggeo");
+                request.Latitude = ReadCoordinate(contact, "new_latgeo");
+                request.Longitude = ReadCoordinate(contact, "new_lnggeo");
             }
             else if (string.Equals(request.PlaceType, "100000000", StringComparison.Ordinal))
             {
@@ -302,25 +302,36 @@ public class ServiceRepository : IServiceRepository
         var originLat = request.Latitude.Value;
         var originLng = request.Longitude.Value;
         var results = new List<ServiceProviderSummaryModel>();
+        var providerAccounts = service.RetrieveMultiple(query).Entities;
+        var primaryContactIds = providerAccounts
+            .Select(account => account.GetAttributeValue<EntityReference>("primarycontactid")?.Id)
+            .Where(id => id.HasValue)
+            .Select(id => id.Value)
+            .Distinct()
+            .ToArray();
 
-        foreach (var account in service.RetrieveMultiple(query).Entities)
+        var contactsById = new Dictionary<Guid, Entity>();
+        if (primaryContactIds.Length > 0)
+        {
+            var contactQuery = new QueryExpression("contact")
+            {
+                ColumnSet = new ColumnSet("new_latgeo", "new_lnggeo"),
+                Criteria = new FilterExpression(LogicalOperator.And)
+            };
+            contactQuery.Criteria.AddCondition("contactid", ConditionOperator.In,
+                primaryContactIds.Cast<object>().ToArray());
+            foreach (var contact in service.RetrieveMultiple(contactQuery).Entities)
+                contactsById[contact.Id] = contact;
+        }
+
+        foreach (var account in providerAccounts)
         {
             var primaryContact = account.GetAttributeValue<EntityReference>("primarycontactid");
-            if (primaryContact == null) continue;
-
-            Entity contact;
-            try
-            {
-                contact = service.Retrieve("contact", primaryContact.Id,
-                    new ColumnSet("new_latgeo", "new_lnggeo"));
-            }
-            catch
-            {
+            if (primaryContact == null || !contactsById.TryGetValue(primaryContact.Id, out var contact))
                 continue;
-            }
 
-            var lat = contact.GetAttributeValue<double?>("new_latgeo");
-            var lng = contact.GetAttributeValue<double?>("new_lnggeo");
+            var lat = ReadCoordinate(contact, "new_latgeo");
+            var lng = ReadCoordinate(contact, "new_lnggeo");
             if (!lat.HasValue || !lng.HasValue
                 || lat.Value < -90 || lat.Value > 90
                 || lng.Value < -180 || lng.Value > 180)
@@ -404,6 +415,26 @@ public class ServiceRepository : IServiceRepository
         {
             return null;
         }
+    }
+
+    private static double? ReadCoordinate(Entity entity, string attributeName)
+    {
+        if (entity == null || !entity.Attributes.TryGetValue(attributeName, out var raw) || raw == null)
+            return null;
+
+        if (raw is double doubleValue) return doubleValue;
+        if (raw is decimal decimalValue) return (double)decimalValue;
+        if (raw is int intValue) return intValue;
+        if (raw is long longValue) return longValue;
+
+        var text = Convert.ToString(raw, CultureInfo.InvariantCulture)?.Trim();
+        if (string.IsNullOrWhiteSpace(text)) return null;
+
+        // CRM values in older records may be stored as strings using either
+        // decimal separator. Coordinates never use a thousands separator.
+        text = text.Replace(',', '.');
+        return double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out var parsed)
+            ? parsed : (double?)null;
     }
 
     private static double DistanceKm(double latitude1, double longitude1, double latitude2, double longitude2)
