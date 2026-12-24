@@ -15,6 +15,7 @@ public sealed class DataverseNotificationSchemaProvisioner
     private const int LabelLanguage = 1033;
     private readonly ICrmClientFactory _crmFactory;
     private readonly ILogger<DataverseNotificationSchemaProvisioner> _logger;
+    private readonly Dictionary<string, HashSet<string>> _attributeCache = new(StringComparer.OrdinalIgnoreCase);
 
     public DataverseNotificationSchemaProvisioner(
         ICrmClientFactory crmFactory,
@@ -127,23 +128,30 @@ public sealed class DataverseNotificationSchemaProvisioner
             .Select(a => a.LogicalName)
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
 
-    private static void CreateAttribute(
+    private void CreateAttribute(
         IOrganizationService service, EntityMetadata entity, AttributeMetadata attribute)
     {
-        if (AttributeNames(RetrieveEntity(service, entity.LogicalName)).Contains(attribute.SchemaName.ToLowerInvariant()))
-            return;
+        if (!_attributeCache.TryGetValue(entity.LogicalName, out var names))
+        {
+            names = AttributeNames(RetrieveEntity(service, entity.LogicalName));
+            _attributeCache[entity.LogicalName] = names;
+        }
+
+        var logicalName = attribute.SchemaName.ToLowerInvariant();
+        if (names.Contains(logicalName)) return;
 
         service.Execute(new CreateAttributeRequest
         {
             EntityName = entity.LogicalName,
             Attribute = attribute
         });
+        names.Add(logicalName);
     }
 
     private static AttributeRequiredLevelManagedProperty Optional =>
         new(AttributeRequiredLevel.None);
 
-    private static void EnsureString(
+    private void EnsureString(
         IOrganizationService service, EntityMetadata entity, string schemaName,
         string label, int maxLength, bool multiline = false)
     {
@@ -157,7 +165,7 @@ public sealed class DataverseNotificationSchemaProvisioner
         });
     }
 
-    private static void EnsureDateTime(
+    private void EnsureDateTime(
         IOrganizationService service, EntityMetadata entity, string schemaName, string label)
     {
         CreateAttribute(service, entity, new DateTimeAttributeMetadata
@@ -169,7 +177,7 @@ public sealed class DataverseNotificationSchemaProvisioner
         });
     }
 
-    private static void EnsureBoolean(
+    private void EnsureBoolean(
         IOrganizationService service, EntityMetadata entity, string schemaName, string label, bool defaultValue)
     {
         CreateAttribute(service, entity, new BooleanAttributeMetadata
@@ -186,7 +194,7 @@ public sealed class DataverseNotificationSchemaProvisioner
         });
     }
 
-    private static void EnsureInteger(
+    private void EnsureInteger(
         IOrganizationService service, EntityMetadata entity, string schemaName, string label)
     {
         CreateAttribute(service, entity, new IntegerAttributeMetadata
@@ -199,7 +207,7 @@ public sealed class DataverseNotificationSchemaProvisioner
         });
     }
 
-    private static void EnsureLookup(
+    private void EnsureLookup(
         IOrganizationService service, EntityMetadata entity, string schemaName,
         string label, string targetEntity)
     {
