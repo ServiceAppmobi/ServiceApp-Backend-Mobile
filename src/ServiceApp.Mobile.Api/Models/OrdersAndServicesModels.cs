@@ -83,6 +83,54 @@ public class RegisterServiceModel
     public double? Longitude { get; set; }
     public DateTime? RealizationDate { get; set; }
     public List<Guid> ProviderIds { get; set; } = new();
+
+    // Full compatibility with the legacy Android/iOS RegisterServiceModel.
+    public string CountryId { get; set; }
+    public string City { get; set; }
+    public string Street { get; set; }
+    public string PostalCode { get; set; }
+    public string Number { get; set; }
+    public string PlaceType { get; set; }
+    public string StartDateTime { get; set; }
+    public string EndDateTime { get; set; }
+    public List<string> Photos { get; set; } = new();
+    public string PromotionValidUntil { get; set; }
+
+    [JsonProperty("serviceId")]
+    public string LegacyServiceId
+    {
+        set { if (Guid.TryParse(value, out var id)) ServiceTypeId = id; }
+    }
+
+    [JsonProperty("issueDescription")]
+    public string LegacyIssueDescription
+    {
+        set { if (!string.IsNullOrWhiteSpace(value)) Description = value; }
+    }
+
+    [JsonProperty("lat")]
+    public string LegacyLatitude
+    {
+        set { if (double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out var parsed)) Latitude = parsed; }
+    }
+
+    [JsonProperty("lng")]
+    public string LegacyLongitude
+    {
+        set { if (double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out var parsed)) Longitude = parsed; }
+    }
+
+    [JsonProperty("serviceProviders")]
+    public List<string> LegacyServiceProviders
+    {
+        set
+        {
+            if (value == null) return;
+            foreach (var item in value)
+                if (Guid.TryParse(item, out var id) && !ProviderIds.Contains(id))
+                    ProviderIds.Add(id);
+        }
+    }
 }
 
 public class GetServiceModel
