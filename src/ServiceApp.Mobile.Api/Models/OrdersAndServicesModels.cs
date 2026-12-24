@@ -28,6 +28,14 @@ public class OrderSummaryModel
     public int rating { get; set; } = -1;
     public string opinion { get; set; }
     public bool IsPaid { get; set; }
+    public string issueDescription { get; set; }
+    public string name { get; set; }
+    public string lastname { get; set; }
+    public string phone { get; set; }
+    public double? lat { get; set; }
+    public double? lng { get; set; }
+    public bool paymentStarted { get; set; }
+    public bool isPaymentRequired { get; set; }
 }
 
 public class OrderRequestBase
