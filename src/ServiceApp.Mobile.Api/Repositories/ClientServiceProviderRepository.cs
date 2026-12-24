@@ -768,22 +768,23 @@ public class ProviderOrderRepository : IProviderOrderRepository
     private static Guid ResolveProviderAccountId(IOrganizationService service, Guid accountOrContactId)
     {
         if (accountOrContactId == Guid.Empty) return accountOrContactId;
-        try
+        var accountQuery = new QueryExpression("account")
         {
-            service.Retrieve("account", accountOrContactId, new ColumnSet("accountid"));
-            return accountOrContactId;
-        }
-        catch
+            ColumnSet = new ColumnSet(false),
+            TopCount = 1,
+            Criteria = new FilterExpression()
+        };
+        accountQuery.Criteria.AddCondition("accountid", ConditionOperator.Equal, accountOrContactId);
+        if (service.RetrieveMultiple(accountQuery).Entities.Any()) return accountOrContactId;
+
+        var contactLookup = new QueryExpression("account")
         {
-            var lookup = new QueryExpression("account")
-            {
-                ColumnSet = new ColumnSet("accountid"),
-                TopCount = 1,
-                Criteria = new FilterExpression()
-            };
-            lookup.Criteria.AddCondition("primarycontactid", ConditionOperator.Equal, accountOrContactId);
-            return service.RetrieveMultiple(lookup).Entities.FirstOrDefault()?.Id ?? accountOrContactId;
-        }
+            ColumnSet = new ColumnSet(false),
+            TopCount = 1,
+            Criteria = new FilterExpression()
+        };
+        contactLookup.Criteria.AddCondition("primarycontactid", ConditionOperator.Equal, accountOrContactId);
+        return service.RetrieveMultiple(contactLookup).Entities.FirstOrDefault()?.Id ?? accountOrContactId;
     }
 
     public OrderSummaryModel GetOrderDetails(Guid orderId)
@@ -836,7 +837,9 @@ public class ProviderOrderRepository : IProviderOrderRepository
             Criteria = new FilterExpression(LogicalOperator.And)
         };
         otherOffers.Criteria.AddCondition("new_informacjawysanadofirmid", ConditionOperator.Equal, orderId);
-        otherOffers.Criteria.AddCondition("new_potwierdzenieprzyjecia", ConditionOperator.Equal, false);
+        var notConfirmed = otherOffers.Criteria.AddFilter(LogicalOperator.Or);
+        notConfirmed.AddCondition("new_potwierdzenieprzyjecia", ConditionOperator.Null);
+        notConfirmed.AddCondition("new_potwierdzenieprzyjecia", ConditionOperator.Equal, false);
         foreach (var offer in service.RetrieveMultiple(otherOffers).Entities)
         {
             offer["statuscode"] = new OptionSetValue(100000000);
