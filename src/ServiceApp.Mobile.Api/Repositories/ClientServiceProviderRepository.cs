@@ -267,7 +267,8 @@ public class ServiceRepository : IServiceRepository
         {
             ColumnSet = new ColumnSet(
                 "accountid", "name", "description", "telephone1", "emailaddress1",
-                "address1_line1", "address1_city", "primarycontactid",
+                "address1_line1", "address1_city", "new_ulica", "new_numerbudynku",
+                "new_kodpocztowy", "new_pastwo", "primarycontactid",
                 "new_obszardzialalnosci", "customertypecode"),
             Criteria = new FilterExpression(LogicalOperator.And)
         };
@@ -347,7 +348,19 @@ public class ServiceRepository : IServiceRepository
                 City = account.GetAttributeValue<string>("address1_city"),
                 Latitude = lat.Value,
                 Longitude = lng.Value,
-                AverageRating = 0
+                AverageRating = 0,
+                Street = account.GetAttributeValue<EntityReference>("new_ulica")?.Name
+                    ?? account.GetAttributeValue<string>("address1_line1"),
+                StreetNr = account.GetAttributeValue<EntityReference>("new_numerbudynku")?.Name,
+                PostalCode = account.GetAttributeValue<EntityReference>("new_kodpocztowy")?.Name,
+                Country = account.GetAttributeValue<EntityReference>("new_pastwo")?.Name,
+                BusinessArea = radiusOption.Value,
+                BusinessAreaValue = providerRadiusKm.ToString(CultureInfo.InvariantCulture) + " km",
+                RatingsNumber = 0,
+                Rating = 0,
+                Lat = lat.Value,
+                Lng = lng.Value,
+                Distance = (int)Math.Round(distanceKm * 1000d, 0)
             });
         }
 
