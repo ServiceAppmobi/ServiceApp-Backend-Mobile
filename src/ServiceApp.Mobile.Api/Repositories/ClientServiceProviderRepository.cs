@@ -376,10 +376,10 @@ public class ClientOrderRepository : IClientOrderRepository
         var numberRef = e.GetAttributeValue<EntityReference>("new_numerbudynku");
         var cityRef = e.GetAttributeValue<EntityReference>("new_miejscowosc");
         var postalRef = e.GetAttributeValue<EntityReference>("new_kodpocztowy");
-        var street = streetRef?.Name ?? e.GetAttributeValue<string>("new_ulica");
+        var street = streetRef?.Name;
         var number = e.GetAttributeValue<string>("new_numer") ?? numberRef?.Name;
-        var city = cityRef?.Name ?? e.GetAttributeValue<string>("new_miejscowosc");
-        var postal = postalRef?.Name ?? e.GetAttributeValue<string>("new_kodpocztowy");
+        var city = cityRef?.Name;
+        var postal = postalRef?.Name;
         var fullAddress = e.GetAttributeValue<string>("new_lokalizacjazgps") ?? e.GetAttributeValue<string>("new_adres");
         var latitude = CrmValueHelpers.ParseCoordinate(e.GetAttributeValue<string>("new_latgeo"));
         var longitude = CrmValueHelpers.ParseCoordinate(e.GetAttributeValue<string>("new_lnggeo"));
@@ -782,7 +782,7 @@ public class ServiceRepository : IServiceRepository
 
         var account = service.Retrieve("account", accountId.Value,
             new ColumnSet("accountid", "name", "description", "primarycontactid", "new_ulica",
-                "new_numerbudynku", "new_miejscowosc", "new_kodpocztowy", "new_panstwo", "new_obszardzialalnosci"));
+                "new_numerbudynku", "new_miejscowo", "new_kodpocztowy", "new_panstwo", "new_obszardzialalnosci"));
         var contact = service.Retrieve("contact", providerId,
             new ColumnSet("new_latgeo", "new_lnggeo", "mobilephone", "emailaddress1", "entityimage"));
         // Provider profile ratings must aggregate orders assigned to this provider account.
@@ -814,12 +814,12 @@ public class ServiceRepository : IServiceRepository
             Phone = contact.GetAttributeValue<string>("mobilephone"),
             Email = contact.GetAttributeValue<string>("emailaddress1"),
             Photo = contact.GetAttributeValue<byte[]>("entityimage") is byte[] imageBytes ? Convert.ToBase64String(imageBytes) : null,
-            Address = $"{street} {number}, {account.GetAttributeValue<EntityReference>("new_miejscowosc")?.Name}".Trim(' ', ','),
+            Address = $"{street} {number}, {account.GetAttributeValue<EntityReference>("new_miejscowo")?.Name}".Trim(' ', ','),
             Street = street,
             StreetNumber = number,
             streetNr = number,
             PostalCode = account.GetAttributeValue<EntityReference>("new_kodpocztowy")?.Name,
-            City = account.GetAttributeValue<EntityReference>("new_miejscowosc")?.Name,
+            City = account.GetAttributeValue<EntityReference>("new_miejscowo")?.Name,
             Country = account.GetAttributeValue<EntityReference>("new_panstwo")?.Name,
             DistanceArea = areaValue,
             businessArea = areaValue ?? 0,
@@ -968,7 +968,7 @@ public class ServiceRepository : IServiceRepository
         {
             ColumnSet = new ColumnSet(
                 "accountid", "name", "description", "primarycontactid",
-                "new_ulica", "new_numerbudynku", "new_kodpocztowy", "new_miejscowosc",
+                "new_ulica", "new_numerbudynku", "new_kodpocztowy", "new_miejscowo",
                 "new_panstwo", "new_obszardzialalnosci"),
             Criteria = new FilterExpression
             {
@@ -1041,7 +1041,7 @@ public class ServiceRepository : IServiceRepository
             var street = account.GetAttributeValue<EntityReference>("new_ulica")?.Name;
             var number = account.GetAttributeValue<EntityReference>("new_numerbudynku")?.Name;
             var postal = account.GetAttributeValue<EntityReference>("new_kodpocztowy")?.Name;
-            var city = account.GetAttributeValue<EntityReference>("new_miejscowosc")?.Name;
+            var city = account.GetAttributeValue<EntityReference>("new_miejscowo")?.Name;
             var averageRating = ratings.Count == 0 ? 0 : ratings.Sum() / ratings.Count;
             results.Add(new ServiceProviderSummaryModel
             {
@@ -1422,8 +1422,7 @@ public class ProviderOrderRepository : IProviderOrderRepository
                 if (distance > radiusKm.Value)
                     continue;
 
-                var city = order.GetAttributeValue<EntityReference>("new_miejscowosc")?.Name
-                    ?? order.GetAttributeValue<string>("new_miejscowosc");
+                var city = order.GetAttributeValue<EntityReference>("new_miejscowosc")?.Name;
                 pins.Add(new OpenRequestMapPin
                 {
                     id = order.Id,

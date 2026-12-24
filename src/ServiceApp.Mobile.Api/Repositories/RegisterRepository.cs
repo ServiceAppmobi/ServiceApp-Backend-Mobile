@@ -238,7 +238,7 @@ public class RegisterRepository : IRegisterRepository
             ["new_nip"] = request.companyNIP ?? request.nip ?? string.Empty,
             ["description"] = request.companyDesc ?? request.description ?? string.Empty
         };
-        if (cityId.HasValue) account["new_miejscowosc"] = new EntityReference("new_miejscowosc", cityId.Value);
+        if (cityId.HasValue) account["new_miejscowo"] = new EntityReference("new_miejscowosc", cityId.Value);
         if (streetId.HasValue) account["new_ulica"] = new EntityReference("new_adres", streetId.Value);
         if (postalId.HasValue) account["new_kodpocztowy"] = new EntityReference("new_kodpocztowy", postalId.Value);
         if (numberId.HasValue) account["new_numerbudynku"] = new EntityReference("new_numerbloku", numberId.Value);
