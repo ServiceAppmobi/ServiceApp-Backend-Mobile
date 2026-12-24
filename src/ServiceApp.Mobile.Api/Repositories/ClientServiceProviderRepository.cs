@@ -422,7 +422,13 @@ public class ServiceRepository : IServiceRepository
             && !string.IsNullOrWhiteSpace(request.Street)
             && !string.IsNullOrWhiteSpace(request.City))
         {
-            var coordinates = ResolveAddressCoordinates(request);
+            var coordinates = ResolveAddressCoordinates(new GetCompaniesModel
+            {
+                Street = request.Street,
+                Number = request.Number,
+                PostalCode = request.PostalCode,
+                City = request.City
+            });
             if (coordinates.HasValue)
             {
                 latitude = coordinates.Value.Latitude;
