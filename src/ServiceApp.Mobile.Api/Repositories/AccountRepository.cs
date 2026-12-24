@@ -84,7 +84,7 @@ public class AccountRepository : IAccountRepository
         if (profile.Email != null) entity["emailaddress1"] = profile.Email;
         if (profile.Phone != null) entity["mobilephone"] = profile.Phone;
         if (!string.IsNullOrWhiteSpace(profile.Street)) entity["new_ulica"] = GetOrCreateLookupReference(service, "new_adres", profile.Street);
-        if (profile.Number != null) entity["new_budynek"] = profile.Number;
+        if (!string.IsNullOrWhiteSpace(profile.Number)) entity["new_budynek"] = GetOrCreateLookupReference(service, "new_numerbudynku", profile.Number);
         if (!string.IsNullOrWhiteSpace(profile.City)) entity["new_miejscowosc"] = GetOrCreateLookupReference(service, "new_miejscowosc", profile.City);
         if (!string.IsNullOrWhiteSpace(profile.PostalCode)) entity["new_kodpocztowy"] = GetOrCreateLookupReference(service, "new_kodpocztowy", profile.PostalCode);
         if (Guid.TryParse(profile.CountryId, out var countryId))
