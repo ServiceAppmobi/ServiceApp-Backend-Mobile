@@ -83,10 +83,10 @@ public class AccountRepository : IAccountRepository
         if (profile.LastName != null) entity["lastname"] = profile.LastName;
         if (profile.Email != null) entity["emailaddress1"] = profile.Email;
         if (profile.Phone != null) entity["mobilephone"] = profile.Phone;
-        if (profile.Street != null) entity["new_ulica"] = profile.Street;
+        if (!string.IsNullOrWhiteSpace(profile.Street)) entity["new_ulica"] = GetOrCreateLookupReference(service, "new_adres", profile.Street);
         if (profile.Number != null) entity["new_budynek"] = profile.Number;
-        if (profile.City != null) entity["new_miejscowosc"] = profile.City;
-        if (profile.PostalCode != null) entity["new_kodpocztowy"] = profile.PostalCode;
+        if (!string.IsNullOrWhiteSpace(profile.City)) entity["new_miejscowosc"] = GetOrCreateLookupReference(service, "new_miejscowosc", profile.City);
+        if (!string.IsNullOrWhiteSpace(profile.PostalCode)) entity["new_kodpocztowy"] = GetOrCreateLookupReference(service, "new_kodpocztowy", profile.PostalCode);
         if (Guid.TryParse(profile.CountryId, out var countryId))
             entity["new_kraj"] = new EntityReference("new_panstwo", countryId);
 
@@ -158,6 +158,26 @@ public class AccountRepository : IAccountRepository
         }, cancellationToken: ct);
 
         return customer.Id;
+    }
+
+    private static EntityReference GetOrCreateLookupReference(IOrganizationService service, string entityName, string name)
+    {
+        var query = new QueryExpression(entityName)
+        {
+            ColumnSet = new ColumnSet("new_name"),
+            TopCount = 1,
+            Criteria = new FilterExpression
+            {
+                Conditions = { new ConditionExpression("new_name", ConditionOperator.Equal, name.Trim()) }
+            }
+        };
+
+        var existing = service.RetrieveMultiple(query).Entities.FirstOrDefault();
+        if (existing != null)
+            return new EntityReference(entityName, existing.Id);
+
+        var created = new Entity(entityName) { ["new_name"] = name.Trim() };
+        return new EntityReference(entityName, service.Create(created));
     }
 
     private static string ReadTextOrLookupName(Entity entity, IOrganizationService service, string attributeName)
