@@ -186,3 +186,11 @@ public class AcceptancePixRequest
     public Guid OrderId { get; set; }
     public string TaxId { get; set; }
 }
+
+
+public class OrderAcceptCostModel
+{
+    public bool Value { get; set; }
+    public string Price { get; set; }
+    public string Currency { get; set; }
+}
