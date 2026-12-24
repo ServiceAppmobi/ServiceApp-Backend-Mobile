@@ -30,7 +30,7 @@ public class ClientController : ApiControllerBase
     {
         var contactId = GetContactId();
         if (!contactId.HasValue) return ErrorResponse(CommonConsts.E501, HttpStatusCode.Unauthorized);
-        return Ok(_clientRepository.GetOrdersByStatus(contactId.Value, 1));
+        return Ok(_clientRepository.GetOrdersByStatus(contactId.Value, 1, accepted: true));
     }
 
     [HttpGet]
@@ -38,7 +38,7 @@ public class ClientController : ApiControllerBase
     {
         var contactId = GetContactId();
         if (!contactId.HasValue) return ErrorResponse(CommonConsts.E501, HttpStatusCode.Unauthorized);
-        return Ok(_clientRepository.GetOrdersByStatus(contactId.Value, 1));
+        return Ok(_clientRepository.GetOrdersByStatus(contactId.Value, 1, accepted: false));
     }
 
     [HttpGet]
@@ -46,7 +46,7 @@ public class ClientController : ApiControllerBase
     {
         var contactId = GetContactId();
         if (!contactId.HasValue) return ErrorResponse(CommonConsts.E501, HttpStatusCode.Unauthorized);
-        return Ok(_clientRepository.GetOrdersByStatus(contactId.Value, 100000000));
+        return Ok(_clientRepository.GetOrdersByStatus(contactId.Value, 100000000, accepted: true));
     }
 
     [HttpPost]
