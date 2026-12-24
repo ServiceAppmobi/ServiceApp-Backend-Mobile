@@ -49,6 +49,12 @@ public class OrderRealizationDateRequest
     public Guid OrderId { get; set; }
     public DateTime? RealizationDate { get; set; }
     public string Description { get; set; }
+
+    [JsonProperty("issueDescription")]
+    public string IssueDescription
+    {
+        set { if (!string.IsNullOrWhiteSpace(value)) Description = value; }
+    }
 }
 
 public class OrderOpinionRequest
