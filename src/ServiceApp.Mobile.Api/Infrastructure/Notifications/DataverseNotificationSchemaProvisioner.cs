@@ -29,6 +29,10 @@ public sealed class DataverseNotificationSchemaProvisioner
     {
         var service = _crmFactory.CreateOrganizationService();
 
+        // Check the existing Contact schema before attempting any custom-table
+        // creation so field mapping is still verified if Dataverse is import-locked.
+        VerifyExistingContactFields(service);
+
         var inbox = EnsureEntity(service, "new_ServiceAppNotification",
             "ServiceApp Notification", "ServiceApp Notifications");
         EnsureString(service, inbox, "new_Title", "Title", 120);
@@ -70,7 +74,6 @@ public sealed class DataverseNotificationSchemaProvisioner
         EnsureLookup(service, campaignContact, "new_Campaign", "Campaign", campaign.LogicalName);
         EnsureLookup(service, campaignContact, "new_Contact", "Contact", "contact");
 
-        VerifyExistingContactFields(service);
         _logger.LogInformation(
             "Dataverse notification schema is ready: {Inbox}, {Campaign}, {CampaignContact}.",
             inbox.LogicalName, campaign.LogicalName, campaignContact.LogicalName);
