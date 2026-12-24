@@ -111,6 +111,6 @@ public class ProviderController : ApiControllerBase
     {
         var accountId = GetAccountId();
         if (!accountId.HasValue) return ErrorResponse(CommonConsts.E501, HttpStatusCode.Unauthorized);
-        return Ok(new { cost = _providerRepository.GetOrderAcceptCost(accountId.Value) });
+        return Ok(_providerRepository.GetOrderAcceptCost(accountId.Value));
     }
 }
