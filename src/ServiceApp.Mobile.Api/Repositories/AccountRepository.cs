@@ -36,7 +36,7 @@ public class AccountRepository : IAccountRepository
     {
         var service = _crmFactory.CreateOrganizationService();
         var entity = service.Retrieve("contact", contactId, new ColumnSet(true));
-        var profile = MapContact(entity);
+        var profile = MapContact(entity, service);
         var countryRef = entity.GetAttributeValue<EntityReference>("new_kraj");
         if (countryRef != null)
         {
@@ -70,7 +70,7 @@ public class AccountRepository : IAccountRepository
         };
 
         var entity = service.RetrieveMultiple(query).Entities.FirstOrDefault();
-        return entity != null ? MapContact(entity) : null;
+        return entity != null ? MapContact(entity, service) : null;
     }
 
     public BaseOperationResult UpdateUserData(Guid contactId, UserProfileExtend profile, CultureInfo culture)
@@ -160,14 +160,34 @@ public class AccountRepository : IAccountRepository
         return customer.Id;
     }
 
-    private static UserProfileExtend MapContact(Entity entity)
+    private static string ReadTextOrLookupName(Entity entity, IOrganizationService service, string attributeName)
+    {
+        if (!entity.Attributes.TryGetValue(attributeName, out var value) || value == null)
+            return null;
+
+        if (value is string text)
+            return text;
+
+        if (value is not EntityReference reference)
+            return null;
+
+        if (!string.IsNullOrWhiteSpace(reference.Name))
+            return reference.Name;
+
+        var related = service.Retrieve(reference.LogicalName, reference.Id, new ColumnSet(true));
+        return related.GetAttributeValue<string>("new_name")
+            ?? related.GetAttributeValue<string>("name")
+            ?? related.GetAttributeValue<string>("fullname");
+    }
+
+    private static UserProfileExtend MapContact(Entity entity, IOrganizationService service)
     {
         var imageBytes = entity.GetAttributeValue<byte[]>("entityimage");
         var firstName = entity.GetAttributeValue<string>("firstname");
-        var street = entity.GetAttributeValue<string>("new_ulica");
+        var street = ReadTextOrLookupName(entity, service, "new_ulica");
         var number = entity.GetAttributeValue<string>("new_budynek");
-        var city = entity.GetAttributeValue<string>("new_miejscowosc");
-        var postal = entity.GetAttributeValue<string>("new_kodpocztowy");
+        var city = ReadTextOrLookupName(entity, service, "new_miejscowosc");
+        var postal = ReadTextOrLookupName(entity, service, "new_kodpocztowy");
         var accountTypeVal = entity.GetAttributeValue<OptionSetValue>("new_stanowisko")?.Value;
 
         return new UserProfileExtend
