@@ -372,8 +372,7 @@ public class ServiceRepository : IServiceRepository
     public OrderSummaryModel GetServiceRequest(Guid orderId)
     {
         var service = _crmFactory.CreateOrganizationService();
-        var entity = service.Retrieve("new_zlecenieuslugi", orderId,
-            new ColumnSet("new_zlecenieuslugiid", "new_name", "new_opis", "new_adres", "createdon", "new_datarealizacji", "statuscode", "new_poziomzadowolenia", "new_opinia", "new_oplacone"));
+        var entity = service.Retrieve("new_zlecenieuslugi", orderId, new ColumnSet(true));
         return ClientOrderRepository.HydrateOrderDetails(service, new[] { entity }).FirstOrDefault();
     }
 
@@ -388,20 +387,27 @@ public class ServiceRepository : IServiceRepository
     public List<OrderSummaryModel> GetServiceProviderOpinions(Guid providerId)
     {
         var service = _crmFactory.CreateOrganizationService();
-        var query = new QueryExpression("new_zlecenieuslugi")
+        var opinions = new QueryExpression("new_opiniaklienta")
         {
-            ColumnSet = new ColumnSet("new_zlecenieuslugiid", "new_name", "new_opis", "createdon", "new_poziomzadowolenia", "new_opinia"),
-            Criteria = new FilterExpression
-            {
-                Conditions =
-                {
-                    new ConditionExpression("new_uslugodawca", ConditionOperator.Equal, providerId),
-                    new ConditionExpression("new_poziomzadowolenia", ConditionOperator.NotNull)
-                }
-            }
+            ColumnSet = new ColumnSet("new_zlecenieuslugi"),
+            Criteria = new FilterExpression()
         };
-        query.AddOrder("createdon", OrderType.Descending);
-        return service.RetrieveMultiple(query).Entities.Select(ClientOrderRepository.MapOrder).ToList();
+        var orderLink = opinions.AddLink("new_zlecenieuslugi", "new_zlecenieuslugi", "new_zlecenieuslugiid", JoinOperator.Inner);
+        orderLink.LinkCriteria.AddCondition("new_firmaprzyjmujacazlecenie", ConditionOperator.Equal, providerId);
+
+        var orderIds = service.RetrieveMultiple(opinions).Entities
+            .Select(x => x.GetAttributeValue<EntityReference>("new_zlecenieuslugi")?.Id)
+            .Where(x => x.HasValue).Select(x => x.Value).Distinct().ToArray();
+        if (orderIds.Length == 0) return new List<OrderSummaryModel>();
+
+        var orders = new QueryExpression("new_zlecenieuslugi")
+        {
+            ColumnSet = new ColumnSet(true),
+            Criteria = new FilterExpression()
+        };
+        orders.Criteria.AddCondition("new_zlecenieuslugiid", ConditionOperator.In, orderIds.Cast<object>().ToArray());
+        orders.AddOrder("createdon", OrderType.Descending);
+        return ClientOrderRepository.HydrateOrderDetails(service, service.RetrieveMultiple(orders).Entities);
     }
 
     public List<ServiceProviderSummaryModel> GetServiceProviders(Guid contactId, GetCompaniesModel request)
