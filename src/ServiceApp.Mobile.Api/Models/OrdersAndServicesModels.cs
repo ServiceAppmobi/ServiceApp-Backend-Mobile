@@ -1,3 +1,6 @@
+using System.Globalization;
+using System.Text.Json.Serialization;
+
 namespace RoyalApps.Areas.API.Models;
 
 public class OrderSummaryModel
