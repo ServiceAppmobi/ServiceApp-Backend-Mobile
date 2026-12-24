@@ -84,7 +84,7 @@ public class AccountRepository : IAccountRepository
         if (profile.Email != null) entity["emailaddress1"] = profile.Email;
         if (profile.Phone != null) entity["mobilephone"] = profile.Phone;
         if (!string.IsNullOrWhiteSpace(profile.Street)) entity["new_ulica"] = GetOrCreateLookupReference(service, "new_adres", profile.Street);
-        if (profile.Number != null) entity["new_budynek"] = profile.Number;
+        if (!string.IsNullOrWhiteSpace(profile.Number)) entity["new_budynek"] = GetOrCreateLookupReference(service, "new_numerbudynku", profile.Number);
         if (!string.IsNullOrWhiteSpace(profile.City)) entity["new_miejscowosc"] = GetOrCreateLookupReference(service, "new_miejscowosc", profile.City);
         if (!string.IsNullOrWhiteSpace(profile.PostalCode)) entity["new_kodpocztowy"] = GetOrCreateLookupReference(service, "new_kodpocztowy", profile.PostalCode);
         if (Guid.TryParse(profile.CountryId, out var countryId))
@@ -200,12 +200,26 @@ public class AccountRepository : IAccountRepository
             ?? related.GetAttributeValue<string>("fullname");
     }
 
+    private static double? ReadNumber(Entity entity, string attributeName)
+    {
+        if (!entity.Attributes.TryGetValue(attributeName, out var raw) || raw == null) return null;
+        if (raw is double d) return d;
+        if (raw is decimal m) return (double)m;
+        if (raw is int i) return i;
+        if (raw is long l) return l;
+        var text = Convert.ToString(raw, CultureInfo.InvariantCulture)?.Trim();
+        if (string.IsNullOrWhiteSpace(text)) return null;
+        text = text.Replace(',', '.');
+        return double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out var value)
+            ? value : (double?)null;
+    }
+
     private static UserProfileExtend MapContact(Entity entity, IOrganizationService service)
     {
         var imageBytes = entity.GetAttributeValue<byte[]>("entityimage");
         var firstName = entity.GetAttributeValue<string>("firstname");
         var street = ReadTextOrLookupName(entity, service, "new_ulica");
-        var number = entity.GetAttributeValue<string>("new_budynek");
+        var number = ReadTextOrLookupName(entity, service, "new_budynek");
         var city = ReadTextOrLookupName(entity, service, "new_miejscowosc");
         var postal = ReadTextOrLookupName(entity, service, "new_kodpocztowy");
         var accountTypeVal = entity.GetAttributeValue<OptionSetValue>("new_stanowisko")?.Value;
@@ -228,8 +242,8 @@ public class AccountRepository : IAccountRepository
             PostalCode = postal,
             AccountType = accountTypeVal?.ToString(),
             AccountTypeId = accountTypeVal,
-            Lat = entity.GetAttributeValue<double?>("new_latgeo"),
-            Lng = entity.GetAttributeValue<double?>("new_lnggeo"),
+            Lat = ReadNumber(entity, "new_latgeo"),
+            Lng = ReadNumber(entity, "new_lnggeo"),
             PhotoBase64 = imageBytes != null ? Convert.ToBase64String(imageBytes) : null
         };
     }

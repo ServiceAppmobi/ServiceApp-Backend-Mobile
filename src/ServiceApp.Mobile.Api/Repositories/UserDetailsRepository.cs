@@ -33,7 +33,7 @@ public class UserDetailsRepository : IUserDetailsRepository
 
         using var conn = new SqlConnection(cs);
         const string sql = @"
-            SELECT TOP 1 userid AS UserId, useridcrm AS UserIdCrm, accountidcrm AS AccountIdCrm
+            SELECT TOP 1 userid AS UserId, useridcrm AS UserIdCrm
             FROM AspNetUserDetails
             WHERE userid = @UserId";
         return conn.QuerySingleOrDefault<AspNetUserDetails>(sql, new { UserId = userId });
