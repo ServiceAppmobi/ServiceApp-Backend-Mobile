@@ -36,6 +36,7 @@ public class OrderSummaryModel
     public double? lng { get; set; }
     public bool paymentStarted { get; set; }
     public bool isPaymentRequired { get; set; }
+    public string distanceToCustomer { get; set; }
 }
 
 public class OrderRequestBase
