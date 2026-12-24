@@ -290,7 +290,12 @@ public class ServiceRepository : IServiceRepository
             [100000004] = 20d,
             [100000005] = 50d,
             [100000006] = 100d,
-            [100000007] = 200d
+            [100000007] = 200d,
+            [100000008] = 500d,
+            [100000009] = 1000d,
+            [100000010] = 2000d,
+            [100000011] = 5000d,
+            [100000012] = 10000d
         };
 
         var originLat = request.Latitude.Value;
