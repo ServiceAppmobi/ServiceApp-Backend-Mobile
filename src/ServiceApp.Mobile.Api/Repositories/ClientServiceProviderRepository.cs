@@ -646,6 +646,7 @@ public class ProviderOrderRepository : IProviderOrderRepository
     public List<OrderSummaryModel> GetProviderOrders(Guid accountId, int statusCode)
     {
         var service = _crmFactory.CreateOrganizationService();
+        accountId = ResolveProviderAccountId(service, accountId);
         var query = new QueryExpression("new_zlecenieuslugi")
         {
             ColumnSet = new ColumnSet(true),
@@ -663,6 +664,7 @@ public class ProviderOrderRepository : IProviderOrderRepository
     public List<OrderSummaryModel> GetPendingProviderOrders(Guid accountId)
     {
         var service = _crmFactory.CreateOrganizationService();
+        accountId = ResolveProviderAccountId(service, accountId);
         var query = new QueryExpression("new_zlecenieuslugi")
         {
             ColumnSet = new ColumnSet(true),
@@ -690,6 +692,27 @@ public class ProviderOrderRepository : IProviderOrderRepository
         return ClientOrderRepository.HydrateOrderDetails(service, service.RetrieveMultiple(query).Entities);
     }
 
+    private static Guid ResolveProviderAccountId(IOrganizationService service, Guid accountOrContactId)
+    {
+        if (accountOrContactId == Guid.Empty) return accountOrContactId;
+        try
+        {
+            service.Retrieve("account", accountOrContactId, new ColumnSet("accountid"));
+            return accountOrContactId;
+        }
+        catch
+        {
+            var lookup = new QueryExpression("account")
+            {
+                ColumnSet = new ColumnSet("accountid"),
+                TopCount = 1,
+                Criteria = new FilterExpression()
+            };
+            lookup.Criteria.AddCondition("primarycontactid", ConditionOperator.Equal, accountOrContactId);
+            return service.RetrieveMultiple(lookup).Entities.FirstOrDefault()?.Id ?? accountOrContactId;
+        }
+    }
+
     public OrderSummaryModel GetOrderDetails(Guid orderId)
     {
         var service = _crmFactory.CreateOrganizationService();
@@ -700,6 +723,7 @@ public class ProviderOrderRepository : IProviderOrderRepository
     public BaseOperationResult AcceptOrder(Guid accountId, Guid orderId)
     {
         var service = _crmFactory.CreateOrganizationService();
+        accountId = ResolveProviderAccountId(service, accountId);
         var dispatchQuery = new QueryExpression("new_z")
         {
             ColumnSet = new ColumnSet("new_potwierdzenieprzyjecia", "statuscode"),
@@ -751,6 +775,7 @@ public class ProviderOrderRepository : IProviderOrderRepository
     public BaseOperationResult RejectOrder(Guid accountId, Guid orderId)
     {
         var service = _crmFactory.CreateOrganizationService();
+        accountId = ResolveProviderAccountId(service, accountId);
         var dispatchQuery = new QueryExpression("new_z")
         {
             ColumnSet = new ColumnSet("new_zid", "statuscode"),
