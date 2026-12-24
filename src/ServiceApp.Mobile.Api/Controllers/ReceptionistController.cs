@@ -414,6 +414,11 @@ public class ReceptionistController : ApiControllerBase
             }, cancellationToken: ct);
             subscription = null;
         }
+        else if (subscription != null)
+        {
+            // A cancelled, expired or unpaid subscription cannot be reused for a new purchase.
+            subscription = null;
+        }
 
         if (subscription == null)
         {
