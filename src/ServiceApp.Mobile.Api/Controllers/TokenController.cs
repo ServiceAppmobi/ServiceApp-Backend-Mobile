@@ -26,6 +26,21 @@ public class TokenController : ControllerBase
         _logger = logger;
     }
 
+    private static string? ReadJsonString(JsonElement element, string propertyName)
+    {
+        if (element.ValueKind != JsonValueKind.Object)
+            return null;
+
+        foreach (var property in element.EnumerateObject())
+        {
+            if (string.Equals(property.Name, propertyName, StringComparison.OrdinalIgnoreCase)
+                && property.Value.ValueKind == JsonValueKind.String)
+                return property.Value.GetString();
+        }
+
+        return null;
+    }
+
     [HttpPost("/Token")]
     [HttpPost("/api/Account/Token")]
     public async Task<IActionResult> IssueToken(CancellationToken ct)
@@ -43,10 +58,11 @@ public class TokenController : ControllerBase
         }
         else if (Request.ContentType?.StartsWith("application/json", StringComparison.OrdinalIgnoreCase) == true)
         {
-            var request = await JsonSerializer.DeserializeAsync<TokenRequest>(Request.Body,
-                new JsonSerializerOptions(JsonSerializerDefaults.Web) { PropertyNameCaseInsensitive = true }, ct);
-            userName = request?.UserName;
-            password = request?.Password;
+            using var document = await JsonDocument.ParseAsync(Request.Body, cancellationToken: ct);
+            userName = ReadJsonString(document.RootElement, "userName")
+                ?? ReadJsonString(document.RootElement, "username")
+                ?? ReadJsonString(document.RootElement, "email");
+            password = ReadJsonString(document.RootElement, "password");
         }
         else
         {
