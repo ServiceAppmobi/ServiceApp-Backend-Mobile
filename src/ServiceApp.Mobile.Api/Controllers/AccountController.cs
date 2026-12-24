@@ -17,6 +17,7 @@ public class AccountController : ApiControllerBase
     private readonly IUserDetailsRepository _userDetailsRepository;
     private readonly ILegacyIdentityService _identityService;
     private readonly IHomeAccountLookupRepository _homeRepository;
+    private readonly IRealEstateRepository _realEstateRepository;
     private readonly IOAuthTokenService _tokenService;
 
     public AccountController(
@@ -24,12 +25,14 @@ public class AccountController : ApiControllerBase
         IUserDetailsRepository userDetailsRepository,
         ILegacyIdentityService identityService,
         IHomeAccountLookupRepository homeRepository,
+        IRealEstateRepository realEstateRepository,
         IOAuthTokenService tokenService)
     {
         _accountRepository = accountRepository;
         _userDetailsRepository = userDetailsRepository;
         _identityService = identityService;
         _homeRepository = homeRepository;
+        _realEstateRepository = realEstateRepository;
         _tokenService = tokenService;
     }
 
@@ -51,6 +54,18 @@ public class AccountController : ApiControllerBase
 
         var profile = _accountRepository.GetUserData(contactId, Culture);
         return Ok(profile);
+    }
+
+    [HttpGet]
+    [ApiAuthorize]
+    [Route("/api/Account/GetApartmentsList")]
+    public IActionResult GetApartmentsList()
+    {
+        var userDetail = _userDetailsRepository.GetByUserId(UserId);
+        if (userDetail == null || !Guid.TryParse(userDetail.UserIdCrm, out var contactId))
+            return ErrorResponse(CommonConsts.E501, HttpStatusCode.Unauthorized);
+
+        return Ok(_realEstateRepository.GetApartmentsList(contactId));
     }
 
     [HttpGet]
