@@ -242,8 +242,8 @@ public class ServiceRepository : IServiceRepository
                 // "My address" is the authenticated CRM contact's saved address.
                 var contact = service.Retrieve("contact", contactId,
                     new ColumnSet("new_latgeo", "new_lnggeo"));
-                request.Latitude = contact.GetAttributeValue<double?>("new_latgeo");
-                request.Longitude = contact.GetAttributeValue<double?>("new_lnggeo");
+                request.Latitude = ReadCoordinate(contact, "new_latgeo");
+                request.Longitude = ReadCoordinate(contact, "new_lnggeo");
             }
             else if (string.Equals(request.PlaceType, "100000000", StringComparison.Ordinal))
             {
@@ -319,8 +319,8 @@ public class ServiceRepository : IServiceRepository
                 continue;
             }
 
-            var lat = contact.GetAttributeValue<double?>("new_latgeo");
-            var lng = contact.GetAttributeValue<double?>("new_lnggeo");
+            var lat = ReadCoordinate(contact, "new_latgeo");
+            var lng = ReadCoordinate(contact, "new_lnggeo");
             if (!lat.HasValue || !lng.HasValue
                 || lat.Value < -90 || lat.Value > 90
                 || lng.Value < -180 || lng.Value > 180)
@@ -404,6 +404,26 @@ public class ServiceRepository : IServiceRepository
         {
             return null;
         }
+    }
+
+    private static double? ReadCoordinate(Entity entity, string attributeName)
+    {
+        if (entity == null || !entity.Attributes.TryGetValue(attributeName, out var raw) || raw == null)
+            return null;
+
+        if (raw is double doubleValue) return doubleValue;
+        if (raw is decimal decimalValue) return (double)decimalValue;
+        if (raw is int intValue) return intValue;
+        if (raw is long longValue) return longValue;
+
+        var text = Convert.ToString(raw, CultureInfo.InvariantCulture)?.Trim();
+        if (string.IsNullOrWhiteSpace(text)) return null;
+
+        // CRM values in older records may be stored as strings using either
+        // decimal separator. Coordinates never use a thousands separator.
+        text = text.Replace(',', '.');
+        return double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out var parsed)
+            ? parsed : (double?)null;
     }
 
     private static double DistanceKm(double latitude1, double longitude1, double latitude2, double longitude2)
