@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Newtonsoft.Json.Linq;
 using RoyalApps.Areas.api.Receptionist;
 
 namespace RoyalApps.Areas.API;
@@ -68,7 +69,8 @@ public class ReceptionistController : ApiControllerBase
             tenant.PaymentFailed = true;
             tenant.CancelAtPeriodEnd = false;
         }
-        else if (string.Equals(subscription.Status, "past_due", StringComparison.OrdinalIgnoreCase))
+        else if (string.Equals(subscription.Status, "past_due", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(subscription.Status, "paused", StringComparison.OrdinalIgnoreCase))
         {
             tenant.PaymentFailed = true;
         }
@@ -622,6 +624,7 @@ public class ReceptionistController : ApiControllerBase
     }
 
     [HttpPost]
+    [Route("/api/billing/stripe-webhook")]
     [Route("/api/billing/webhook")]
     public async Task<IActionResult> StripeWebhook(CancellationToken ct)
     {
@@ -636,22 +639,37 @@ public class ReceptionistController : ApiControllerBase
         using (var reader = new StreamReader(Request.Body))
             payload = await reader.ReadToEndAsync(ct);
 
-        Stripe.Event stripeEvent;
+        JObject eventPayload;
         try
         {
-            stripeEvent = Stripe.EventUtility.ConstructEvent(
-                payload, Request.Headers["Stripe-Signature"].ToString(), webhookSecret);
+            // The existing Stripe endpoint is pinned to a newer API version than
+            // this Stripe.net package. Verify the signature, but read only stable
+            // event IDs from the raw payload and retrieve the current Subscription
+            // from Stripe using the server SDK's pinned API version.
+            Stripe.EventUtility.ConstructEvent(
+                payload, Request.Headers["Stripe-Signature"].ToString(), webhookSecret,
+                throwOnApiVersionMismatch: false);
+            eventPayload = JObject.Parse(payload);
         }
         catch (Exception)
         {
             return BadRequest(new { error = "Invalid Stripe webhook signature or payload." });
         }
 
-        var subscriptionId = (stripeEvent.Data?.Object as Stripe.Subscription)?.Id;
-        if (string.IsNullOrWhiteSpace(subscriptionId)
-            && (stripeEvent.Type == "invoice.paid" || stripeEvent.Type == "invoice.payment_failed"))
+        var eventType = (string)eventPayload["type"];
+        var eventObject = eventPayload["data"]?["object"];
+        string subscriptionId = null;
+        if (eventType != null && eventType.StartsWith("customer.subscription.", StringComparison.OrdinalIgnoreCase))
         {
-            subscriptionId = (stripeEvent.Data?.Object as Stripe.Invoice)?.SubscriptionId;
+            subscriptionId = (string)eventObject?["id"];
+        }
+        else if (eventType == "invoice.paid" || eventType == "invoice.payment_failed")
+        {
+            var subscriptionToken = eventObject?["parent"]?["subscription_details"]?["subscription"];
+            if (subscriptionToken?.Type == JTokenType.Object)
+                subscriptionId = (string)subscriptionToken["id"];
+            else
+                subscriptionId = (string)subscriptionToken ?? (string)eventObject?["subscription"];
         }
 
         if (!string.IsNullOrWhiteSpace(subscriptionId))
