@@ -334,7 +334,7 @@ public class ServiceRepository : IServiceRepository
             {
                 // The established mobile contract identifies providers by CRM
                 // primary contact; the service-provider record itself is account.
-                Id = primaryContact.Id,
+                Id = account.Id,
                 Name = account.GetAttributeValue<string>("name"),
                 Description = account.GetAttributeValue<string>("description"),
                 Phone = account.GetAttributeValue<string>("telephone1"),
