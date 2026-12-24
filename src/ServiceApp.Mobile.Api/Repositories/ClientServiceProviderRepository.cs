@@ -115,7 +115,21 @@ public class ClientOrderRepository : IClientOrderRepository
         if (paymentContactId.HasValue)
         {
             var feeContact = service.Retrieve("contact", paymentContactId.Value,
-                new ColumnSet("new_oplatazaprzyjeciezlecenia"));
+                new ColumnSet("new_oplatazaprzyjeciezlecenia", "new_latgeo", "new_lnggeo"));
+            var providerLatitude = ReadNumber(feeContact, "new_latgeo");
+            var providerLongitude = ReadNumber(feeContact, "new_lnggeo");
+            if (providerLatitude.HasValue && providerLongitude.HasValue)
+            {
+                foreach (var order in orders)
+                {
+                    if (order.lat.HasValue && order.lng.HasValue)
+                    {
+                        var distance = DistanceKm(providerLatitude.Value, providerLongitude.Value, order.lat.Value, order.lng.Value);
+                        order.distanceToCustomer = distance.ToString("0.#", CultureInfo.InvariantCulture) + " km";
+                    }
+                }
+            }
+
             var paymentRequired = feeContact.GetAttributeValue<bool?>("new_oplatazaprzyjeciezlecenia") == true;
             if (paymentRequired)
             {
@@ -197,6 +211,17 @@ public class ClientOrderRepository : IClientOrderRepository
             }
         }
         return orders;
+    }
+
+    private static double DistanceKm(double latitude1, double longitude1, double latitude2, double longitude2)
+    {
+        const double earthRadiusKm = 6371.0088;
+        var dLat = (latitude2 - latitude1) * Math.PI / 180d;
+        var dLng = (longitude2 - longitude1) * Math.PI / 180d;
+        var a = Math.Pow(Math.Sin(dLat / 2d), 2d)
+            + Math.Cos(latitude1 * Math.PI / 180d) * Math.Cos(latitude2 * Math.PI / 180d)
+            * Math.Pow(Math.Sin(dLng / 2d), 2d);
+        return earthRadiusKm * 2d * Math.Atan2(Math.Sqrt(a), Math.Sqrt(1d - a));
     }
 
     private static double? ReadNumber(Entity entity, string field)
