@@ -592,7 +592,9 @@ public class PaymentController : ApiControllerBase
             return ErrorResponse(CommonConsts.E560, HttpStatusCode.BadRequest);
 
         var area = _accountRepository.GetServiceArea(providerId);
-        var radiusKm = request.RadiusKm > 0 ? request.RadiusKm : area?.radiusKm ?? area?.distance ?? 10d;
+        // The provider's saved service area on the user profile is authoritative;
+        // the client-supplied radius is only a fallback when no area is configured.
+        var radiusKm = area?.radiusKm ?? area?.distance ?? (request.RadiusKm > 0 ? request.RadiusKm : 10d);
         if (!double.IsFinite(radiusKm) || radiusKm <= 0 || radiusKm > 1000)
             return ErrorResponse(CommonConsts.E502, HttpStatusCode.BadRequest);
 
@@ -1195,7 +1197,9 @@ public class PaymentController : ApiControllerBase
             return ErrorResponse(CommonConsts.E502, HttpStatusCode.BadRequest);
 
         var serviceArea = _accountRepository.GetServiceArea(contactId);
-        var resolvedRadius = radius ?? serviceArea?.radiusKm ?? serviceArea?.distance ?? 10d;
+        // Profile service area wins over any client-supplied radius so the
+        // promotion reach always matches the value saved on the user profile.
+        var resolvedRadius = serviceArea?.radiusKm ?? serviceArea?.distance ?? (radius > 0 ? radius.Value : 10d);
         if (!double.IsFinite(resolvedRadius) || resolvedRadius <= 0 || resolvedRadius > 1000)
             return ErrorResponse(CommonConsts.E502, HttpStatusCode.BadRequest);
 
