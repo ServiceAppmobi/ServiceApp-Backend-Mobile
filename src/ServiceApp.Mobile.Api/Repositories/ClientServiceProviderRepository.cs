@@ -38,7 +38,7 @@ public interface IProviderOrderRepository
     BaseOperationResult AcceptOrder(Guid accountId, Guid orderId);
     BaseOperationResult RejectOrder(Guid accountId, Guid orderId);
     BaseOperationResult MarkOrderAsPaid(Guid orderId);
-    decimal GetOrderAcceptCost(Guid accountId);
+    OrderAcceptCostModel GetOrderAcceptCost(Guid accountId);
 }
 
 public class ClientOrderRepository : IClientOrderRepository
@@ -906,5 +906,43 @@ public class ProviderOrderRepository : IProviderOrderRepository
         return new BaseOperationResult(true);
     }
 
-    public decimal GetOrderAcceptCost(Guid accountId) => 0m;
+    public OrderAcceptCostModel GetOrderAcceptCost(Guid accountId)
+    {
+        var service = _crmFactory.CreateOrganizationService();
+        accountId = ResolveProviderAccountId(service, accountId);
+        var account = service.Retrieve("account", accountId, new ColumnSet("new_cennik"));
+        var priceList = account.GetAttributeValue<EntityReference>("new_cennik");
+        if (priceList == null) return new OrderAcceptCostModel { Value = false };
+
+        var query = new QueryExpression("productpricelevel")
+        {
+            ColumnSet = new ColumnSet("amount"),
+            TopCount = 1,
+            Criteria = new FilterExpression()
+        };
+        query.Criteria.AddCondition("pricelevelid", ConditionOperator.Equal, priceList.Id);
+
+        var product = query.AddLink("product", "productid", "productid", JoinOperator.Inner);
+        product.EntityAlias = "product";
+        product.Columns = new ColumnSet("name");
+        product.LinkCriteria.AddCondition("name", ConditionOperator.Equal, "Akceptacja zlecenia usługi");
+
+        var currency = query.AddLink("transactioncurrency", "transactioncurrencyid", "transactioncurrencyid", JoinOperator.Inner);
+        currency.EntityAlias = "currency";
+        currency.Columns = new ColumnSet("isocurrencycode");
+
+        var row = service.RetrieveMultiple(query).Entities.FirstOrDefault();
+        var amount = row?.GetAttributeValue<Money>("amount")?.Value;
+        var currencyCode = row?.GetAttributeValue<AliasedValue>("currency.isocurrencycode")?.Value as string;
+        if (!amount.HasValue || string.IsNullOrWhiteSpace(currencyCode))
+            return new OrderAcceptCostModel { Value = false };
+
+        return new OrderAcceptCostModel
+        {
+            Value = true,
+            // The legacy endpoint exposes the amount in minor currency units.
+            Price = (Math.Round(amount.Value, 2) * 100m).ToString("0.##", CultureInfo.InvariantCulture),
+            Currency = currencyCode
+        };
+    }
 }
