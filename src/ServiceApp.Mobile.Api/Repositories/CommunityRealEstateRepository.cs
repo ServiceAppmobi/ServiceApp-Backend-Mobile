@@ -18,6 +18,7 @@ public interface ICommunityRepository
 
 public interface IRealEstateRepository
 {
+    List<object> GetApartmentsList(Guid contactId);
     List<object> GetRealEstates(Guid contactId);
 }
 
@@ -30,15 +31,15 @@ public class CommunityRepository : ICommunityRepository
     public bool CheckIfCommunityMember(Guid contactId)
     {
         var service = _crmFactory.CreateOrganizationService();
-        var entity = service.Retrieve("contact", contactId, new ColumnSet("parentcustomerid"));
-        return entity.Contains("parentcustomerid") && entity["parentcustomerid"] != null;
+        return GetCommunityAccountReference(service, contactId) != null;
     }
 
     public object GetContactDetails(Guid contactId)
     {
         var service = _crmFactory.CreateOrganizationService();
         var entity = service.Retrieve("contact", contactId,
-            new ColumnSet("contactid", "firstname", "lastname", "emailaddress1", "mobilephone", "parentcustomerid"));
+            new ColumnSet("contactid", "firstname", "lastname", "emailaddress1", "mobilephone"));
+        var community = GetCommunityAccountReference(service, contactId);
         return new
         {
             id = entity.Id,
@@ -46,8 +47,34 @@ public class CommunityRepository : ICommunityRepository
             lastName = entity.GetAttributeValue<string>("lastname"),
             email = entity.GetAttributeValue<string>("emailaddress1"),
             phone = entity.GetAttributeValue<string>("mobilephone"),
-            communityId = entity.GetAttributeValue<EntityReference>("parentcustomerid")?.Id
+            communityId = community?.Id
         };
+    }
+
+    private static EntityReference GetCommunityAccountReference(IOrganizationService service, Guid contactId)
+    {
+        var contact = service.Retrieve("contact", contactId, new ColumnSet("parentcustomerid"));
+        var parent = contact.GetAttributeValue<EntityReference>("parentcustomerid");
+        if (parent != null && string.Equals(parent.LogicalName, "account", StringComparison.OrdinalIgnoreCase))
+            return parent;
+
+        // Residents can be linked to a managed community through an apartment
+        // even when Contact.ParentCustomerId is empty.
+        var query = new QueryExpression("new_lokal")
+        {
+            ColumnSet = new ColumnSet("new_Wsplnota"),
+            Criteria = new FilterExpression(LogicalOperator.Or)
+        };
+        query.Criteria.AddCondition("new_Najemca1", ConditionOperator.Equal, contactId);
+        query.Criteria.AddCondition("new_wasciciel", ConditionOperator.Equal, contactId);
+        query.Criteria.AddCondition("new_wlasciciel2", ConditionOperator.Equal, contactId);
+        query.AddOrder("new_name", OrderType.Ascending);
+
+        var apartment = service.RetrieveMultiple(query).Entities.FirstOrDefault();
+        var community = apartment?.GetAttributeValue<EntityReference>("new_Wsplnota");
+        return community != null && string.Equals(community.LogicalName, "account", StringComparison.OrdinalIgnoreCase)
+            ? community
+            : null;
     }
 
     public List<object> GetCommunityBoardMembers(Guid contactId) => new();
@@ -96,23 +123,26 @@ public class RealEstateRepository : IRealEstateRepository
 
     public RealEstateRepository(ICrmClientFactory crmFactory) => _crmFactory = crmFactory;
 
-    public List<object> GetRealEstates(Guid contactId)
+    public List<object> GetApartmentsList(Guid contactId)
     {
         var service = _crmFactory.CreateOrganizationService();
-        var query = new QueryExpression("new_lokale")
+        var query = new QueryExpression("new_lokal")
         {
-            ColumnSet = new ColumnSet("new_lokaleid", "new_name", "new_adres"),
-            Criteria = new FilterExpression
-            {
-                Conditions = { new ConditionExpression("new_kontakt", ConditionOperator.Equal, contactId) }
-            }
+            ColumnSet = new ColumnSet("new_lokalid", "new_name", "new_Najemca1", "new_wasciciel", "new_wlasciciel2"),
+            Criteria = new FilterExpression(LogicalOperator.Or)
         };
+        query.Criteria.AddCondition("new_Najemca1", ConditionOperator.Equal, contactId);
+        query.Criteria.AddCondition("new_wasciciel", ConditionOperator.Equal, contactId);
+        query.Criteria.AddCondition("new_wlasciciel2", ConditionOperator.Equal, contactId);
+        query.AddOrder("new_name", OrderType.Ascending);
 
         return service.RetrieveMultiple(query).Entities.Select(e => (object)new
         {
-            id = e.Id,
+            id = e.Id.ToString(),
             name = e.GetAttributeValue<string>("new_name"),
-            address = e.GetAttributeValue<string>("new_adres")
+            role = e.GetAttributeValue<EntityReference>("new_Najemca1")?.Id == contactId ? "Tenant" : "Owner"
         }).ToList();
     }
+
+    public List<object> GetRealEstates(Guid contactId) => GetApartmentsList(contactId);
 }
