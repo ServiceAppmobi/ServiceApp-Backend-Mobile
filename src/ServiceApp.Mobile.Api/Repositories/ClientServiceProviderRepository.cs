@@ -79,7 +79,7 @@ public class ClientOrderRepository : IClientOrderRepository
         return HydrateOrderDetails(service, service.RetrieveMultiple(query).Entities);
     }
 
-    internal static List<OrderSummaryModel> HydrateOrderDetails(IOrganizationService service, IEnumerable<Entity> entities)
+    internal static List<OrderSummaryModel> HydrateOrderDetails(IOrganizationService service, IEnumerable<Entity> entities, Guid? paymentContactId = null)
     {
         var rows = entities?.ToList() ?? new List<Entity>();
         if (rows.Count == 0) return new List<OrderSummaryModel>();
@@ -107,33 +107,38 @@ public class ClientOrderRepository : IClientOrderRepository
                 orders[i].lng = ReadNumber(client, "new_lnggeo");
             }
 
-            // The legacy provider response calculated the acceptance fee from
-            // the provider contact's fee switch AND the order country's service fee.
-            var countryIds = rows.Select(x => x.GetAttributeValue<EntityReference>("new_panstwo")?.Id)
-                .Where(x => x.HasValue).Select(x => x.Value).Distinct().ToArray();
-            var countriesWithFee = new HashSet<Guid>();
-            if (countryIds.Length > 0)
+
+        }
+
+        // Legacy provider pending responses calculate the acceptance fee
+        // from the provider contact's fee switch and each order's country flag.
+        if (paymentContactId.HasValue)
+        {
+            var feeContact = service.Retrieve("contact", paymentContactId.Value,
+                new ColumnSet("new_oplatazaprzyjeciezlecenia"));
+            var paymentRequired = feeContact.GetAttributeValue<bool?>("new_oplatazaprzyjeciezlecenia") == true;
+            if (paymentRequired)
             {
-                var countryQuery = new QueryExpression("new_panstwo")
+                var countryIds = rows.Select(x => x.GetAttributeValue<EntityReference>("new_panstwo")?.Id)
+                    .Where(x => x.HasValue).Select(x => x.Value).Distinct().ToArray();
+                var countriesWithFee = new HashSet<Guid>();
+                if (countryIds.Length > 0)
                 {
-                    ColumnSet = new ColumnSet("new_panstwoid", "new_servicefee"),
-                    Criteria = new FilterExpression()
-                };
-                countryQuery.Criteria.AddCondition("new_panstwoid", ConditionOperator.In, countryIds.Cast<object>().ToArray());
-                foreach (var country in service.RetrieveMultiple(countryQuery).Entities)
-                {
-                    if (country.GetAttributeValue<bool?>("new_servicefee") == true)
-                        countriesWithFee.Add(country.Id);
+                    var countryQuery = new QueryExpression("new_panstwo")
+                    {
+                        ColumnSet = new ColumnSet("new_servicefee"),
+                        Criteria = new FilterExpression()
+                    };
+                    countryQuery.Criteria.AddCondition("new_panstwoid", ConditionOperator.In, countryIds.Cast<object>().ToArray());
+                    foreach (var country in service.RetrieveMultiple(countryQuery).Entities)
+                        if (country.GetAttributeValue<bool?>("new_servicefee") == true)
+                            countriesWithFee.Add(country.Id);
                 }
-            }
-            for (var i = 0; i < rows.Count; i++)
-            {
-                var clientId = rows[i].GetAttributeValue<EntityReference>("new_uslugazleconaprzez")?.Id;
-                var countryId = rows[i].GetAttributeValue<EntityReference>("new_panstwo")?.Id;
-                if (clientId.HasValue && countryId.HasValue
-                    && byId.TryGetValue(clientId.Value, out var client)
-                    && client.GetAttributeValue<bool?>("new_oplatazaprzyjeciezlecenia") == true)
-                    orders[i].isPaymentRequired = countriesWithFee.Contains(countryId.Value);
+                for (var i = 0; i < rows.Count; i++)
+                {
+                    var countryId = rows[i].GetAttributeValue<EntityReference>("new_panstwo")?.Id;
+                    orders[i].isPaymentRequired = countryId.HasValue && countriesWithFee.Contains(countryId.Value);
+                }
             }
         }
 
@@ -762,7 +767,10 @@ public class ProviderOrderRepository : IProviderOrderRepository
         started.AddCondition("new_rozpoczeta_platnosc", ConditionOperator.Equal, true);
 
         query.AddOrder("new_datarozpoczeciazlecenia", OrderType.Descending);
-        return ClientOrderRepository.HydrateOrderDetails(service, service.RetrieveMultiple(query).Entities);
+        var account = service.Retrieve("account", accountId, new ColumnSet("primarycontactid"));
+        var providerContactId = account.GetAttributeValue<EntityReference>("primarycontactid")?.Id;
+        return ClientOrderRepository.HydrateOrderDetails(
+            service, service.RetrieveMultiple(query).Entities, providerContactId);
     }
 
     private static Guid ResolveProviderAccountId(IOrganizationService service, Guid accountOrContactId)
