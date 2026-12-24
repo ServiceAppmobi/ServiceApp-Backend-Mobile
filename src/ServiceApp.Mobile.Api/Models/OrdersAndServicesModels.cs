@@ -89,6 +89,33 @@ public class GetCompaniesModel
     public double? Latitude { get; set; }
     public double? Longitude { get; set; }
     public double? RadiusKm { get; set; }
+
+    // Compatibility with the established Android/iOS request DTO
+    // (serviceId, lat, lng, placeType and address fields).
+    public string PlaceType { get; set; }
+    public string City { get; set; }
+    public string Street { get; set; }
+    public string PostalCode { get; set; }
+    public string Number { get; set; }
+    public string CountryId { get; set; }
+
+    [JsonPropertyName("serviceId")]
+    public string LegacyServiceId
+    {
+        set { if (Guid.TryParse(value, out var id)) ServiceTypeId = id; }
+    }
+
+    [JsonPropertyName("lat")]
+    public string LegacyLatitude
+    {
+        set { if (double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out var valueParsed)) Latitude = valueParsed; }
+    }
+
+    [JsonPropertyName("lng")]
+    public string LegacyLongitude
+    {
+        set { if (double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out var valueParsed)) Longitude = valueParsed; }
+    }
 }
 
 public class TypeServiceModel
