@@ -143,6 +143,29 @@ public class ClientOrderRepository : IClientOrderRepository
         var entity = new Entity("new_zlecenieuslugi", request.OrderId);
         if (request.RealizationDate.HasValue) entity["new_datarozpoczeciazlecenia"] = request.RealizationDate.Value;
         service.Update(entity);
+
+        if (!string.IsNullOrWhiteSpace(request.Description))
+        {
+            var noteQuery = new QueryExpression("annotation")
+            {
+                ColumnSet = new ColumnSet("annotationid"),
+                TopCount = 1,
+                Criteria = new FilterExpression(LogicalOperator.And)
+            };
+            noteQuery.Criteria.AddCondition("objectid", ConditionOperator.Equal, request.OrderId);
+            noteQuery.Criteria.AddCondition("subject", ConditionOperator.Equal, "Opis problemu");
+            var note = service.RetrieveMultiple(noteQuery).Entities.FirstOrDefault();
+            if (note == null)
+            {
+                note = new Entity("annotation")
+                {
+                    ["objectid"] = new EntityReference("new_zlecenieuslugi", request.OrderId),
+                    ["subject"] = "Opis problemu"
+                };
+            }
+            note["notetext"] = request.Description;
+            if (note.Id == Guid.Empty) service.Create(note); else service.Update(note);
+        }
         return new BaseOperationResult(true);
     }
 
@@ -679,7 +702,7 @@ public class ProviderOrderRepository : IProviderOrderRepository
         var service = _crmFactory.CreateOrganizationService();
         var dispatchQuery = new QueryExpression("new_z")
         {
-            ColumnSet = new ColumnSet("new_zid", "new_potwierdzenieprzyjecia", "statuscode"),
+            ColumnSet = new ColumnSet("new_potwierdzenieprzyjecia", "statuscode"),
             TopCount = 1,
             Criteria = new FilterExpression(LogicalOperator.And)
         };
@@ -712,7 +735,7 @@ public class ProviderOrderRepository : IProviderOrderRepository
 
         var otherOffers = new QueryExpression("new_z")
         {
-            ColumnSet = new ColumnSet("new_zid"),
+            ColumnSet = new ColumnSet(false),
             Criteria = new FilterExpression(LogicalOperator.And)
         };
         otherOffers.Criteria.AddCondition("new_informacjawysanadofirmid", ConditionOperator.Equal, orderId);
@@ -745,7 +768,7 @@ public class ProviderOrderRepository : IProviderOrderRepository
 
         var remaining = new QueryExpression("new_z")
         {
-            ColumnSet = new ColumnSet("new_zid"),
+            ColumnSet = new ColumnSet(false),
             TopCount = 1,
             Criteria = new FilterExpression(LogicalOperator.And)
         };
