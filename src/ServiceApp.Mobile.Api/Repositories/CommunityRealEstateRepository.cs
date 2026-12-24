@@ -62,7 +62,11 @@ public class CommunityRepository : ICommunityRepository
         // even when Contact.ParentCustomerId is empty.
         var query = new QueryExpression("new_lokal")
         {
-            ColumnSet = new ColumnSet("new_Wsplnota"),
+            // The old generated CRM model exposes this relationship as
+            // new_Wsplnota, but the Dataverse logical attribute name differs.
+            // Retrieve the matching apartment and discover its account lookup
+            // by key rather than issuing a case-sensitive invalid ColumnSet.
+            ColumnSet = new ColumnSet(true),
             Criteria = new FilterExpression(LogicalOperator.Or)
         };
         query.Criteria.AddCondition("new_Najemca1", ConditionOperator.Equal, contactId);
@@ -71,7 +75,13 @@ public class CommunityRepository : ICommunityRepository
         query.AddOrder("new_name", OrderType.Ascending);
 
         var apartment = service.RetrieveMultiple(query).Entities.FirstOrDefault();
-        var community = apartment?.GetAttributeValue<EntityReference>("new_Wsplnota");
+        var community = apartment?.Attributes
+            .Where(attribute => attribute.Value is EntityReference
+                && (attribute.Key.IndexOf("wspolnota", StringComparison.OrdinalIgnoreCase) >= 0
+                    || attribute.Key.IndexOf("wsplnota", StringComparison.OrdinalIgnoreCase) >= 0))
+            .Select(attribute => attribute.Value as EntityReference)
+            .FirstOrDefault(reference => reference != null
+                && string.Equals(reference.LogicalName, "account", StringComparison.OrdinalIgnoreCase));
         return community != null && string.Equals(community.LogicalName, "account", StringComparison.OrdinalIgnoreCase)
             ? community
             : null;
@@ -140,7 +150,8 @@ public class RealEstateRepository : IRealEstateRepository
         {
             id = e.Id.ToString(),
             name = e.GetAttributeValue<string>("new_name"),
-            role = e.GetAttributeValue<EntityReference>("new_Najemca1")?.Id == contactId ? "Tenant" : "Owner"
+            role = e.GetAttributeValue<EntityReference>("new_Najemca1")?.Id == contactId ? "Tenant"
+                : e.GetAttributeValue<EntityReference>("new_wasciciel")?.Id == contactId ? "Owner" : "SecondOwner"
         }).ToList();
     }
 
