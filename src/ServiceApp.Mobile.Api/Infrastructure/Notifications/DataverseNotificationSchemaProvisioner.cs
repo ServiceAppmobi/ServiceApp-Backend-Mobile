@@ -225,7 +225,7 @@ public sealed class DataverseNotificationSchemaProvisioner
 
         // Dataverse does not allow LookupAttributeMetadata through CreateAttributeRequest.
         // A lookup must be created as a one-to-many relationship.
-        service.Execute(new CreateOneToManyRelationshipRequest
+        service.Execute(new CreateOneToManyRequest
         {
             OneToManyRelationship = new OneToManyRelationshipMetadata
             {
