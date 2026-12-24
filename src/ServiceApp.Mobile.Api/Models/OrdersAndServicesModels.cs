@@ -1,5 +1,5 @@
 using System.Globalization;
-using System.Text.Json.Serialization;
+using Newtonsoft.Json;
 
 namespace RoyalApps.Areas.API.Models;
 
@@ -102,19 +102,19 @@ public class GetCompaniesModel
     public string Number { get; set; }
     public string CountryId { get; set; }
 
-    [JsonPropertyName("serviceId")]
+    [JsonProperty("serviceId")]
     public string LegacyServiceId
     {
         set { if (Guid.TryParse(value, out var id)) ServiceTypeId = id; }
     }
 
-    [JsonPropertyName("lat")]
+    [JsonProperty("lat")]
     public string LegacyLatitude
     {
         set { if (double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out var valueParsed)) Latitude = valueParsed; }
     }
 
-    [JsonPropertyName("lng")]
+    [JsonProperty("lng")]
     public string LegacyLongitude
     {
         set { if (double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out var valueParsed)) Longitude = valueParsed; }
