@@ -8,6 +8,7 @@ using RoyalApps.Infrastructure.Auth;
 using RoyalApps.Infrastructure.Crm;
 using RoyalApps.Infrastructure.Identity;
 using RoyalApps.Infrastructure.Localization;
+using RoyalApps.Infrastructure.Notifications;
 using RoyalApps.Repositories;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -21,6 +22,10 @@ builder.Services.AddSingleton<IOAuthTokenService, OAuthTokenService>();
 builder.Services.AddScoped<IHomeAccountLookupRepository, HomeAccountLookupRepository>();
 builder.Services.AddScoped<IUserDetailsRepository, UserDetailsRepository>();
 builder.Services.AddScoped<INotificationsRepository, NotificationsRepository>();
+builder.Services.AddScoped<ICampaignNotificationsRepository, CampaignNotificationsRepository>();
+builder.Services.AddHttpClient("apns");
+builder.Services.AddSingleton<INotificationPushDispatcher, NotificationPushDispatcher>();
+builder.Services.AddSingleton<DataverseNotificationSchemaProvisioner>();
 builder.Services.AddScoped<IDictionariesRepository, DictionariesRepository>();
 builder.Services.AddScoped<IRegisterRepository, RegisterRepository>();
 builder.Services.AddScoped<IAccountRepository, AccountRepository>();
@@ -68,7 +73,7 @@ builder.Services.AddAuthorization();
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen();
 
-// Forwarded headers for AWS Elastic Beanstalk / ALB (eu-mobile-prod-lb)
+// Forwarded headers for existing AWS load balancer
 builder.Services.Configure<ForwardedHeadersOptions>(options =>
 {
     options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
@@ -77,6 +82,19 @@ builder.Services.Configure<ForwardedHeadersOptions>(options =>
 });
 
 var app = builder.Build();
+
+// Provision only missing CRM notification entities/columns using the existing
+// Dataverse connection. This is idempotent and never alters existing Contact fields.
+// Failure is logged without taking the already-running mobile API offline.
+try
+{
+    var schemaProvisioner = app.Services.GetRequiredService<DataverseNotificationSchemaProvisioner>();
+    schemaProvisioner.EnsureSchema();
+}
+catch (Exception ex)
+{
+    app.Logger.LogError(ex, "Dataverse notification schema provisioning failed; notification inbox/campaign endpoints will remain unavailable until CRM schema access is corrected.");
+}
 
 app.UseForwardedHeaders();
 

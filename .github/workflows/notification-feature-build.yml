@@ -1,0 +1,27 @@
+name: CRM notification feature build
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [feature/crm-managed-notifications]
+
+permissions:
+  contents: read
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Setup .NET 10
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - name: Restore
+        run: dotnet restore src/ServiceApp.Mobile.Api/ServiceApp.Mobile.Api.csproj
+      - name: Build
+        run: dotnet build src/ServiceApp.Mobile.Api/ServiceApp.Mobile.Api.csproj --configuration Release --no-restore
+      - name: Test
+        run: dotnet test tests/ServiceApp.Mobile.Api.Tests/ServiceApp.Mobile.Api.Tests.csproj --configuration Release
