@@ -94,22 +94,6 @@ public class AccountController : ApiControllerBase
         return changed ? NoContent() : ErrorResponse(CommonConsts.E107, HttpStatusCode.BadRequest);
     }
 
-    [HttpPost]
-    [AllowAnonymous]
-    public async Task<IActionResult> Token([FromBody] TokenRequest request, CancellationToken ct)
-    {
-        if (request == null || string.IsNullOrWhiteSpace(request.UserName) || string.IsNullOrWhiteSpace(request.Password))
-            return BadRequest(new OAuthErrorModel { Error = CommonConsts.E107, ErrorDescription = "The user name or password is incorrect." });
-
-        var user = await _identityService.FindAsync(request.UserName, request.Password, ct);
-        if (user == null)
-            return BadRequest(new OAuthErrorModel { Error = CommonConsts.E107, ErrorDescription = "The user name or password is incorrect." });
-
-        var accountModel = _homeRepository.GetUserCrmAccountType(user.UserName);
-        var tokenResponse = _tokenService.CreateToken(user.Id, user.UserName, accountModel.id);
-        return Ok(tokenResponse);
-    }
-
     [HttpDelete]
     [ApiAuthorize]
     [Route("/api/Account/deleteContact")]

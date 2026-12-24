@@ -29,6 +29,53 @@ public class ReceptionistController : ApiControllerBase
             ?? string.Empty;
     }
 
+    private static bool IsPaidSubscriptionStatus(string status) =>
+        string.Equals(status, "active", StringComparison.OrdinalIgnoreCase)
+        || string.Equals(status, "trialing", StringComparison.OrdinalIgnoreCase);
+
+    private static void ApplySubscriptionState(string tenantId, Stripe.Subscription subscription)
+    {
+        if (string.IsNullOrWhiteSpace(tenantId) || subscription == null) return;
+        var tenant = ReceptionistStore.Instance.GetTenant(tenantId);
+        if (tenant == null) return;
+
+        var priceId = subscription.Items?.Data?.FirstOrDefault()?.Price?.Id;
+        var plan = ReceptionistStore.FindPlanByPriceId(priceId);
+        tenant.StripeCustomerId = subscription.CustomerId ?? tenant.StripeCustomerId;
+        tenant.StripeSubscriptionId = subscription.Id;
+        tenant.StripePriceId = priceId ?? tenant.StripePriceId;
+        tenant.SubscriptionStatus = subscription.Status;
+        tenant.CurrentPeriodEndUtc = subscription.CurrentPeriodEnd == default
+            ? tenant.CurrentPeriodEndUtc : subscription.CurrentPeriodEnd;
+        tenant.PaidUntilUtc = tenant.CurrentPeriodEndUtc;
+        tenant.CancelAtPeriodEnd = subscription.CancelAtPeriodEnd;
+
+        if (IsPaidSubscriptionStatus(subscription.Status))
+        {
+            if (plan != null)
+            {
+                tenant.PlanId = plan.Id;
+                tenant.MinutesLimit = plan.Minutes;
+            }
+            tenant.PaymentFailed = false;
+        }
+        else if (string.Equals(subscription.Status, "canceled", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(subscription.Status, "unpaid", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(subscription.Status, "incomplete_expired", StringComparison.OrdinalIgnoreCase))
+        {
+            tenant.PlanId = "free";
+            tenant.MinutesLimit = 0;
+            tenant.PaymentFailed = true;
+            tenant.CancelAtPeriodEnd = false;
+        }
+        else if (string.Equals(subscription.Status, "past_due", StringComparison.OrdinalIgnoreCase))
+        {
+            tenant.PaymentFailed = true;
+        }
+
+        ReceptionistStore.Instance.SaveTenant(tenant);
+    }
+
     private static string GenerateApiKey()
     {
         var bytes = new byte[24];
@@ -253,58 +300,193 @@ public class ReceptionistController : ApiControllerBase
     [Route("/api/tenants/{tenantId}/billing/subscribe-native")]
     public async Task<IActionResult> SubscribeNative([FromRoute] string tenantId, [FromBody] ReceptionistCheckoutRequest req, CancellationToken ct)
     {
-        var plan = ReceptionistStore.FindPlan(req?.Plan ?? "starter", req?.Country)
-            ?? ReceptionistStore.PlansForCountry(req?.Country).First();
+        var tenant = ReceptionistStore.Instance.GetTenant(tenantId);
+        if (tenant == null) return NotFound(new { error = "Tenant not found." });
+
+        var plan = ReceptionistStore.FindPlan(req?.Plan ?? "starter", req?.Country ?? tenant.Country);
+        if (plan == null || string.IsNullOrWhiteSpace(plan.StripePriceId))
+            return BadRequest(new { error = "The selected monthly Stripe price is not configured." });
+
         var client = CreateStripeClient();
-
-        var customerService = new Stripe.CustomerService(client);
-        var customer = await customerService.CreateAsync(new Stripe.CustomerCreateOptions
+        var customerId = tenant.StripeCustomerId;
+        if (string.IsNullOrWhiteSpace(customerId))
         {
-            Email = string.IsNullOrWhiteSpace(req?.Email) ? null : req.Email.Trim(),
-            Name = $"Tenant {tenantId}",
-            Metadata = new Dictionary<string, string> { ["tenant_id"] = tenantId }
-        }, cancellationToken: ct);
-
-        var intentService = new Stripe.PaymentIntentService(client);
-        var intent = await intentService.CreateAsync(new Stripe.PaymentIntentCreateOptions
-        {
-            Amount = plan.AmountMinor,
-            Currency = plan.Currency,
-            Customer = customer.Id,
-            Description = $"ServiceApp AI Receptionist - {plan.Name} ({plan.Minutes} min/mo)",
-            AutomaticPaymentMethods = new Stripe.PaymentIntentAutomaticPaymentMethodsOptions { Enabled = true },
-            Metadata = new Dictionary<string, string>
+            var customerService = new Stripe.CustomerService(client);
+            var customer = await customerService.CreateAsync(new Stripe.CustomerCreateOptions
             {
-                ["purpose"] = "receptionist_subscription",
-                ["tenant_id"] = tenantId,
-                ["plan_id"] = plan.Id
+                Email = string.IsNullOrWhiteSpace(req?.Email) ? null : req.Email.Trim(),
+                Name = $"ServiceApp Receptionist {tenantId}",
+                Metadata = new Dictionary<string, string> { ["tenant_id"] = tenantId }
+            }, new Stripe.RequestOptions
+            {
+                IdempotencyKey = $"receptionist-customer:{tenantId}"
+            }, ct);
+            customerId = customer.Id;
+            tenant.StripeCustomerId = customerId;
+            ReceptionistStore.Instance.SaveTenant(tenant);
+        }
+
+        var subscriptionService = new Stripe.SubscriptionService(client);
+        Stripe.Subscription subscription = null;
+        if (!string.IsNullOrWhiteSpace(tenant.StripeSubscriptionId))
+        {
+            try
+            {
+                subscription = await subscriptionService.GetAsync(
+                    tenant.StripeSubscriptionId,
+                    new Stripe.SubscriptionGetOptions
+                    {
+                        Expand = new List<string> { "latest_invoice.payment_intent", "items.data.price" }
+                    }, cancellationToken: ct);
             }
-        }, cancellationToken: ct);
+            catch (Stripe.StripeException)
+            {
+                // A stale local Stripe ID must not prevent a new valid subscription.
+                subscription = null;
+            }
+        }
+
+        var currentPriceId = subscription?.Items?.Data?.FirstOrDefault()?.Price?.Id;
+        if (subscription != null && IsPaidSubscriptionStatus(subscription.Status)
+            && string.Equals(currentPriceId, plan.StripePriceId, StringComparison.Ordinal))
+        {
+            ApplySubscriptionState(tenantId, subscription);
+            return Ok(new
+            {
+                tenantId,
+                planId = plan.Id,
+                customerId,
+                ephemeralKeySecret = (string)null,
+                paymentIntentClientSecret = (string)null,
+                subscriptionId = subscription.Id,
+                status = subscription.Status,
+                publishableKey = GetStripePublishableKey(),
+                amountMinor = plan.AmountMinor,
+                currency = plan.Currency.ToUpperInvariant()
+            });
+        }
+
+        if (subscription != null
+            && (IsPaidSubscriptionStatus(subscription.Status)
+                || string.Equals(subscription.Status, "past_due", StringComparison.OrdinalIgnoreCase))
+            && !string.Equals(currentPriceId, plan.StripePriceId, StringComparison.Ordinal))
+        {
+            var existingItem = subscription.Items?.Data?.FirstOrDefault();
+            if (existingItem == null)
+                return Conflict(new { error = "The current subscription has no editable price item." });
+
+            subscription = await subscriptionService.UpdateAsync(subscription.Id, new Stripe.SubscriptionUpdateOptions
+            {
+                Items = new List<Stripe.SubscriptionItemOptions>
+                {
+                    new() { Id = existingItem.Id, Price = plan.StripePriceId }
+                },
+                ProrationBehavior = "always_invoice",
+                PaymentBehavior = "pending_if_incomplete",
+                Metadata = new Dictionary<string, string>
+                {
+                    ["tenant_id"] = tenantId,
+                    ["plan_id"] = plan.Id,
+                    ["country"] = plan.Country ?? string.Empty
+                },
+                Expand = new List<string> { "latest_invoice.payment_intent", "items.data.price" }
+            }, new Stripe.RequestOptions
+            {
+                IdempotencyKey = $"receptionist-plan-change:{tenantId}:{subscription.Id}:{plan.Id}"
+            }, ct);
+        }
+        else if (subscription != null
+            && (string.Equals(subscription.Status, "incomplete", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(subscription.Status, "past_due", StringComparison.OrdinalIgnoreCase))
+            && string.Equals(currentPriceId, plan.StripePriceId, StringComparison.Ordinal))
+        {
+            // Reuse the same pending/overdue subscription on retries; never create a second charge.
+        }
+        else if (subscription != null
+            && string.Equals(subscription.Status, "incomplete", StringComparison.OrdinalIgnoreCase))
+        {
+            // The customer selected a different plan while an earlier first invoice was unpaid.
+            // Expire the old attempt before creating the replacement to avoid two payable invoices.
+            await subscriptionService.CancelAsync(subscription.Id, new Stripe.SubscriptionCancelOptions
+            {
+                InvoiceNow = false,
+                Prorate = false
+            }, cancellationToken: ct);
+            subscription = null;
+        }
+        else if (subscription != null)
+        {
+            // A cancelled, expired or unpaid subscription cannot be reused for a new purchase.
+            subscription = null;
+        }
+
+        if (subscription == null)
+        {
+            var createOptions = new Stripe.SubscriptionCreateOptions
+            {
+                Customer = customerId,
+                Items = new List<Stripe.SubscriptionItemOptions>
+                {
+                    new() { Price = plan.StripePriceId, Quantity = 1 }
+                },
+                PaymentBehavior = "default_incomplete",
+                PaymentSettings = new Stripe.SubscriptionPaymentSettingsOptions
+                {
+                    SaveDefaultPaymentMethod = "on_subscription"
+                },
+                Metadata = new Dictionary<string, string>
+                {
+                    ["tenant_id"] = tenantId,
+                    ["plan_id"] = plan.Id,
+                    ["country"] = plan.Country ?? string.Empty
+                },
+                Expand = new List<string> { "latest_invoice.payment_intent", "items.data.price" }
+            };
+            subscription = await subscriptionService.CreateAsync(createOptions, new Stripe.RequestOptions
+            {
+                IdempotencyKey = $"receptionist-subscription:{tenantId}:{plan.Id}:{tenant.StripeSubscriptionId ?? "initial"}"
+            }, ct);
+        }
+
+        tenant.StripeCustomerId = customerId;
+        tenant.StripeSubscriptionId = subscription.Id;
+        tenant.SubscriptionStatus = subscription.Status;
+        tenant.Country = plan.Country ?? tenant.Country;
+        tenant.Region = plan.Region ?? tenant.Region;
+        if (IsPaidSubscriptionStatus(subscription.Status))
+            ApplySubscriptionState(tenantId, subscription);
+        else
+            ReceptionistStore.Instance.SaveTenant(tenant);
+
+        var paymentIntentClientSecret = subscription.LatestInvoice?.PaymentIntent?.ClientSecret;
+        if (!IsPaidSubscriptionStatus(subscription.Status) && string.IsNullOrWhiteSpace(paymentIntentClientSecret))
+            return StatusCode(StatusCodes.Status502BadGateway, new { error = "Stripe did not return the first subscription invoice payment secret. No payment has been confirmed." });
 
         var ephemeralKeySecret = string.Empty;
         try
         {
-            var ephService = new Stripe.EphemeralKeyService(client);
-            var eph = await ephService.CreateAsync(new Stripe.EphemeralKeyCreateOptions
-            {
-                Customer = customer.Id,
-                StripeVersion = "2024-06-20"
-            }, cancellationToken: ct);
-            ephemeralKeySecret = eph.Secret ?? string.Empty;
+            var ephemeralKey = await new Stripe.EphemeralKeyService(client).CreateAsync(
+                new Stripe.EphemeralKeyCreateOptions
+                {
+                    Customer = customerId,
+                    StripeVersion = "2024-06-20"
+                }, cancellationToken: ct);
+            ephemeralKeySecret = ephemeralKey.Secret ?? string.Empty;
         }
-        catch
+        catch (Stripe.StripeException)
         {
-            ephemeralKeySecret = string.Empty;
+            // PaymentSheet still works without saved-card access; do not fail a valid new payment.
         }
 
         return Ok(new
         {
             tenantId,
             planId = plan.Id,
-            clientSecret = intent.ClientSecret,
-            paymentIntentId = intent.Id,
-            customerId = customer.Id,
+            customerId,
             ephemeralKeySecret,
+            paymentIntentClientSecret,
+            subscriptionId = subscription.Id,
+            status = string.IsNullOrWhiteSpace(paymentIntentClientSecret) ? subscription.Status : "incomplete",
             publishableKey = GetStripePublishableKey(),
             amountMinor = plan.AmountMinor,
             currency = plan.Currency.ToUpperInvariant()
@@ -353,42 +535,139 @@ public class ReceptionistController : ApiControllerBase
 
     [HttpPost]
     [Route("/api/tenants/{tenantId}/billing/verify")]
-    public IActionResult VerifyPayment([FromRoute] string tenantId, [FromBody] ReceptionistVerifyPaymentRequest req)
+    public async Task<IActionResult> VerifyPayment([FromRoute] string tenantId, [FromBody] ReceptionistVerifyPaymentRequest req, CancellationToken ct)
     {
         var tenant = ReceptionistStore.Instance.GetTenant(tenantId);
-        if (tenant != null && !string.IsNullOrWhiteSpace(req?.Plan))
+        if (tenant == null) return NotFound(new { error = "Tenant not found." });
+        if (req == null || string.IsNullOrWhiteSpace(req.Plan))
+            return BadRequest(new { error = "Plan is required." });
+
+        var plan = ReceptionistStore.FindPlan(req.Plan, req.Country ?? tenant.Country);
+        if (plan == null) return BadRequest(new { error = "The selected plan is not configured." });
+
+        var client = CreateStripeClient();
+        if (!string.IsNullOrWhiteSpace(req.SubscriptionId))
         {
-            var plan = ReceptionistStore.FindPlan(req.Plan, req.Country);
-            if (plan != null)
+            var subscription = await new Stripe.SubscriptionService(client).GetAsync(
+                req.SubscriptionId,
+                new Stripe.SubscriptionGetOptions
+                {
+                    Expand = new List<string> { "items.data.price" }
+                }, cancellationToken: ct);
+
+            var metadataTenantId = subscription.Metadata != null && subscription.Metadata.TryGetValue("tenant_id", out var owner)
+                ? owner : null;
+            if (!string.Equals(metadataTenantId, tenantId, StringComparison.Ordinal)
+                && !string.Equals(tenant.StripeSubscriptionId, subscription.Id, StringComparison.Ordinal))
+                return Forbid();
+
+            if (IsPaidSubscriptionStatus(subscription.Status))
             {
-                tenant.PlanId = plan.Id;
-                tenant.MinutesLimit = plan.Minutes;
-                tenant.SubscriptionStatus = "active";
-                tenant.PaymentFailed = false;
-                tenant.PaidUntilUtc = DateTime.UtcNow.AddMonths(1);
-                ReceptionistStore.Instance.SaveTenant(tenant);
+                var actualPriceId = subscription.Items?.Data?.FirstOrDefault()?.Price?.Id;
+                if (!string.Equals(actualPriceId, plan.StripePriceId, StringComparison.Ordinal))
+                    return Conflict(new { tenantId, verified = false, status = "plan_mismatch" });
+                ApplySubscriptionState(tenantId, subscription);
+                return Ok(new { tenantId, verified = true, status = subscription.Status, plan = plan.Id });
             }
+
+            ApplySubscriptionState(tenantId, subscription);
+            return Ok(new { tenantId, verified = false, status = subscription.Status, plan = tenant.PlanId });
         }
-        return Ok(new { tenantId, verified = true });
+
+        if (!string.IsNullOrWhiteSpace(req.PaymentIntentId))
+        {
+            var intent = await new Stripe.PaymentIntentService(client).GetAsync(req.PaymentIntentId, cancellationToken: ct);
+            var intentTenantId = intent.Metadata != null && intent.Metadata.TryGetValue("tenant_id", out var owner)
+                ? owner : null;
+            var intentPlanId = intent.Metadata != null && intent.Metadata.TryGetValue("plan_id", out var planId)
+                ? planId : null;
+            if (!string.Equals(intentTenantId, tenantId, StringComparison.Ordinal)
+                || !string.Equals(intentPlanId, plan.Id, StringComparison.Ordinal))
+                return Forbid();
+            if (!string.Equals(intent.Status, "succeeded", StringComparison.OrdinalIgnoreCase))
+                return Ok(new { tenantId, verified = false, status = intent.Status, plan = tenant.PlanId });
+            if (intent.Amount != plan.AmountMinor
+                || !string.Equals(intent.Currency, plan.Currency, StringComparison.OrdinalIgnoreCase))
+                return Conflict(new { tenantId, verified = false, status = "amount_or_currency_mismatch" });
+
+            tenant.PlanId = plan.Id;
+            tenant.MinutesLimit = plan.Minutes;
+            tenant.SubscriptionStatus = "active";
+            tenant.PaymentFailed = false;
+            tenant.PaidUntilUtc = DateTime.UtcNow.AddMonths(1);
+            tenant.Country = plan.Country ?? tenant.Country;
+            tenant.Region = plan.Region ?? tenant.Region;
+            ReceptionistStore.Instance.SaveTenant(tenant);
+            return Ok(new { tenantId, verified = true, status = "active", plan = plan.Id });
+        }
+
+        return BadRequest(new { error = "A Stripe subscription ID or payment intent ID is required." });
     }
 
     [HttpPost]
     [Route("/api/tenants/{tenantId}/billing/cancel")]
-    public IActionResult CancelSubscription([FromRoute] string tenantId)
+    public async Task<IActionResult> CancelSubscription([FromRoute] string tenantId, CancellationToken ct)
     {
         var tenant = ReceptionistStore.Instance.GetTenant(tenantId);
-        if (tenant != null)
-        {
-            tenant.CancelAtPeriodEnd = true;
-            ReceptionistStore.Instance.SaveTenant(tenant);
-        }
-        return Ok(new { tenantId, cancelled = true });
+        if (tenant == null) return NotFound(new { error = "Tenant not found." });
+        if (string.IsNullOrWhiteSpace(tenant.StripeSubscriptionId))
+            return BadRequest(new { tenantId, cancelled = false, error = "No active Stripe subscription is linked to this tenant." });
+
+        var subscription = await new Stripe.SubscriptionService(CreateStripeClient()).UpdateAsync(
+            tenant.StripeSubscriptionId,
+            new Stripe.SubscriptionUpdateOptions { CancelAtPeriodEnd = true },
+            cancellationToken: ct);
+        ApplySubscriptionState(tenantId, subscription);
+        return Ok(new { tenantId, cancelled = subscription.CancelAtPeriodEnd, currentPeriodEndUtc = subscription.CurrentPeriodEnd });
     }
 
     [HttpPost]
     [Route("/api/billing/webhook")]
-    public IActionResult StripeWebhook()
+    public async Task<IActionResult> StripeWebhook(CancellationToken ct)
     {
+        var cfg = HttpContext.RequestServices.GetRequiredService<IConfiguration>();
+        var webhookSecret = cfg["AppSettings:StripeWebhookSecret"]
+            ?? Environment.GetEnvironmentVariable("AppSettings__StripeWebhookSecret")
+            ?? Environment.GetEnvironmentVariable("STRIPE_WEBHOOK_SECRET");
+        if (string.IsNullOrWhiteSpace(webhookSecret))
+            return StatusCode(StatusCodes.Status503ServiceUnavailable, new { error = "Stripe webhook signing secret is not configured." });
+
+        string payload;
+        using (var reader = new StreamReader(Request.Body))
+            payload = await reader.ReadToEndAsync(ct);
+
+        Stripe.Event stripeEvent;
+        try
+        {
+            stripeEvent = Stripe.EventUtility.ConstructEvent(
+                payload, Request.Headers["Stripe-Signature"].ToString(), webhookSecret);
+        }
+        catch (Exception)
+        {
+            return BadRequest(new { error = "Invalid Stripe webhook signature or payload." });
+        }
+
+        var subscriptionId = (stripeEvent.Data?.Object as Stripe.Subscription)?.Id;
+        if (string.IsNullOrWhiteSpace(subscriptionId)
+            && (stripeEvent.Type == "invoice.paid" || stripeEvent.Type == "invoice.payment_failed"))
+        {
+            subscriptionId = (stripeEvent.Data?.Object as Stripe.Invoice)?.SubscriptionId;
+        }
+
+        if (!string.IsNullOrWhiteSpace(subscriptionId))
+        {
+            var latest = await new Stripe.SubscriptionService(CreateStripeClient()).GetAsync(
+                subscriptionId,
+                new Stripe.SubscriptionGetOptions
+                {
+                    Expand = new List<string> { "items.data.price" }
+                }, cancellationToken: ct);
+            var tenantId = latest.Metadata != null && latest.Metadata.TryGetValue("tenant_id", out var owner)
+                ? owner : ReceptionistStore.Instance.FindTenantByStripeSubscriptionId(subscriptionId)?.TenantId;
+            if (!string.IsNullOrWhiteSpace(tenantId))
+                ApplySubscriptionState(tenantId, latest);
+        }
+
         return Ok(new { received = true });
     }
 
