@@ -6,6 +6,7 @@ on:
     branches:
       - fix/mobile-order-state-parity
       - release/notifications-native-stripe
+      - fix/retry-dataverse-notification-schema
 
 permissions:
   contents: read
