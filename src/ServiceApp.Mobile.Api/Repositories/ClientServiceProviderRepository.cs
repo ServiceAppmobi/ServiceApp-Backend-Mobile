@@ -243,10 +243,42 @@ public class ClientOrderRepository : IClientOrderRepository
     public BaseOperationResult SetOrderOpinion(Guid contactId, OrderOpinionRequest request)
     {
         var service = _crmFactory.CreateOrganizationService();
-        var entity = new Entity("new_zlecenieuslugi", request.OrderId);
-        var crmRating = ToCrmRating(request.Rating);
-        if (crmRating != null) entity["new_zadowoleniezuslugi"] = crmRating;
-        service.Update(entity);
+        var order = service.Retrieve("new_zlecenieuslugi", request.OrderId,
+            new ColumnSet("statuscode", "new_uslugazleconaprzez", "new_firmaprzyjmujacazlecenie"));
+        if (order.GetAttributeValue<OptionSetValue>("statuscode")?.Value != 100000000)
+            return new BaseOperationResult(false);
+
+        var existingQuery = new QueryExpression("new_opiniaklienta")
+        {
+            ColumnSet = new ColumnSet(false),
+            TopCount = 1,
+            Criteria = new FilterExpression()
+        };
+        existingQuery.Criteria.AddCondition("new_zlecenieuslugi", ConditionOperator.Equal, request.OrderId);
+        if (service.RetrieveMultiple(existingQuery).Entities.Any())
+            return new BaseOperationResult(false);
+
+        var client = order.GetAttributeValue<EntityReference>("new_uslugazleconaprzez");
+        var provider = order.GetAttributeValue<EntityReference>("new_firmaprzyjmujacazlecenie");
+        var opinion = new Entity("new_opiniaklienta")
+        {
+            ["new_zlecenieuslugi"] = new EntityReference("new_zlecenieuslugi", request.OrderId),
+            ["new_poziomzadowolenia"] = ToCrmRating(request.Rating),
+            ["new_kontakt"] = client,
+            ["new_firma"] = provider,
+            ["new_name"] = client?.Name ?? string.Empty
+        };
+        var opinionId = service.Create(opinion);
+        if (!string.IsNullOrWhiteSpace(request.Opinion))
+        {
+            var note = new Entity("annotation")
+            {
+                ["objectid"] = new EntityReference("new_opiniaklienta", opinionId),
+                ["subject"] = "Opinia klienta",
+                ["notetext"] = request.Opinion
+            };
+            service.Create(note);
+        }
         return new BaseOperationResult(true);
     }
 
