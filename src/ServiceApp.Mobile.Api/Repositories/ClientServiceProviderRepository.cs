@@ -91,7 +91,7 @@ public class ClientOrderRepository : IClientOrderRepository
         {
             var contacts = new QueryExpression("contact")
             {
-                ColumnSet = new ColumnSet("contactid", "firstname", "lastname", "mobilephone", "new_latgeo", "new_lnggeo"),
+                ColumnSet = new ColumnSet("contactid", "firstname", "lastname", "mobilephone", "new_latgeo", "new_lnggeo", "new_oplatazaprzyjeciezlecenia"),
                 Criteria = new FilterExpression()
             };
             contacts.Criteria.AddCondition("contactid", ConditionOperator.In, contactIds.Cast<object>().ToArray());
@@ -105,6 +105,35 @@ public class ClientOrderRepository : IClientOrderRepository
                 orders[i].phone = client.GetAttributeValue<string>("mobilephone");
                 orders[i].lat = ReadNumber(client, "new_latgeo");
                 orders[i].lng = ReadNumber(client, "new_lnggeo");
+            }
+
+            // The legacy provider response calculated the acceptance fee from
+            // the provider contact's fee switch AND the order country's service fee.
+            var countryIds = rows.Select(x => x.GetAttributeValue<EntityReference>("new_panstwo")?.Id)
+                .Where(x => x.HasValue).Select(x => x.Value).Distinct().ToArray();
+            var countriesWithFee = new HashSet<Guid>();
+            if (countryIds.Length > 0)
+            {
+                var countryQuery = new QueryExpression("new_panstwo")
+                {
+                    ColumnSet = new ColumnSet("new_panstwoid", "new_servicefee"),
+                    Criteria = new FilterExpression()
+                };
+                countryQuery.Criteria.AddCondition("new_panstwoid", ConditionOperator.In, countryIds.Cast<object>().ToArray());
+                foreach (var country in service.RetrieveMultiple(countryQuery).Entities)
+                {
+                    if (country.GetAttributeValue<bool?>("new_servicefee") == true)
+                        countriesWithFee.Add(country.Id);
+                }
+            }
+            for (var i = 0; i < rows.Count; i++)
+            {
+                var clientId = rows[i].GetAttributeValue<EntityReference>("new_uslugazleconaprzez")?.Id;
+                var countryId = rows[i].GetAttributeValue<EntityReference>("new_panstwo")?.Id;
+                if (clientId.HasValue && countryId.HasValue
+                    && byId.TryGetValue(clientId.Value, out var client)
+                    && client.GetAttributeValue<bool?>("new_oplatazaprzyjeciezlecenia") == true)
+                    orders[i].isPaymentRequired = countriesWithFee.Contains(countryId.Value);
             }
         }
 
@@ -822,7 +851,7 @@ public class ProviderOrderRepository : IProviderOrderRepository
         accountId = ResolveProviderAccountId(service, accountId);
         var dispatchQuery = new QueryExpression("new_z")
         {
-            ColumnSet = new ColumnSet("new_zid", "statuscode"),
+            ColumnSet = new ColumnSet("statuscode"),
             TopCount = 1,
             Criteria = new FilterExpression(LogicalOperator.And)
         };
