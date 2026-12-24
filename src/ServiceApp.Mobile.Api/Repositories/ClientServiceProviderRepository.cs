@@ -544,6 +544,7 @@ public class ServiceRepository : IServiceRepository
                 ["new_osobazglaszajaca"] = new EntityReference("contact", contactId),
                 ["new_informacjawysanadofirmid"] = new EntityReference("new_zlecenieuslugi", orderId),
                 ["statuscode"] = new OptionSetValue(1),
+                ["new_potwierdzenieprzyjecia"] = false,
                 ["new_informacjawysanado"] = new EntityReference("account", providerAccountId.Value)
             });
         }
