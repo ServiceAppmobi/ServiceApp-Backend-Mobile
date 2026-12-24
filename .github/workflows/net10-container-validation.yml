@@ -5,6 +5,7 @@ on:
   push:
     branches:
       - fix/mobile-order-state-parity
+      - release/notifications-native-stripe
 
 permissions:
   contents: read
