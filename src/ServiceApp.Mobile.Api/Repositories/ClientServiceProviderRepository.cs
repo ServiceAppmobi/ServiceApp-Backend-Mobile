@@ -223,13 +223,113 @@ public class ServiceRepository : IServiceRepository
 
     public List<ServiceProviderSummaryModel> GetServiceProviders(GetCompaniesModel request)
     {
+        if (request?.ServiceTypeId == null || request.ServiceTypeId == Guid.Empty
+            || !request.Latitude.HasValue || !request.Longitude.HasValue
+            || request.Latitude < -90 || request.Latitude > 90
+            || request.Longitude < -180 || request.Longitude > 180)
+            return new List<ServiceProviderSummaryModel>();
+
         var service = _crmFactory.CreateOrganizationService();
         var query = new QueryExpression("account")
         {
-            ColumnSet = new ColumnSet("accountid", "name", "description", "telephone1", "emailaddress1", "address1_line1", "address1_city", "address1_latitude", "address1_longitude"),
-            TopCount = 100
+            ColumnSet = new ColumnSet(
+                "accountid", "name", "description", "telephone1", "emailaddress1",
+                "address1_line1", "address1_city", "primarycontactid",
+                "new_obszardzialalnosci", "customertypecode"),
+            Criteria = new FilterExpression(LogicalOperator.And)
         };
-        return service.RetrieveMultiple(query).Entities.Select(MapProvider).ToList();
+
+        // Only registered service-provider accounts that explicitly provide
+        // the selected Dynamics subject are eligible.
+        query.Criteria.AddCondition("customertypecode", ConditionOperator.Equal, 100000001);
+        var providedService = query.AddLink(
+            "new_swiadczona_usuga", "accountid", "new_klient", JoinOperator.Inner);
+        providedService.LinkCriteria.AddCondition(
+            "new_swiadczona_usluga", ConditionOperator.Equal, request.ServiceTypeId.Value);
+        query.Distinct = true;
+
+        var radiusByOption = new Dictionary<int, double>
+        {
+            [100000000] = 1d,
+            [100000001] = 2d,
+            [100000002] = 5d,
+            [100000003] = 10d,
+            [100000004] = 20d,
+            [100000005] = 50d,
+            [100000006] = 100d,
+            [100000007] = 200d
+        };
+
+        var originLat = request.Latitude.Value;
+        var originLng = request.Longitude.Value;
+        var results = new List<ServiceProviderSummaryModel>();
+
+        foreach (var account in service.RetrieveMultiple(query).Entities)
+        {
+            var primaryContact = account.GetAttributeValue<EntityReference>("primarycontactid");
+            if (primaryContact == null) continue;
+
+            Entity contact;
+            try
+            {
+                contact = service.Retrieve(
+                    "contact", primaryContact.Id,
+                    new ColumnSet("new_latgeo", "new_lnggeo"));
+            }
+            catch
+            {
+                continue;
+            }
+
+            var lat = contact.GetAttributeValue<double?>("new_latgeo");
+            var lng = contact.GetAttributeValue<double?>("new_lnggeo");
+            if (!lat.HasValue || !lng.HasValue
+                || lat.Value < -90 || lat.Value > 90
+                || lng.Value < -180 || lng.Value > 180)
+                continue;
+
+            var radiusOption = account.GetAttributeValue<OptionSetValue>("new_obszardzialalnosci")?.Value;
+            if (!radiusOption.HasValue || !radiusByOption.TryGetValue(radiusOption.Value, out var providerRadiusKm))
+                continue;
+
+            var distanceKm = DistanceKm(originLat, originLng, lat.Value, lng.Value);
+            var allowedRadiusKm = request.RadiusKm.HasValue && request.RadiusKm.Value > 0
+                ? Math.Min(providerRadiusKm, request.RadiusKm.Value)
+                : providerRadiusKm;
+            if (distanceKm > allowedRadiusKm) continue;
+
+            results.Add(new ServiceProviderSummaryModel
+            {
+                // The mobile client contract identifies a provider by its CRM
+                // primary contact; the account remains the service-provider record.
+                Id = primaryContact.Id,
+                Name = account.GetAttributeValue<string>("name"),
+                Description = account.GetAttributeValue<string>("description"),
+                Phone = account.GetAttributeValue<string>("telephone1"),
+                Email = account.GetAttributeValue<string>("emailaddress1"),
+                Address = account.GetAttributeValue<string>("address1_line1"),
+                City = account.GetAttributeValue<string>("address1_city"),
+                Latitude = lat.Value,
+                Longitude = lng.Value,
+                AverageRating = 0
+            });
+        }
+
+        return results
+            .OrderBy(x => DistanceKm(originLat, originLng, x.Latitude.Value, x.Longitude.Value))
+            .ToList();
+    }
+
+    private static double DistanceKm(double latitude1, double longitude1, double latitude2, double longitude2)
+    {
+        const double earthRadiusKm = 6371.0088;
+        var dLat = (latitude2 - latitude1) * Math.PI / 180d;
+        var dLng = (longitude2 - longitude1) * Math.PI / 180d;
+        var a = Math.Pow(Math.Sin(dLat / 2d), 2d)
+            + Math.Cos(latitude1 * Math.PI / 180d)
+            * Math.Cos(latitude2 * Math.PI / 180d)
+            * Math.Pow(Math.Sin(dLng / 2d), 2d);
+        return earthRadiusKm * 2d * Math.Atan2(Math.Sqrt(a), Math.Sqrt(1d - a));
     }
 
     public List<ServiceGroupModel> GetServicesGroups(CultureInfo culture)
