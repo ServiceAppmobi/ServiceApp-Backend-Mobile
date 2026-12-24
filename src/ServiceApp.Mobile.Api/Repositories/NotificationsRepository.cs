@@ -23,7 +23,8 @@ public interface INotificationsRepository
 public class NotificationsRepository : INotificationsRepository
 {
     private const int StatusActive = 1;
-    private const int StatusInactive = 2;
+    // CRM defines inactive device registrations with the custom status reason 100000000.
+    private const int StatusInactive = 100000000;
 
     private readonly ICrmClientFactory _crmFactory;
     private readonly ILocalizationService _localization;
