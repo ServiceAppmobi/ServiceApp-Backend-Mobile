@@ -671,7 +671,7 @@ public class ProviderOrderRepository : IProviderOrderRepository
     {
         var service = _crmFactory.CreateOrganizationService();
         var entity = service.Retrieve("new_zlecenieuslugi", orderId, new ColumnSet(true));
-        return ClientOrderRepository.MapOrder(entity);
+        return ClientOrderRepository.HydrateOrderDetails(service, new[] { entity }).FirstOrDefault();
     }
 
     public BaseOperationResult AcceptOrder(Guid accountId, Guid orderId)
