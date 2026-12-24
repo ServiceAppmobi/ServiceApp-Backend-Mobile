@@ -1,3 +1,4 @@
+# This dedicated release-branch build publishes an immutable ECR image; ECS deployment is a separate reviewed action.
 name: .NET 10 container publish (isolated validation only)
 
 on:
