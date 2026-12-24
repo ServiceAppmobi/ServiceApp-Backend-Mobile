@@ -209,11 +209,10 @@ public class ClientOrderRepository : IClientOrderRepository
         var startDt = e.GetAttributeValue<DateTime?>("new_datarozpoczeciazlecenia");
         var endDt = e.GetAttributeValue<DateTime?>("new_datazakonczeniazlecenia");
         var closedDt = e.GetAttributeValue<DateTime?>("new_datazamknieciazlecenia");
-        var street = e.GetAttributeValue<EntityReference>("new_ulica")?.Name ?? e.GetAttributeValue<string>("new_ulica");
-        var number = e.GetAttributeValue<string>("new_numer")
-            ?? e.GetAttributeValue<EntityReference>("new_numer")?.Name;
-        var city = e.GetAttributeValue<EntityReference>("new_miejscowosc")?.Name ?? e.GetAttributeValue<string>("new_miejscowosc");
-        var postal = e.GetAttributeValue<EntityReference>("new_kodpocztowy")?.Name ?? e.GetAttributeValue<string>("new_kodpocztowy");
+        var street = ReadTextOrLookupName(e, "new_ulica");
+        var number = ReadTextOrLookupName(e, "new_numer");
+        var city = ReadTextOrLookupName(e, "new_miejscowosc");
+        var postal = ReadTextOrLookupName(e, "new_kodpocztowy");
 
         return new OrderSummaryModel
         {
@@ -240,6 +239,14 @@ public class ClientOrderRepository : IClientOrderRepository
             paymentStarted = e.GetAttributeValue<bool?>("new_rozpoczeta_platnosc") == true,
             IsPaid = e.GetAttributeValue<bool?>("new_oplacone") == true
         };
+    }
+
+    private static string ReadTextOrLookupName(Entity entity, string field)
+    {
+        if (!entity.Attributes.TryGetValue(field, out var raw) || raw == null) return null;
+        if (raw is string text) return text;
+        if (raw is EntityReference reference) return reference.Name;
+        return Convert.ToString(raw, CultureInfo.InvariantCulture);
     }
 
     private static int FromCrmRating(OptionSetValue val) => val?.Value switch
