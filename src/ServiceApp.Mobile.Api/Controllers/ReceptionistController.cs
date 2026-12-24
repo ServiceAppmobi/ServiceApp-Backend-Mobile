@@ -366,7 +366,9 @@ public class ReceptionistController : ApiControllerBase
             });
         }
 
-        if (subscription != null && IsPaidSubscriptionStatus(subscription.Status)
+        if (subscription != null
+            && (IsPaidSubscriptionStatus(subscription.Status)
+                || string.Equals(subscription.Status, "past_due", StringComparison.OrdinalIgnoreCase))
             && !string.Equals(currentPriceId, plan.StripePriceId, StringComparison.Ordinal))
         {
             var existingItem = subscription.Items?.Data?.FirstOrDefault();
@@ -381,6 +383,12 @@ public class ReceptionistController : ApiControllerBase
                 },
                 ProrationBehavior = "always_invoice",
                 PaymentBehavior = "pending_if_incomplete",
+                Metadata = new Dictionary<string, string>
+                {
+                    ["tenant_id"] = tenantId,
+                    ["plan_id"] = plan.Id,
+                    ["country"] = plan.Country ?? string.Empty
+                },
                 Expand = new List<string> { "latest_invoice.payment_intent", "items.data.price" }
             }, new Stripe.RequestOptions
             {
@@ -388,12 +396,26 @@ public class ReceptionistController : ApiControllerBase
             }, ct);
         }
         else if (subscription != null
-            && string.Equals(subscription.Status, "incomplete", StringComparison.OrdinalIgnoreCase)
+            && (string.Equals(subscription.Status, "incomplete", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(subscription.Status, "past_due", StringComparison.OrdinalIgnoreCase))
             && string.Equals(currentPriceId, plan.StripePriceId, StringComparison.Ordinal))
         {
-            // Reuse the same pending subscription on retries; never create a second charge.
+            // Reuse the same pending/overdue subscription on retries; never create a second charge.
         }
-        else
+        else if (subscription != null
+            && string.Equals(subscription.Status, "incomplete", StringComparison.OrdinalIgnoreCase))
+        {
+            // The customer selected a different plan while an earlier first invoice was unpaid.
+            // Expire the old attempt before creating the replacement to avoid two payable invoices.
+            await subscriptionService.CancelAsync(subscription.Id, new Stripe.SubscriptionCancelOptions
+            {
+                InvoiceNow = false,
+                Prorate = false
+            }, cancellationToken: ct);
+            subscription = null;
+        }
+
+        if (subscription == null)
         {
             var createOptions = new Stripe.SubscriptionCreateOptions
             {
