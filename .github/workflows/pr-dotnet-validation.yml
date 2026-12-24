@@ -1,0 +1,38 @@
+name: .NET 10 mobile API pull request validation
+
+on:
+  pull_request:
+    branches: [ main ]
+    paths:
+      - 'src/**'
+      - 'tests/**'
+      - '.github/workflows/pr-dotnet-validation.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mobile-api-pr-validation-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout pull request
+        uses: actions/checkout@v4
+      - name: Set up .NET 10
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Restore test project
+        run: dotnet restore tests/ServiceApp.Mobile.Api.Tests/ServiceApp.Mobile.Api.Tests.csproj
+      - name: Build and run automated tests
+        run: dotnet test tests/ServiceApp.Mobile.Api.Tests/ServiceApp.Mobile.Api.Tests.csproj --configuration Release --no-restore --logger "trx;LogFileName=mobile-api-tests.trx"
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: mobile-api-pr-test-results
+          path: '**/TestResults/*.trx'
+          if-no-files-found: ignore
