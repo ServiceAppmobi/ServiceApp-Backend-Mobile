@@ -139,6 +139,19 @@ public class ServiceProviderSummaryModel
     public double? Latitude { get; set; }
     public double? Longitude { get; set; }
     public double AverageRating { get; set; }
+
+    // Compatibility fields consumed by the existing Android and iOS provider cards.
+    public string Street { get; set; }
+    public string StreetNr { get; set; }
+    public string PostalCode { get; set; }
+    public string Country { get; set; }
+    public int BusinessArea { get; set; }
+    public string BusinessAreaValue { get; set; }
+    public int RatingsNumber { get; set; }
+    public int Rating { get; set; }
+    public double Lat { get; set; }
+    public double Lng { get; set; }
+    public int Distance { get; set; }
 }
 
 public class ServiceGroupModel
