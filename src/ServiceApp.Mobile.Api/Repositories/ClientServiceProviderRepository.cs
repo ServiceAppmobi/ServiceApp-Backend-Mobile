@@ -111,6 +111,42 @@ public class ClientOrderRepository : IClientOrderRepository
         var orderIds = rows.Select(x => x.Id).Distinct().ToArray();
         if (orderIds.Length > 0)
         {
+            // Customer opinions are stored as related new_opiniaklienta
+            // records, with the written text in their CRM annotations.
+            var opinionsQuery = new QueryExpression("new_opiniaklienta")
+            {
+                ColumnSet = new ColumnSet("new_opiniaklientaid", "new_zlecenieuslugi", "new_poziomzadowolenia"),
+                Criteria = new FilterExpression()
+            };
+            opinionsQuery.Criteria.AddCondition("new_zlecenieuslugi", ConditionOperator.In, orderIds.Cast<object>().ToArray());
+            var opinions = service.RetrieveMultiple(opinionsQuery).Entities;
+            var opinionIds = new List<Guid>();
+            foreach (var opinion in opinions)
+            {
+                var relatedOrderId = opinion.GetAttributeValue<EntityReference>("new_zlecenieuslugi")?.Id;
+                var index = relatedOrderId.HasValue ? rows.FindIndex(x => x.Id == relatedOrderId.Value) : -1;
+                if (index < 0) continue;
+                orders[index].rating = FromCrmRating(opinion.GetAttributeValue<OptionSetValue>("new_poziomzadowolenia"));
+                opinionIds.Add(opinion.Id);
+            }
+            if (opinionIds.Count > 0)
+            {
+                var opinionNotes = new QueryExpression("annotation")
+                {
+                    ColumnSet = new ColumnSet("objectid", "notetext"),
+                    Criteria = new FilterExpression()
+                };
+                opinionNotes.Criteria.AddCondition("objectid", ConditionOperator.In, opinionIds.Cast<object>().ToArray());
+                foreach (var note in service.RetrieveMultiple(opinionNotes).Entities)
+                {
+                    var opinionId = note.GetAttributeValue<EntityReference>("objectid")?.Id;
+                    var opinion = opinions.FirstOrDefault(x => x.Id == opinionId);
+                    var relatedOrderId = opinion?.GetAttributeValue<EntityReference>("new_zlecenieuslugi")?.Id;
+                    var index = relatedOrderId.HasValue ? rows.FindIndex(x => x.Id == relatedOrderId.Value) : -1;
+                    if (index >= 0) orders[index].opinion = note.GetAttributeValue<string>("notetext");
+                }
+            }
+
             var notes = new QueryExpression("annotation")
             {
                 ColumnSet = new ColumnSet("objectid", "notetext", "subject"),
