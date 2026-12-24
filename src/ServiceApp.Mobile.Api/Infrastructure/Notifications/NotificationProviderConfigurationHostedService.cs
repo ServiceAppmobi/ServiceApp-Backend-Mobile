@@ -43,7 +43,10 @@ public sealed class NotificationProviderConfigurationHostedService : BackgroundS
                 || string.IsNullOrWhiteSpace(root.GetProperty("private_key").GetString()))
                 throw new InvalidOperationException("FCM service-account JSON is missing required service-account fields.");
 
-            _logger.LogInformation("FCM service-account JSON validation passed.");
+            using var rsa = RSA.Create();
+            rsa.ImportFromPem(root.GetProperty("private_key").GetString());
+
+            _logger.LogInformation("FCM service-account JSON and RSA private key validation passed.");
         }
         catch (Exception ex)
         {
