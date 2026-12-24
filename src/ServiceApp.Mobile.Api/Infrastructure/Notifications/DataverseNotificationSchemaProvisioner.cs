@@ -27,6 +27,9 @@ public sealed class DataverseNotificationSchemaProvisioner
 
     public void EnsureSchema()
     {
+        // Refresh metadata on every retry so a timeout after a successful CRM write
+        // cannot leave the in-memory cache hiding a component that now exists.
+        _attributeCache.Clear();
         var service = _crmFactory.CreateOrganizationService();
 
         // Check the existing Contact schema before attempting any custom-table
