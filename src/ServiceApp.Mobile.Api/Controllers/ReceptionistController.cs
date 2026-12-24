@@ -69,7 +69,8 @@ public class ReceptionistController : ApiControllerBase
             tenant.PaymentFailed = true;
             tenant.CancelAtPeriodEnd = false;
         }
-        else if (string.Equals(subscription.Status, "past_due", StringComparison.OrdinalIgnoreCase))
+        else if (string.Equals(subscription.Status, "past_due", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(subscription.Status, "paused", StringComparison.OrdinalIgnoreCase))
         {
             tenant.PaymentFailed = true;
         }
