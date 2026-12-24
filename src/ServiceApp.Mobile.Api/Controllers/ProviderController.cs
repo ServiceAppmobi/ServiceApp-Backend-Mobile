@@ -23,7 +23,12 @@ public class ProviderController : ApiControllerBase
     private Guid? GetAccountId()
     {
         var details = _userDetailsRepository.GetByUserId(UserId);
-        return details != null && Guid.TryParse(details.UserIdCrm, out var id) ? id : null;
+        if (details == null) return null;
+        // Provider orders are owned by the CRM company (account), not the
+        // login contact. Keep the contact fallback for legacy rows: the
+        // repository resolves its primary-contact account before querying.
+        if (Guid.TryParse(details.AccountIdCrm, out var accountId)) return accountId;
+        return Guid.TryParse(details.UserIdCrm, out var contactId) ? contactId : null;
     }
 
     [HttpGet]
@@ -76,7 +81,7 @@ public class ProviderController : ApiControllerBase
     {
         var accountId = GetAccountId();
         if (!accountId.HasValue) return ErrorResponse(CommonConsts.E501, HttpStatusCode.Unauthorized);
-        return Ok(_providerRepository.GetProviderOrders(accountId.Value, 1));
+        return Ok(_providerRepository.GetPendingProviderOrders(accountId.Value));
     }
 
     [HttpGet]
