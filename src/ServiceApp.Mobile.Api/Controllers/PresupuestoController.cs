@@ -45,6 +45,17 @@ public class PresupuestoController : ApiControllerBase
             ?? string.Empty;
     }
 
+    private static bool IsValidEmail(string value)
+    {
+        if (string.IsNullOrWhiteSpace(value)) return false;
+        try
+        {
+            var parsed = new System.Net.Mail.MailAddress(value.Trim());
+            return string.Equals(parsed.Address, value.Trim(), StringComparison.OrdinalIgnoreCase);
+        }
+        catch { return false; }
+    }
+
     private sealed record PresupuestoPrice(long AmountMinor, string Currency, string CountryCode);
 
     private static string NormalizeDocumentCountry(string codeOrName)
@@ -119,6 +130,9 @@ public class PresupuestoController : ApiControllerBase
         var plan = isCompleto ? "COMPLETO" : "INICIO";
         var docCount = isCompleto ? 3 : 1;
 
+        if (!IsValidEmail(request.CompanyEmail) || !IsValidEmail(request.ClientEmail))
+            return BadRequest(new { status = "invalid_email", paid = false, message = "Valid company and client email addresses are required." });
+
         var selectedCountry = !string.IsNullOrWhiteSpace(request.CountryCode) ? request.CountryCode : request.Country;
         var price = ResolvePrice(plan, selectedCountry);
         if (price == null)
@@ -142,20 +156,30 @@ public class PresupuestoController : ApiControllerBase
             var customerService = new CustomerService(client);
             var existingCustomers = await customerService.ListAsync(new CustomerListOptions
             {
-                Email = request.CompanyEmail,
-                Limit = 1
+                Email = request.CompanyEmail.Trim(),
+                Limit = 100
             }, cancellationToken: ct);
 
-            if (existingCustomers.Data.Count > 0)
+            var ownedCustomer = existingCustomers.Data.FirstOrDefault(customer =>
+                customer.Metadata != null &&
+                customer.Metadata.TryGetValue("serviceapp_user_id", out var customerOwner) &&
+                string.Equals(customerOwner, crmContactId.ToString(), StringComparison.OrdinalIgnoreCase));
+
+            if (ownedCustomer != null)
             {
-                customerId = existingCustomers.Data[0].Id;
+                customerId = ownedCustomer.Id;
             }
             else
             {
                 var createdCustomer = await customerService.CreateAsync(new CustomerCreateOptions
                 {
-                    Email = request.CompanyEmail,
-                    Name = UserName
+                    Email = request.CompanyEmail.Trim(),
+                    Name = UserName,
+                    Metadata = new Dictionary<string, string>
+                    {
+                        ["serviceapp_user_id"] = crmContactId.ToString(),
+                        ["purpose"] = "presupuesto"
+                    }
                 }, cancellationToken: ct);
                 customerId = createdCustomer.Id;
             }
