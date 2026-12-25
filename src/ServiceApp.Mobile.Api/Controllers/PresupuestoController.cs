@@ -182,9 +182,32 @@ public class PresupuestoController : ApiControllerBase
         if (request == null || string.IsNullOrWhiteSpace(request.PaymentIntentId))
             return BadRequest(new { status = "invalid", paid = false, message = "paymentIntentId is required." });
 
+        var details = _userDetailsRepository.GetByUserId(UserId);
+        if (details == null || !Guid.TryParse(details.UserIdCrm, out var ownerContactId))
+            return Unauthorized(new { status = "invalid_user", paid = false, message = "A verified CRM user profile is required." });
+
         var client = CreateStripeClient();
         var intentService = new PaymentIntentService(client);
         var intent = await intentService.GetAsync(request.PaymentIntentId, cancellationToken: ct);
+
+        if (!intent.Metadata.TryGetValue("purpose", out var purpose) ||
+            !string.Equals(purpose, "presupuesto", StringComparison.OrdinalIgnoreCase) ||
+            !intent.Metadata.TryGetValue("user_id", out var paymentOwner) ||
+            !string.Equals(paymentOwner, ownerContactId.ToString(), StringComparison.OrdinalIgnoreCase))
+            return NotFound(new { status = "not_found", paid = false, message = "PaymentIntent was not found for this account." });
+
+        if (!intent.Metadata.TryGetValue("plan", out var paidPlan) ||
+            !intent.Metadata.TryGetValue("document_count", out var paidDocumentCount) ||
+            !int.TryParse(paidDocumentCount, out var entitlementCount) ||
+            entitlementCount != (string.Equals(paidPlan, "COMPLETO", StringComparison.OrdinalIgnoreCase) ? 3 : 1))
+            return StatusCode(409, new { status = "invalid_entitlement", paid = false, message = "Payment entitlement metadata is invalid." });
+
+        if (!string.IsNullOrWhiteSpace(request.Plan) &&
+            !string.Equals(request.Plan, paidPlan, StringComparison.OrdinalIgnoreCase))
+            return Conflict(new { status = "plan_mismatch", paid = false, message = "The requested plan does not match the paid plan." });
+
+        if (request.DocumentCount.HasValue && request.DocumentCount.Value != entitlementCount)
+            return Conflict(new { status = "document_count_mismatch", paid = false, message = "The document count does not match the paid entitlement." });
 
         if (string.Equals(intent.Status, "succeeded", StringComparison.OrdinalIgnoreCase))
         {
@@ -193,8 +216,12 @@ public class PresupuestoController : ApiControllerBase
                 status = "paid",
                 paid = true,
                 paymentIntentId = intent.Id,
-                amountMinor = intent.Amount,
-                currency = intent.Currency?.ToUpperInvariant()
+                transactionId = intent.Id,
+                amountMinor = intent.AmountReceived > 0 ? intent.AmountReceived : intent.Amount,
+                currency = intent.Currency?.ToUpperInvariant(),
+                plan = paidPlan,
+                documentCount = entitlementCount,
+                countryCode = intent.Metadata.TryGetValue("country_code", out var paidCountry) ? paidCountry : null
             });
         }
 
@@ -213,17 +240,25 @@ public class PresupuestoController : ApiControllerBase
         if (request == null || string.IsNullOrWhiteSpace(request.PaymentIntentId))
             return BadRequest(new { status = "invalid", message = "paymentIntentId is required." });
 
-        try
-        {
-            var client = CreateStripeClient();
-            var intentService = new PaymentIntentService(client);
-            await intentService.CancelAsync(request.PaymentIntentId, cancellationToken: ct);
-        }
-        catch
-        {
-            // Ignore if already canceled/succeeded
-        }
+        var details = _userDetailsRepository.GetByUserId(UserId);
+        if (details == null || !Guid.TryParse(details.UserIdCrm, out var ownerContactId))
+            return Unauthorized(new { status = "invalid_user", message = "A verified CRM user profile is required." });
 
-        return Ok(new { cancelled = true, paymentIntentId = request.PaymentIntentId });
+        var client = CreateStripeClient();
+        var intentService = new PaymentIntentService(client);
+        var intent = await intentService.GetAsync(request.PaymentIntentId, cancellationToken: ct);
+        if (!intent.Metadata.TryGetValue("purpose", out var purpose) ||
+            !string.Equals(purpose, "presupuesto", StringComparison.OrdinalIgnoreCase) ||
+            !intent.Metadata.TryGetValue("user_id", out var paymentOwner) ||
+            !string.Equals(paymentOwner, ownerContactId.ToString(), StringComparison.OrdinalIgnoreCase))
+            return NotFound(new { status = "not_found", message = "PaymentIntent was not found for this account." });
+
+        if (string.Equals(intent.Status, "succeeded", StringComparison.OrdinalIgnoreCase))
+            return Conflict(new { status = "already_paid", cancelled = false, paymentIntentId = intent.Id });
+
+        if (!string.Equals(intent.Status, "canceled", StringComparison.OrdinalIgnoreCase))
+            await intentService.CancelAsync(intent.Id, cancellationToken: ct);
+
+        return Ok(new { cancelled = true, paymentIntentId = intent.Id, status = "canceled" });
     }
 }
