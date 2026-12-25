@@ -9,6 +9,7 @@ using RoyalApps.Infrastructure.Crm;
 using RoyalApps.Infrastructure.Identity;
 using RoyalApps.Infrastructure.Localization;
 using RoyalApps.Infrastructure.Notifications;
+using RoyalApps.Infrastructure.SharePoint;
 using RoyalApps.Repositories;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -24,6 +25,9 @@ builder.Services.AddScoped<IUserDetailsRepository, UserDetailsRepository>();
 builder.Services.AddScoped<INotificationsRepository, NotificationsRepository>();
 builder.Services.AddScoped<ICampaignNotificationsRepository, CampaignNotificationsRepository>();
 builder.Services.AddHttpClient("apns");
+builder.Services.AddHttpClient("SharePointGraph");
+builder.Services.AddScoped<IPresupuestoArchiveRepository, PresupuestoArchiveRepository>();
+builder.Services.AddScoped<IContactDocumentService, ContactDocumentService>();
 builder.Services.AddSingleton<INotificationPushDispatcher, NotificationPushDispatcher>();
 builder.Services.AddSingleton<DataverseNotificationSchemaProvisioner>();
 builder.Services.AddHostedService<DataverseNotificationSchemaHostedService>();
