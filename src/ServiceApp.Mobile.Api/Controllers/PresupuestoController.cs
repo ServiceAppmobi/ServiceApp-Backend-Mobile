@@ -56,6 +56,8 @@ public class PresupuestoController : ApiControllerBase
         catch { return false; }
     }
 
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, (DateTimeOffset ExpiresAt, PresupuestoPrice Price)> PresupuestoPriceCache = new();
+
     private sealed record PresupuestoPrice(
         long AmountMinor, string Currency, string CountryCode,
         string ProductId = null, string PriceId = null, string Source = "catalogue");
@@ -201,19 +203,27 @@ public class PresupuestoController : ApiControllerBase
     private async Task<PresupuestoPrice> ResolvePriceAsync(string plan, string country, CancellationToken ct)
     {
         var code = NormalizeDocumentCountry(country);
+        var cacheKey = plan + "|" + code;
+        if (PresupuestoPriceCache.TryGetValue(cacheKey, out var cached) &&
+            cached.ExpiresAt > DateTimeOffset.UtcNow)
+            return cached.Price;
+
         var catalogue = CataloguePrice(plan, code);
+        PresupuestoPrice resolved = catalogue;
         try
         {
             var client = CreateStripeClient();
             var configured = await ConfiguredPriceAsync(plan, code, client, ct);
-            if (configured != null) return configured;
-            var discovered = await DiscoverStripePriceAsync(plan, catalogue, client, ct);
-            return discovered ?? catalogue;
+            if (configured != null) resolved = configured;
+            else resolved = await DiscoverStripePriceAsync(plan, catalogue, client, ct) ?? catalogue;
         }
         catch (Exception) when (!ct.IsCancellationRequested)
         {
-            return catalogue;
+            resolved = catalogue;
         }
+
+        PresupuestoPriceCache[cacheKey] = (DateTimeOffset.UtcNow.AddMinutes(5), resolved);
+        return resolved;
     }
 
     [HttpPost]
