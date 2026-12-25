@@ -56,7 +56,9 @@ public class PresupuestoController : ApiControllerBase
         catch { return false; }
     }
 
-    private sealed record PresupuestoPrice(long AmountMinor, string Currency, string CountryCode);
+    private sealed record PresupuestoPrice(
+        long AmountMinor, string Currency, string CountryCode,
+        string ProductId = null, string PriceId = null, string Source = "catalogue");
 
     private static string NormalizeDocumentCountry(string codeOrName)
     {
@@ -79,14 +81,9 @@ public class PresupuestoController : ApiControllerBase
         };
     }
 
-    private static PresupuestoPrice ResolvePrice(string plan, string country)
+    private static PresupuestoPrice CataloguePrice(string plan, string countryCode)
     {
-        var normalizedPlan = (plan ?? string.Empty).Trim().ToUpperInvariant();
-        var count = normalizedPlan is "COMPLETO" or "COMPLETE" or "PRO" ? 3 :
-            normalizedPlan is "INICIO" or "START" or "BASIC" ? 1 : 0;
-        if (count == 0) return null;
-        var code = NormalizeDocumentCountry(country);
-        var (currency, inicio, completo) = code switch
+        var (currency, inicio, completo) = countryCode switch
         {
             "BR" => ("BRL", 1490L, 4990L),
             "CL" => ("CLP", 1990L, 7990L),
@@ -95,21 +92,145 @@ public class PresupuestoController : ApiControllerBase
             "UY" => ("UYU", 9900L, 39900L),
             _ => ("USD", 299L, 999L)
         };
-        return new PresupuestoPrice(count == 1 ? inicio : completo, currency, code);
+        return new PresupuestoPrice(plan == "COMPLETO" ? completo : inicio, currency, countryCode);
+    }
+
+    private static bool IsPresupuestoProduct(Product product)
+    {
+        var text = ((product?.Name ?? string.Empty) + " " + (product?.Description ?? string.Empty)).ToLowerInvariant();
+        return text.Contains("presupuesto") || text.Contains("orçamento") ||
+            text.Contains("orcamento") || text.Contains("serviceapp docs") ||
+            text.Contains("docs.serviceapp");
+    }
+
+    private static PresupuestoPrice PriceFromStripe(Price price, string plan, string countryCode, string source)
+    {
+        if (price == null || !price.Active || price.Recurring != null ||
+            !price.UnitAmountDecimal.HasValue || price.UnitAmountDecimal.Value <= 0 ||
+            string.IsNullOrWhiteSpace(price.Currency))
+            return null;
+        return new PresupuestoPrice(
+            (long)price.UnitAmountDecimal.Value,
+            price.Currency.ToUpperInvariant(),
+            countryCode,
+            price.ProductId,
+            price.Id,
+            source);
+    }
+
+    private async Task<PresupuestoPrice> ConfiguredPriceAsync(
+        string plan, string countryCode, StripeClient client, CancellationToken ct)
+    {
+        var names = new List<string>();
+        if (!string.IsNullOrWhiteSpace(countryCode))
+            names.Add("Presupuesto_Price_" + plan + "_" + countryCode);
+        names.Add("Presupuesto_Price_" + plan);
+        names.Add("PresupuestoPrice" + (plan == "COMPLETO" ? "Completo" : "Inicio"));
+
+        var service = new PriceService(client);
+        foreach (var name in names)
+        {
+            var value = _configuration[name] ??
+                Environment.GetEnvironmentVariable(name) ??
+                Environment.GetEnvironmentVariable(name.ToUpperInvariant());
+            if (string.IsNullOrWhiteSpace(value) ||
+                value.Contains("REPLACE_ON_SERVER", StringComparison.OrdinalIgnoreCase) ||
+                value.Trim().StartsWith("__", StringComparison.Ordinal) ||
+                !value.Trim().StartsWith("price_", StringComparison.Ordinal))
+                continue;
+            try
+            {
+                var stripePrice = await service.GetAsync(value.Trim(), cancellationToken: ct);
+                var resolved = PriceFromStripe(stripePrice, plan, countryCode, "configured_price");
+                if (resolved != null) return resolved;
+            }
+            catch (StripeException)
+            {
+                // Invalid configured IDs must not block the server catalogue fallback.
+            }
+        }
+        return null;
+    }
+
+    private async Task<PresupuestoPrice> DiscoverStripePriceAsync(
+        PresupuestoPrice catalogue, StripeClient client, CancellationToken ct)
+    {
+        try
+        {
+            var products = new ProductService(client);
+            var prices = new PriceService(client);
+            var productOptions = new ProductListOptions { Limit = 100, Active = true };
+            while (true)
+            {
+                var page = await products.ListAsync(productOptions, cancellationToken: ct);
+                if (page.Data.Count == 0) return null;
+                foreach (var product in page.Data)
+                {
+                    if (!IsPresupuestoProduct(product)) continue;
+                    var priceOptions = new PriceListOptions
+                    {
+                        Product = product.Id,
+                        Active = true,
+                        Limit = 100
+                    };
+                    while (true)
+                    {
+                        var pricePage = await prices.ListAsync(priceOptions, cancellationToken: ct);
+                        foreach (var stripePrice in pricePage.Data)
+                        {
+                            var resolved = PriceFromStripe(stripePrice, catalogue.Source == "catalogue" &&
+                                catalogue.AmountMinor == 999 ? "COMPLETO" :
+                                catalogue.AmountMinor == 299 ? "INICIO" : string.Empty,
+                                catalogue.CountryCode, "stripe_price");
+                            if (resolved != null &&
+                                resolved.AmountMinor == catalogue.AmountMinor &&
+                                string.Equals(resolved.Currency, catalogue.Currency, StringComparison.OrdinalIgnoreCase))
+                                return resolved;
+                        }
+                        if (!pricePage.HasMore || pricePage.Data.Count == 0) break;
+                        priceOptions.StartingAfter = pricePage.Data[^1].Id;
+                    }
+                }
+                if (!page.HasMore || page.Data.Count == 0) return null;
+                productOptions.StartingAfter = page.Data[^1].Id;
+            }
+        }
+        catch (StripeException)
+        {
+            return null;
+        }
+    }
+
+    private async Task<PresupuestoPrice> ResolvePriceAsync(string plan, string country, CancellationToken ct)
+    {
+        var code = NormalizeDocumentCountry(country);
+        var catalogue = CataloguePrice(plan, code);
+        try
+        {
+            var client = CreateStripeClient();
+            var configured = await ConfiguredPriceAsync(plan, code, client, ct);
+            if (configured != null) return configured;
+            var discovered = await DiscoverStripePriceAsync(catalogue, client, ct);
+            return discovered ?? catalogue;
+        }
+        catch (StripeException)
+        {
+            return catalogue;
+        }
     }
 
     [HttpPost]
     [Route("/api/Presupuesto/Prices")]
-    public IActionResult GetPrices([FromBody] PresupuestoCreatePaymentIntentRequest request)
+    public async Task<IActionResult> GetPrices([FromBody] PresupuestoCreatePaymentIntentRequest request, CancellationToken ct)
     {
         if (request == null) return BadRequest(new { status = "invalid", message = "Request body is required." });
         var country = !string.IsNullOrWhiteSpace(request.CountryCode) ? request.CountryCode : request.Country;
-        var inicio = ResolvePrice("INICIO", country);
-        var completo = ResolvePrice("COMPLETO", country);
+        var inicio = await ResolvePriceAsync("INICIO", country, ct);
+        var completo = await ResolvePriceAsync("COMPLETO", country, ct);
         return Ok(new
         {
-            inicio = new { amountMinor = inicio.AmountMinor, currency = inicio.Currency },
-            completo = new { amountMinor = completo.AmountMinor, currency = completo.Currency },
+            inicio = new { amountMinor = inicio.AmountMinor, currency = inicio.Currency, productId = inicio.ProductId, priceId = inicio.PriceId, source = inicio.Source },
+            completo = new { amountMinor = completo.AmountMinor, currency = completo.Currency, productId = completo.ProductId, priceId = completo.PriceId, source = completo.Source },
             countryCode = NormalizeDocumentCountry(country)
         });
     }
@@ -134,7 +255,7 @@ public class PresupuestoController : ApiControllerBase
             return BadRequest(new { status = "invalid_email", paid = false, message = "Valid company and client email addresses are required." });
 
         var selectedCountry = !string.IsNullOrWhiteSpace(request.CountryCode) ? request.CountryCode : request.Country;
-        var price = ResolvePrice(plan, selectedCountry);
+        var price = await ResolvePriceAsync(plan, selectedCountry, ct);
         if (price == null)
             return BadRequest(new { status = "invalid_plan", paid = false, message = "Use INICIO (1 document) or COMPLETO (3 documents)." });
         var countryCode = price.CountryCode;
@@ -200,10 +321,12 @@ public class PresupuestoController : ApiControllerBase
                     ["country_code"] = countryCode,
                     ["amount_minor"] = amountMinor.ToString(System.Globalization.CultureInfo.InvariantCulture),
                     ["currency"] = currency,
-                    ["price_source"] = "server_catalogue",
+                    ["price_source"] = price.Source,
                     ["company_email"] = request.CompanyEmail ?? string.Empty,
                     ["client_email"] = request.ClientEmail ?? string.Empty,
-                    ["document_number"] = !string.IsNullOrWhiteSpace(request.DocumentNumber) ? request.DocumentNumber : request.DocNumber ?? string.Empty
+                    ["document_number"] = !string.IsNullOrWhiteSpace(request.DocumentNumber) ? request.DocumentNumber : request.DocNumber ?? string.Empty,
+                    ["product_id"] = price.ProductId ?? string.Empty,
+                    ["price_id"] = price.PriceId ?? string.Empty
                 }
             }, cancellationToken: ct);
 
