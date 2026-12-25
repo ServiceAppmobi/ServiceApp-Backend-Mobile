@@ -67,11 +67,9 @@ public class PresupuestoController : ApiControllerBase
             _ => ("USD", isCompleto ? 999L : 299L)
         };
 
-        if (request.Amount.HasValue && request.Amount.Value > 0)
-            amountMinor = request.Amount.Value;
-        if (!string.IsNullOrWhiteSpace(request.Currency))
-            currency = request.Currency.Trim().ToUpperInvariant();
-
+        // Amount and currency are deliberately server-authoritative.
+        // Client-supplied Amount/Currency values are ignored; the selected plan
+        // and country are mapped to the configured price above.
         try
         {
             var client = CreateStripeClient();
