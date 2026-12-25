@@ -86,7 +86,7 @@ public sealed class PresupuestoArchiveController : ApiControllerBase
     [Route("/api/Presupuesto/AllQuotes")]
     public IActionResult AllQuotes([FromQuery] string search = "", [FromQuery] string sort = "newest")
     {
-        try { return Ok(_archive.List(OwnerContactId(), search, sort)); }
+        try { return Ok(new { documents = _archive.List(OwnerContactId(), search, sort) }); }
         catch (UnauthorizedAccessException) { return Unauthorized(); }
     }
 
