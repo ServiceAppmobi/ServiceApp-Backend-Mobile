@@ -96,7 +96,7 @@ public class AccountRepository : IAccountRepository
         if (profile.Email != null) entity["emailaddress1"] = profile.Email;
         if (profile.Phone != null) entity["mobilephone"] = profile.Phone;
         if (!string.IsNullOrWhiteSpace(profile.Street)) entity["new_ulica"] = GetOrCreateLookupReference(service, "new_adres", profile.Street);
-        if (!string.IsNullOrWhiteSpace(profile.Number)) entity["new_budynek"] = GetOrCreateLookupReference(service, "new_numerbudynku", profile.Number);
+        if (profile.Number != null) entity["address1_line2"] = profile.Number.Trim();
         if (!string.IsNullOrWhiteSpace(profile.City)) entity["new_miejscowosc"] = GetOrCreateLookupReference(service, "new_miejscowosc", profile.City);
         if (!string.IsNullOrWhiteSpace(profile.PostalCode)) entity["new_kodpocztowy"] = GetOrCreateLookupReference(service, "new_kodpocztowy", profile.PostalCode);
         if (Guid.TryParse(profile.CountryId, out var countryId))
@@ -231,7 +231,8 @@ public class AccountRepository : IAccountRepository
         var imageBytes = entity.GetAttributeValue<byte[]>("entityimage");
         var firstName = entity.GetAttributeValue<string>("firstname");
         var street = ReadTextOrLookupName(entity, service, "new_ulica");
-        var number = ReadTextOrLookupName(entity, service, "new_budynek");
+        var number = entity.GetAttributeValue<string>("address1_line2")
+            ?? ReadTextOrLookupName(entity, service, "new_budynek");
         var city = ReadTextOrLookupName(entity, service, "new_miejscowosc");
         var postal = ReadTextOrLookupName(entity, service, "new_kodpocztowy");
         var accountTypeVal = entity.GetAttributeValue<OptionSetValue>("new_stanowisko")?.Value;
