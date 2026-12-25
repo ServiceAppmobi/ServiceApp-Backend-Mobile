@@ -9,6 +9,7 @@ using RoyalApps.Infrastructure.Crm;
 using RoyalApps.Infrastructure.Identity;
 using RoyalApps.Infrastructure.Localization;
 using RoyalApps.Infrastructure.Notifications;
+using RoyalApps.Infrastructure.SharePoint;
 using RoyalApps.Repositories;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -31,6 +32,8 @@ builder.Services.AddHostedService<NotificationProviderConfigurationHostedService
 builder.Services.AddScoped<IDictionariesRepository, DictionariesRepository>();
 builder.Services.AddScoped<IRegisterRepository, RegisterRepository>();
 builder.Services.AddScoped<IAccountRepository, AccountRepository>();
+builder.Services.AddScoped<IPresupuestoArchiveRepository, PresupuestoArchiveRepository>();
+builder.Services.AddScoped<IContactDocumentService, ContactDocumentService>();
 builder.Services.AddScoped<IClientOrderRepository, ClientOrderRepository>();
 builder.Services.AddScoped<IServiceRepository, ServiceRepository>();
 builder.Services.AddScoped<IProviderOrderRepository, ProviderOrderRepository>();

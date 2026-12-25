@@ -12,6 +12,7 @@ namespace RoyalApps.Repositories;
 public interface IAccountRepository
 {
     UserProfileExtend GetUserData(Guid contactId, CultureInfo culture);
+    string GetCountryCode(Guid contactId);
     UserProfileExtend GetUserDataByPhone(string phoneNumber);
     BaseOperationResult UpdateUserData(Guid contactId, UserProfileExtend profile, CultureInfo culture);
     BaseOperationResult DeleteContact(Guid contactId);
@@ -30,6 +31,17 @@ public class AccountRepository : IAccountRepository
     {
         _crmFactory = crmFactory;
         _configuration = configuration;
+    }
+
+    public string GetCountryCode(Guid contactId)
+    {
+        var service = _crmFactory.CreateOrganizationService();
+        var contact = service.Retrieve("contact", contactId, new ColumnSet("new_kraj"));
+        var countryRef = contact.GetAttributeValue<EntityReference>("new_kraj");
+        if (countryRef == null) return null;
+
+        var country = service.Retrieve("new_panstwo", countryRef.Id, new ColumnSet("new_kodpanstwa"));
+        return country.GetAttributeValue<string>("new_kodpanstwa")?.Trim().ToUpperInvariant();
     }
 
     public UserProfileExtend GetUserData(Guid contactId, CultureInfo culture)
