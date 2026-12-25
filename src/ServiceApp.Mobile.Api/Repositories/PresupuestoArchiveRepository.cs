@@ -32,7 +32,7 @@ public interface IPresupuestoArchiveRepository
 {
     Task<PresupuestoArchiveItem> CreateAsync(Guid ownerContactId, PresupuestoArchiveRequest request, CancellationToken ct);
     IReadOnlyList<PresupuestoArchiveItem> List(Guid ownerContactId, string search, string sort);
-    Task<(byte[] Content, string FileName)> DownloadAsync(Guid ownerContactId, Guid documentId, CancellationToken ct);
+    Task<(byte[] Content, string FileName)> DownloadAsync(Guid ownerContactId, Guid documentId, string documentType, CancellationToken ct);
 }
 
 /// <summary>
