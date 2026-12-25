@@ -78,8 +78,10 @@ public sealed class PresupuestoArchiveController : ApiControllerBase
             return Created($"/api/Presupuesto/Download/{item.Id}", item);
         }
         catch (UnauthorizedAccessException) { return Unauthorized(); }
+        catch (StripeException) { return NotFound(new { message = "PaymentIntent was not found or is unavailable." }); }
         catch (ArgumentException ex) { return BadRequest(new { message = ex.Message }); }
         catch (InvalidOperationException ex) { return StatusCode(503, new { message = ex.Message }); }
+        catch (HttpRequestException) { return StatusCode(503, new { message = "The cloud document store is temporarily unavailable." }); }
     }
 
     [HttpGet]
@@ -101,5 +103,7 @@ public sealed class PresupuestoArchiveController : ApiControllerBase
         }
         catch (UnauthorizedAccessException) { return Unauthorized(); }
         catch (KeyNotFoundException) { return NotFound(); }
+        catch (FileNotFoundException) { return NotFound(); }
+        catch (HttpRequestException) { return StatusCode(503, new { message = "The cloud document store is temporarily unavailable." }); }
     }
 }
