@@ -46,8 +46,16 @@ public sealed class PresupuestoArchiveController : ApiControllerBase
 
             if (!payment.Metadata.TryGetValue("plan", out var paidPlan) ||
                 !payment.Metadata.TryGetValue("document_count", out var paidCountText) ||
-                !int.TryParse(paidCountText, out var paidCount))
-                return Conflict(new { message = "Paid package entitlement is missing." });
+                !int.TryParse(paidCountText, out var paidCount) ||
+                paidCount != (string.Equals(paidPlan, "COMPLETO", StringComparison.OrdinalIgnoreCase) ? 3 : 1))
+                return Conflict(new { message = "Paid package entitlement is missing or invalid." });
+
+            if (!payment.Metadata.TryGetValue("amount_minor", out var amountText) ||
+                !long.TryParse(amountText, out var expectedAmount) || expectedAmount <= 0 ||
+                !payment.Metadata.TryGetValue("currency", out var expectedCurrency) ||
+                !string.Equals(payment.Currency, expectedCurrency, StringComparison.OrdinalIgnoreCase) ||
+                (payment.AmountReceived > 0 ? payment.AmountReceived : payment.Amount) != expectedAmount)
+                return Conflict(new { message = "Payment amount or currency does not match its server-created metadata." });
 
             var requestedPlan = (request.PackageName ?? "").Trim().ToUpperInvariant();
             if (requestedPlan == "PRO") requestedPlan = "COMPLETO";
