@@ -31,6 +31,7 @@ public class PresupuestoCreatePaymentIntentRequest
     public string CompanyEmail { get; set; }
     public string ClientEmail { get; set; }
     public string DocumentNumber { get; set; }
+    public string DocNumber { get; set; }
     public string Trade { get; set; }
     // Price is calculated by the API from the selected plan and country.
     // Amount/Currency are response fields only, never trusted request inputs.
