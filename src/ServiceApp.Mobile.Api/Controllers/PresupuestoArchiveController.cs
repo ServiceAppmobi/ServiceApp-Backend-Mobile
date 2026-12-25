@@ -57,6 +57,11 @@ public sealed class PresupuestoArchiveController : ApiControllerBase
                 (payment.AmountReceived > 0 ? payment.AmountReceived : payment.Amount) != expectedAmount)
                 return Conflict(new { message = "Payment amount or currency does not match its server-created metadata." });
 
+            if (!payment.Metadata.TryGetValue("price_source", out var priceSource) ||
+                (priceSource != "catalogue" &&
+                 (!payment.Metadata.TryGetValue("price_id", out var configuredPriceId) || string.IsNullOrWhiteSpace(configuredPriceId))))
+                return Conflict(new { message = "The paid Stripe price binding is incomplete." });
+
             var requestedPlan = (request.PackageName ?? "").Trim().ToUpperInvariant();
             if (requestedPlan == "PRO") requestedPlan = "COMPLETO";
             if (requestedPlan is not ("INICIO" or "COMPLETO") ||
