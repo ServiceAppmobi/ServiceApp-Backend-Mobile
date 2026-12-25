@@ -107,6 +107,18 @@ public sealed class PresupuestoArchiveRepository : IPresupuestoArchiveRepository
             if (raced != null)
             {
                 _logger.LogInformation(ex, "Presupuesto archive retry resolved to existing document {DocumentId}", raced.Id);
+                foreach (var item in uploaded)
+                {
+                    try
+                    {
+                        await _contactDocuments.DeleteAsync(ownerContactId, ContactDocumentCategory.Presupuesto,
+                            item.ItemId, CancellationToken.None);
+                    }
+                    catch (Exception cleanupError)
+                    {
+                        _logger.LogError(cleanupError, "Could not remove duplicate Presupuesto SharePoint item {ItemId}", item.ItemId);
+                    }
+                }
                 return raced;
             }
 
@@ -241,11 +253,10 @@ public sealed class PresupuestoArchiveRepository : IPresupuestoArchiveRepository
             var selected = documents.EnumerateArray().FirstOrDefault(d =>
                 d.TryGetProperty("type", out var type) &&
                 string.Equals(type.GetString(), documentType, StringComparison.OrdinalIgnoreCase));
-            if (selected.ValueKind != JsonValueKind.Undefined)
-            {
-                itemId = selected.TryGetProperty("sharePointItemId", out var item) ? item.GetString() : null;
-                archivedFileName = selected.TryGetProperty("fileName", out var name) ? name.GetString() : null;
-            }
+            if (selected.ValueKind == JsonValueKind.Undefined)
+                throw new KeyNotFoundException("The requested document is not included in this paid package.");
+            itemId = selected.TryGetProperty("sharePointItemId", out var item) ? item.GetString() : null;
+            archivedFileName = selected.TryGetProperty("fileName", out var name) ? name.GetString() : null;
         }
         itemId ??= root.TryGetProperty("sharePointItemId", out var legacyItem) ? legacyItem.GetString() : null;
         archivedFileName ??= note.GetAttributeValue<string>("filename");
