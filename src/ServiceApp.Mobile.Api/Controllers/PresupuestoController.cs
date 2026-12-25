@@ -69,12 +69,9 @@ public class PresupuestoController : ApiControllerBase
         if (string.IsNullOrWhiteSpace(trustedCountryCode))
             return BadRequest(new { status = "country_required", paid = false, message = "A country must be set on the verified CRM profile." });
 
-        trustedCountryCode = trustedCountryCode.Trim().ToUpperInvariant();
-        var suppliedCountryCode = (!string.IsNullOrWhiteSpace(request.CountryCode) ? request.CountryCode : request.Country)?.Trim().ToUpperInvariant();
-        if (!string.IsNullOrWhiteSpace(suppliedCountryCode) &&
-            !string.Equals(suppliedCountryCode, trustedCountryCode, StringComparison.OrdinalIgnoreCase))
-            return BadRequest(new { status = "country_mismatch", paid = false, message = "The submitted country does not match the verified account country." });
-
+        // Pricing country is the provider's verified CRM country. The country
+        // submitted by the mobile form is the document's legal/jurisdiction
+        // country and may legitimately differ (e.g. Spanish provider, Brazilian client).
         var countryCode = trustedCountryCode;
 
         var (currency, amountMinor) = countryCode switch
@@ -131,7 +128,7 @@ public class PresupuestoController : ApiControllerBase
                     ["country_code"] = countryCode,
                     ["company_email"] = request.CompanyEmail ?? string.Empty,
                     ["client_email"] = request.ClientEmail ?? string.Empty,
-                    ["document_number"] = request.DocumentNumber ?? string.Empty
+                    ["document_number"] = !string.IsNullOrWhiteSpace(request.DocumentNumber) ? request.DocumentNumber : request.DocNumber ?? string.Empty
                 }
             }, cancellationToken: ct);
 
