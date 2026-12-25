@@ -46,6 +46,38 @@ public class PresupuestoController : ApiControllerBase
     }
 
     [HttpPost]
+    [Route("/api/Presupuesto/Prices")]
+    public IActionResult GetPrices([FromBody] PresupuestoCreatePaymentIntentRequest request)
+    {
+        var details = _userDetailsRepository.GetByUserId(UserId);
+        if (details == null || !Guid.TryParse(details.UserIdCrm, out var crmContactId))
+            return Unauthorized(new { status = "invalid_user", message = "A verified CRM user profile is required." });
+
+        var countryCode = _accountRepository.GetCountryCode(crmContactId)?.Trim().ToUpperInvariant();
+        if (string.IsNullOrWhiteSpace(countryCode))
+            return BadRequest(new { status = "country_required", message = "A country must be set on the verified CRM profile." });
+
+        static object Price(long amountMinor, string currency) => new { amountMinor, currency, displayAmount = (string)null };
+        var inicio = countryCode switch
+        {
+            "ES" or "FR" or "DE" or "IT" or "PT" or "NL" or "BE" or "AT" or "IE" => Price(299, "EUR"),
+            "PL" => Price(1299, "PLN"),
+            "GB" or "UK" => Price(249, "GBP"),
+            "BR" => Price(1490, "BRL"),
+            _ => Price(299, "USD")
+        };
+        var completo = countryCode switch
+        {
+            "ES" or "FR" or "DE" or "IT" or "PT" or "NL" or "BE" or "AT" or "IE" => Price(999, "EUR"),
+            "PL" => Price(3999, "PLN"),
+            "GB" or "UK" => Price(899, "GBP"),
+            "BR" => Price(4990, "BRL"),
+            _ => Price(999, "USD")
+        };
+        return Ok(new { inicio, completo, countryCode });
+    }
+
+    [HttpPost]
     [Route("/api/Presupuesto/CreatePaymentIntent")]
     public async Task<IActionResult> CreatePaymentIntent([FromBody] PresupuestoCreatePaymentIntentRequest request, CancellationToken ct)
     {
