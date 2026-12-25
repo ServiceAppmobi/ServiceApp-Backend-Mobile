@@ -92,11 +92,11 @@ public sealed class PresupuestoArchiveController : ApiControllerBase
 
     [HttpGet]
     [Route("/api/Presupuesto/Download/{id:guid}")]
-    public async Task<IActionResult> Download(Guid id, CancellationToken ct)
+    public async Task<IActionResult> Download(Guid id, [FromQuery] string documentType = "presupuesto", CancellationToken ct = default)
     {
         try
         {
-            var (content, fileName) = await _archive.DownloadAsync(OwnerContactId(), id, ct);
+            var (content, fileName) = await _archive.DownloadAsync(OwnerContactId(), id, documentType, ct);
             return File(content, "application/pdf", fileName);
         }
         catch (UnauthorizedAccessException) { return Unauthorized(); }
