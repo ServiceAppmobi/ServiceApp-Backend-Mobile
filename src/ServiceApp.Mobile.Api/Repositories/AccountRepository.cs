@@ -48,7 +48,7 @@ public class AccountRepository : IAccountRepository
     {
         var service = _crmFactory.CreateOrganizationService();
         var entity = service.Retrieve("contact", contactId, new ColumnSet(true));
-        var profile = MapContact(service, entity);
+        var profile = MapContact(service, entity, culture);
         var countryRef = entity.GetAttributeValue<EntityReference>("new_kraj");
         if (countryRef != null)
         {
@@ -82,7 +82,7 @@ public class AccountRepository : IAccountRepository
         };
 
         var entity = service.RetrieveMultiple(query).Entities.FirstOrDefault();
-        return entity != null ? MapContact(service, entity) : null;
+        return entity != null ? MapContact(service, entity, CultureInfo.CurrentCulture) : null;
     }
 
     public BaseOperationResult UpdateUserData(Guid contactId, UserProfileExtend profile, CultureInfo culture)
@@ -790,7 +790,7 @@ public class AccountRepository : IAccountRepository
         return customer.Id;
     }
 
-    private static UserProfileExtend MapContact(IOrganizationService service, Entity entity)
+    private static UserProfileExtend MapContact(IOrganizationService service, Entity entity, CultureInfo culture)
     {
         var imageBytes = entity.GetAttributeValue<byte[]>("entityimage");
         var firstName = entity.GetAttributeValue<string>("firstname");
@@ -834,10 +834,48 @@ public class AccountRepository : IAccountRepository
                 },
                 TopCount = 1000
             }).Entities;
-            providedServices = links.Select(x => x.GetAttributeValue<EntityReference>("new_swiadczona_usluga"))
-                .Where(x => x != null)
-                .Select(x => new ProvidedServiceModel { serviceId = x.Id.ToString(), name = x.Name })
+
+            var serviceIds = links
+                .Select(x => x.GetAttributeValue<EntityReference>("new_swiadczona_usluga")?.Id)
+                .Where(id => id.HasValue)
+                .Select(id => id.Value)
+                .Distinct()
                 .ToList();
+
+            if (serviceIds.Count > 0)
+            {
+                var subjects = service.RetrieveMultiple(new QueryExpression("subject")
+                {
+                    ColumnSet = new ColumnSet("subjectid", "title"),
+                    Criteria = new FilterExpression
+                    {
+                        Conditions =
+                        {
+                            new ConditionExpression("subjectid", ConditionOperator.In,
+                                serviceIds.Cast<object>().ToArray())
+                        }
+                    }
+                }).Entities;
+
+                var titles = subjects.ToDictionary(
+                    s => s.Id,
+                    s => s.GetAttributeValue<string>("title") ?? string.Empty);
+
+                var translations = CrmValueHelpers.GetSubjectTranslations(
+                    service, DictionariesRepository.GetLanguageOptionValue(culture));
+
+                providedServices = serviceIds
+                    .Where(titles.ContainsKey)
+                    .Select(id => new ProvidedServiceModel
+                    {
+                        serviceId = id.ToString(),
+                        name = translations.TryGetValue(id, out var translated) && !string.IsNullOrWhiteSpace(translated)
+                            ? translated
+                            : titles[id]
+                    })
+                    .OrderBy(x => x.name)
+                    .ToList();
+            }
         }
 
         var priceListRef = account?.GetAttributeValue<EntityReference>("new_cennik");

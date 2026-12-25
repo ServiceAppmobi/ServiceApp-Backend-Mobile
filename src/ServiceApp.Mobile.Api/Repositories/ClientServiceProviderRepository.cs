@@ -122,6 +122,32 @@ internal static class CrmValueHelpers
         100000004 => 5,
         _ => -1
     };
+
+    public static Dictionary<Guid, string> GetSubjectTranslations(IOrganizationService service, int langCode)
+    {
+        var query = new QueryExpression("new_tematy_tlumaczenia")
+        {
+            ColumnSet = new ColumnSet("new_temat", "new_tlumaczenie"),
+            Criteria = new FilterExpression
+            {
+                Conditions =
+                {
+                    new ConditionExpression("new_jezyk", ConditionOperator.Equal, langCode),
+                    new ConditionExpression("new_temat", ConditionOperator.NotNull)
+                }
+            }
+        };
+
+        var dict = new Dictionary<Guid, string>();
+        foreach (var e in service.RetrieveMultiple(query).Entities)
+        {
+            var refId = e.GetAttributeValue<EntityReference>("new_temat")?.Id;
+            var text = e.GetAttributeValue<string>("new_tlumaczenie");
+            if (refId.HasValue && !string.IsNullOrWhiteSpace(text))
+                dict[refId.Value] = text;
+        }
+        return dict;
+    }
 }
 
 public class ClientOrderRepository : IClientOrderRepository
@@ -1185,30 +1211,7 @@ public class ServiceRepository : IServiceRepository
     }
 
     private static Dictionary<Guid, string> GetSubjectTranslations(IOrganizationService service, int langCode)
-    {
-        var query = new QueryExpression("new_tematy_tlumaczenia")
-        {
-            ColumnSet = new ColumnSet("new_temat", "new_tlumaczenie"),
-            Criteria = new FilterExpression
-            {
-                Conditions =
-                {
-                    new ConditionExpression("new_jezyk", ConditionOperator.Equal, langCode),
-                    new ConditionExpression("new_temat", ConditionOperator.NotNull)
-                }
-            }
-        };
-
-        var dict = new Dictionary<Guid, string>();
-        foreach (var e in service.RetrieveMultiple(query).Entities)
-        {
-            var refId = e.GetAttributeValue<EntityReference>("new_temat")?.Id;
-            var text = e.GetAttributeValue<string>("new_tlumaczenie");
-            if (refId.HasValue && !string.IsNullOrWhiteSpace(text))
-                dict[refId.Value] = text;
-        }
-        return dict;
-    }
+        => CrmValueHelpers.GetSubjectTranslations(service, langCode);
 
     private static ServiceProviderSummaryModel MapProvider(Entity e) => new()
     {
