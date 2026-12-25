@@ -45,36 +45,62 @@ public class PresupuestoController : ApiControllerBase
             ?? string.Empty;
     }
 
+    private sealed record PresupuestoPrice(long AmountMinor, string Currency, string CountryCode);
+
+    private static string NormalizeDocumentCountry(string codeOrName)
+    {
+        var value = (codeOrName ?? string.Empty).Trim().ToUpperInvariant();
+        return value switch
+        {
+            "BR" or "BRAZIL" or "BRASIL" => "BR",
+            "CL" or "CHILE" => "CL",
+            "CO" or "COLOMBIA" => "CO",
+            "PE" or "PERU" or "PERÚ" => "PE",
+            "UY" or "URUGUAY" => "UY",
+            "AR" or "ARGENTINA" => "AR",
+            "BO" or "BOLIVIA" => "BO",
+            "EC" or "ECUADOR" => "EC",
+            "GY" or "GUYANA" => "GY",
+            "PY" or "PARAGUAY" => "PY",
+            "SR" or "SURINAME" => "SR",
+            "VE" or "VENEZUELA" => "VE",
+            _ => string.Empty
+        };
+    }
+
+    private static PresupuestoPrice ResolvePrice(string plan, string country)
+    {
+        var normalizedPlan = (plan ?? string.Empty).Trim().ToUpperInvariant();
+        var count = normalizedPlan is "COMPLETO" or "COMPLETE" or "PRO" ? 3 :
+            normalizedPlan is "INICIO" or "START" or "BASIC" ? 1 : 0;
+        if (count == 0) return null;
+        var code = NormalizeDocumentCountry(country);
+        var (currency, inicio, completo) = code switch
+        {
+            "BR" => ("BRL", 1490L, 4990L),
+            "CL" => ("CLP", 1990L, 7990L),
+            "CO" => ("COP", 790000L, 2990000L),
+            "PE" => ("PEN", 790L, 2990L),
+            "UY" => ("UYU", 9900L, 39900L),
+            _ => ("USD", 299L, 999L)
+        };
+        return new PresupuestoPrice(count == 1 ? inicio : completo, currency, code);
+    }
+
     [HttpPost]
     [Route("/api/Presupuesto/Prices")]
     public IActionResult GetPrices([FromBody] PresupuestoCreatePaymentIntentRequest request)
     {
-        var details = _userDetailsRepository.GetByUserId(UserId);
-        if (details == null || !Guid.TryParse(details.UserIdCrm, out var crmContactId))
-            return Unauthorized(new { status = "invalid_user", message = "A verified CRM user profile is required." });
-
-        var countryCode = _accountRepository.GetCountryCode(crmContactId)?.Trim().ToUpperInvariant();
-        if (string.IsNullOrWhiteSpace(countryCode))
-            return BadRequest(new { status = "country_required", message = "A country must be set on the verified CRM profile." });
-
-        static object Price(long amountMinor, string currency) => new { amountMinor, currency, displayAmount = (string)null };
-        var inicio = countryCode switch
+        if (request == null) return BadRequest(new { status = "invalid", message = "Request body is required." });
+        var country = !string.IsNullOrWhiteSpace(request.CountryCode) ? request.CountryCode : request.Country;
+        var inicio = ResolvePrice("INICIO", country);
+        var completo = ResolvePrice("COMPLETO", country);
+        return Ok(new
         {
-            "ES" or "FR" or "DE" or "IT" or "PT" or "NL" or "BE" or "AT" or "IE" => Price(299, "EUR"),
-            "PL" => Price(1299, "PLN"),
-            "GB" or "UK" => Price(249, "GBP"),
-            "BR" => Price(1490, "BRL"),
-            _ => Price(299, "USD")
-        };
-        var completo = countryCode switch
-        {
-            "ES" or "FR" or "DE" or "IT" or "PT" or "NL" or "BE" or "AT" or "IE" => Price(999, "EUR"),
-            "PL" => Price(3999, "PLN"),
-            "GB" or "UK" => Price(899, "GBP"),
-            "BR" => Price(4990, "BRL"),
-            _ => Price(999, "USD")
-        };
-        return Ok(new { inicio, completo, countryCode });
+            inicio = new { amountMinor = inicio.AmountMinor, currency = inicio.Currency },
+            completo = new { amountMinor = completo.AmountMinor, currency = completo.Currency },
+            countryCode = NormalizeDocumentCountry(country)
+        });
     }
 
     [HttpPost]
@@ -93,27 +119,17 @@ public class PresupuestoController : ApiControllerBase
         var plan = isCompleto ? "COMPLETO" : "INICIO";
         var docCount = isCompleto ? 3 : 1;
 
+        var selectedCountry = !string.IsNullOrWhiteSpace(request.CountryCode) ? request.CountryCode : request.Country;
+        var price = ResolvePrice(plan, selectedCountry);
+        if (price == null)
+            return BadRequest(new { status = "invalid_plan", paid = false, message = "Use INICIO (1 document) or COMPLETO (3 documents)." });
+        var countryCode = price.CountryCode;
+        var currency = price.Currency;
+        var amountMinor = price.AmountMinor;
+
         var details = _userDetailsRepository.GetByUserId(UserId);
         if (details == null || !Guid.TryParse(details.UserIdCrm, out var crmContactId))
             return Unauthorized(new { status = "invalid_user", paid = false, message = "A verified CRM user profile is required." });
-
-        var trustedCountryCode = _accountRepository.GetCountryCode(crmContactId);
-        if (string.IsNullOrWhiteSpace(trustedCountryCode))
-            return BadRequest(new { status = "country_required", paid = false, message = "A country must be set on the verified CRM profile." });
-
-        // Pricing country is the provider's verified CRM country. The country
-        // submitted by the mobile form is the document's legal/jurisdiction
-        // country and may legitimately differ (e.g. Spanish provider, Brazilian client).
-        var countryCode = trustedCountryCode;
-
-        var (currency, amountMinor) = countryCode switch
-        {
-            "ES" or "FR" or "DE" or "IT" or "PT" or "NL" or "BE" or "AT" or "IE" => ("EUR", isCompleto ? 999L : 299L),
-            "PL" => ("PLN", isCompleto ? 3999L : 1299L),
-            "GB" or "UK" => ("GBP", isCompleto ? 899L : 249L),
-            "BR" => ("BRL", isCompleto ? 4990L : 1490L),
-            _ => ("USD", isCompleto ? 999L : 299L)
-        };
 
         // Amount and currency are deliberately server-authoritative.
         // Client-supplied Amount/Currency values are ignored; the selected plan
@@ -158,6 +174,9 @@ public class PresupuestoController : ApiControllerBase
                     ["plan"] = plan,
                     ["document_count"] = docCount.ToString(),
                     ["country_code"] = countryCode,
+                    ["amount_minor"] = amountMinor.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                    ["currency"] = currency,
+                    ["price_source"] = "server_catalogue",
                     ["company_email"] = request.CompanyEmail ?? string.Empty,
                     ["client_email"] = request.ClientEmail ?? string.Empty,
                     ["document_number"] = !string.IsNullOrWhiteSpace(request.DocumentNumber) ? request.DocumentNumber : request.DocNumber ?? string.Empty
