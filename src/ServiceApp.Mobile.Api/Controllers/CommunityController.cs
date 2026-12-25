@@ -30,7 +30,7 @@ public class CommunityController : ApiControllerBase
     {
         var contactId = GetContactId();
         if (!contactId.HasValue) return ErrorResponse(CommonConsts.E501, HttpStatusCode.Unauthorized);
-        return Ok(new { isMember = _communityRepository.CheckIfCommunityMember(contactId.Value) });
+        return Ok(_communityRepository.CheckIfCommunityMember(contactId.Value));
     }
 
     [HttpGet]
