@@ -257,6 +257,14 @@ public class PresupuestoController : ApiControllerBase
         if (request.DocumentCount.HasValue && request.DocumentCount.Value != entitlementCount)
             return Conflict(new { status = "document_count_mismatch", paid = false, message = "The document count does not match the paid entitlement." });
 
+        if (!intent.Metadata.TryGetValue("amount_minor", out var amountText) ||
+            !long.TryParse(amountText, out var expectedAmount) || expectedAmount <= 0 ||
+            !intent.Metadata.TryGetValue("currency", out var expectedCurrency) ||
+            string.IsNullOrWhiteSpace(expectedCurrency) ||
+            !string.Equals(intent.Currency, expectedCurrency, StringComparison.OrdinalIgnoreCase) ||
+            (intent.Status == "succeeded" && intent.AmountReceived > 0 ? intent.AmountReceived : intent.Amount) != expectedAmount)
+            return Conflict(new { status = "payment_amount_mismatch", paid = false, message = "Stripe amount or currency does not match the server-created payment." });
+
         if (string.Equals(intent.Status, "succeeded", StringComparison.OrdinalIgnoreCase))
         {
             return Ok(new
