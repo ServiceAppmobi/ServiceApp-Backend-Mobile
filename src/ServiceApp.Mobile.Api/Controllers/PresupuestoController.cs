@@ -356,6 +356,9 @@ public class PresupuestoController : ApiControllerBase
                 amountMinor,
                 amountCents = amountMinor,
                 currency,
+                productId = price.ProductId,
+                priceId = price.PriceId,
+                priceSource = price.Source,
                 plan,
                 documentCount = docCount,
                 countryCode
@@ -408,6 +411,11 @@ public class PresupuestoController : ApiControllerBase
             !string.Equals(intent.Currency, expectedCurrency, StringComparison.OrdinalIgnoreCase) ||
             (intent.Status == "succeeded" && intent.AmountReceived > 0 ? intent.AmountReceived : intent.Amount) != expectedAmount)
             return Conflict(new { status = "payment_amount_mismatch", paid = false, message = "Stripe amount or currency does not match the server-created payment." });
+
+        if (!intent.Metadata.TryGetValue("price_source", out var priceSource) ||
+            (priceSource != "catalogue" &&
+             (!intent.Metadata.TryGetValue("price_id", out var configuredPriceId) || string.IsNullOrWhiteSpace(configuredPriceId))))
+            return Conflict(new { status = "invalid_price_binding", paid = false, message = "The server price binding is incomplete." });
 
         if (string.Equals(intent.Status, "succeeded", StringComparison.OrdinalIgnoreCase))
         {
