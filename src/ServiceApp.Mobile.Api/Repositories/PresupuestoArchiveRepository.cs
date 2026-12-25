@@ -9,9 +9,12 @@ using RoyalApps.Infrastructure.SharePoint;
 
 namespace RoyalApps.Repositories;
 
+public sealed record PresupuestoArchiveDocument(string Type, string FileName);
+
 public sealed record PresupuestoArchiveItem(
     Guid Id, string FileName, string CustomerName, string ServiceName,
-    decimal Amount, string Currency, DateTime CreatedUtc, string Status);
+    decimal Amount, string Currency, DateTime CreatedUtc, string Status,
+    IReadOnlyList<PresupuestoArchiveDocument>? Documents = null);
 
 public sealed record PresupuestoArchiveLineItem(string Name, decimal Price);
 
@@ -56,24 +59,28 @@ public sealed class PresupuestoArchiveRepository : IPresupuestoArchiveRepository
             var existing = FindByPaymentIntent(ownerContactId, request.PaymentIntentId);
             if (existing != null) return existing;
         }
-        var bytes = QuotePdf.Create(request);
         var id = StableDocumentId(ownerContactId, request.PaymentIntentId);
-        var fileName = $"Presupuesto-{Safe(request.DocumentNumber)}-{id:N}.pdf";
-        ContactDocumentItem uploaded;
-        using (var stream = new MemoryStream(bytes))
-        {
-            uploaded = await _contactDocuments.UploadAsync(
-                ownerContactId, ContactDocumentCategory.Presupuesto,
-                fileName, "application/pdf", stream, bytes.LongLength, ct);
-        }
-
+        var generated = QuotePdf.CreateDocuments(request);
+        var uploaded = new List<(string Type, string FileName, string ItemId, byte[] Content)>();
         try
         {
+            foreach (var document in generated)
+            {
+                var fileName = $"Presupuesto-{Safe(request.DocumentNumber)}-{id:N}-{document.Type}.pdf";
+                using var stream = new MemoryStream(document.Content);
+                var item = await _contactDocuments.UploadAsync(
+                    ownerContactId, ContactDocumentCategory.Presupuesto,
+                    fileName, "application/pdf", stream, document.Content.LongLength, ct);
+                uploaded.Add((document.Type, fileName, item.Id, document.Content));
+            }
+
+            var primary = uploaded[0];
             var service = _crm.CreateOrganizationService();
+            var documentRefs = uploaded.Select(x => new { type = x.Type, fileName = x.FileName, sharePointItemId = x.ItemId }).ToArray();
             var metadata = new
             {
                 source = "Presupuesto", ownerContactId, documentId = id, paymentIntentId = request.PaymentIntentId,
-                fileName, sharePointItemId = uploaded.Id,
+                fileName = primary.FileName, sharePointItemId = primary.ItemId, documents = documentRefs,
                 customerName = request.CustomerName, customerEmail = request.CustomerEmail,
                 serviceName = request.ServiceName, amount = request.Amount,
                 currency = request.Currency, createdUtc = DateTime.UtcNow,
@@ -83,18 +90,19 @@ public sealed class PresupuestoArchiveRepository : IPresupuestoArchiveRepository
             {
                 ["subject"] = SourcePrefix + id.ToString("D"),
                 ["notetext"] = JsonSerializer.Serialize(metadata),
-                ["filename"] = fileName,
+                ["filename"] = primary.FileName,
                 ["mimetype"] = "application/pdf",
-                ["documentbody"] = Convert.ToBase64String(bytes),
+                ["documentbody"] = Convert.ToBase64String(primary.Content),
                 ["objectid"] = new EntityReference("contact", ownerContactId)
             };
             service.Create(note);
+
+            return new PresupuestoArchiveItem(id, primary.FileName, request.CustomerName,
+                request.ServiceName, request.Amount, request.Currency, DateTime.UtcNow, "created",
+                uploaded.Select(x => new PresupuestoArchiveDocument(x.Type, x.FileName)).ToArray());
         }
         catch (Exception ex)
         {
-            // Two retries may race. The deterministic annotation ID makes the CRM
-            // create unique per owner + Stripe PaymentIntent. If the other request
-            // won, return its record and keep the shared SharePoint object intact.
             var raced = FindByPaymentIntent(ownerContactId, request.PaymentIntentId);
             if (raced != null)
             {
@@ -102,21 +110,20 @@ public sealed class PresupuestoArchiveRepository : IPresupuestoArchiveRepository
                 return raced;
             }
 
-            // Roll back only this category's item under the authenticated CRM contact.
-            try
+            foreach (var item in uploaded)
             {
-                await _contactDocuments.DeleteAsync(ownerContactId, ContactDocumentCategory.Presupuesto,
-                    uploaded.Id, CancellationToken.None);
-            }
-            catch (Exception cleanupError)
-            {
-                _logger.LogError(cleanupError, "Could not remove orphaned Presupuesto SharePoint item {ItemId}", uploaded.Id);
+                try
+                {
+                    await _contactDocuments.DeleteAsync(ownerContactId, ContactDocumentCategory.Presupuesto,
+                        item.ItemId, CancellationToken.None);
+                }
+                catch (Exception cleanupError)
+                {
+                    _logger.LogError(cleanupError, "Could not remove orphaned Presupuesto SharePoint item {ItemId}", item.ItemId);
+                }
             }
             throw;
         }
-
-        return new PresupuestoArchiveItem(id, fileName, request.CustomerName,
-            request.ServiceName, request.Amount, request.Currency, DateTime.UtcNow, "created");
     }
 
     private static Guid StableDocumentId(Guid ownerContactId, string paymentIntentId)
@@ -155,7 +162,8 @@ public sealed class PresupuestoArchiveRepository : IPresupuestoArchiveRepository
                     root.GetProperty("amount").GetDecimal(),
                     root.GetProperty("currency").GetString() ?? "",
                     note.GetAttributeValue<DateTime>("createdon"),
-                    root.GetProperty("status").GetString() ?? "created");
+                    root.GetProperty("status").GetString() ?? "created",
+                    ReadDocuments(root));
             }
             catch (Exception ex)
             {
@@ -163,6 +171,16 @@ public sealed class PresupuestoArchiveRepository : IPresupuestoArchiveRepository
             }
         }
         return null;
+    }
+
+    private static IReadOnlyList<PresupuestoArchiveDocument> ReadDocuments(JsonElement root)
+    {
+        if (!root.TryGetProperty("documents", out var documents) || documents.ValueKind != JsonValueKind.Array)
+            return Array.Empty<PresupuestoArchiveDocument>();
+        return documents.EnumerateArray().Select(d => new PresupuestoArchiveDocument(
+            d.TryGetProperty("type", out var type) ? type.GetString() ?? "presupuesto" : "presupuesto",
+            d.TryGetProperty("fileName", out var name) ? name.GetString() ?? "Presupuesto.pdf" : "Presupuesto.pdf"
+        )).ToArray();
     }
 
     public IReadOnlyList<PresupuestoArchiveItem> List(Guid ownerContactId, string search, string sort)
@@ -191,7 +209,8 @@ public sealed class PresupuestoArchiveRepository : IPresupuestoArchiveRepository
                     root.GetProperty("amount").GetDecimal(),
                     root.GetProperty("currency").GetString() ?? "",
                     e.GetAttributeValue<DateTime>("createdon"),
-                    root.GetProperty("status").GetString() ?? "created");
+                    root.GetProperty("status").GetString() ?? "created",
+                    ReadDocuments(root));
             }
             catch (Exception ex) { _logger.LogWarning(ex, "Skipping malformed Presupuesto annotation {Id}", e.Id); return null; }
         }).Where(x => x != null).Cast<PresupuestoArchiveItem>();
@@ -200,7 +219,7 @@ public sealed class PresupuestoArchiveRepository : IPresupuestoArchiveRepository
         return items.ToArray();
     }
 
-    public async Task<(byte[] Content, string FileName)> DownloadAsync(Guid ownerContactId, Guid documentId, CancellationToken ct)
+    public async Task<(byte[] Content, string FileName)> DownloadAsync(Guid ownerContactId, Guid documentId, string documentType, CancellationToken ct)
     {
         var service = _crm.CreateOrganizationService();
         var query = new QueryExpression("annotation")
@@ -214,15 +233,31 @@ public sealed class PresupuestoArchiveRepository : IPresupuestoArchiveRepository
         var note = service.RetrieveMultiple(query).Entities.SingleOrDefault()
             ?? throw new KeyNotFoundException("Presupuesto document was not found.");
         using var json = JsonDocument.Parse(note.GetAttributeValue<string>("notetext") ?? "{}");
-        var itemId = json.RootElement.GetProperty("sharePointItemId").GetString()
-            ?? throw new InvalidOperationException("SharePoint item reference is missing.");
+        var root = json.RootElement;
+        string? itemId = null;
+        string? archivedFileName = null;
+        if (root.TryGetProperty("documents", out var documents) && documents.ValueKind == JsonValueKind.Array)
+        {
+            var selected = documents.EnumerateArray().FirstOrDefault(d =>
+                d.TryGetProperty("type", out var type) &&
+                string.Equals(type.GetString(), documentType, StringComparison.OrdinalIgnoreCase));
+            if (selected.ValueKind != JsonValueKind.Undefined)
+            {
+                itemId = selected.TryGetProperty("sharePointItemId", out var item) ? item.GetString() : null;
+                archivedFileName = selected.TryGetProperty("fileName", out var name) ? name.GetString() : null;
+            }
+        }
+        itemId ??= root.TryGetProperty("sharePointItemId", out var legacyItem) ? legacyItem.GetString() : null;
+        archivedFileName ??= note.GetAttributeValue<string>("filename");
+        if (string.IsNullOrWhiteSpace(itemId))
+            throw new InvalidOperationException("SharePoint item reference is missing.");
         var (stream, _, fileName) = await _contactDocuments.DownloadAsync(
             ownerContactId, ContactDocumentCategory.Presupuesto, itemId, ct);
         using (stream)
         using (var output = new MemoryStream())
         {
             await stream.CopyToAsync(output, ct);
-            return (output.ToArray(), fileName ?? note.GetAttributeValue<string>("filename") ?? "Presupuesto.pdf");
+            return (output.ToArray(), fileName ?? archivedFileName ?? "Presupuesto.pdf");
         }
     }
 
@@ -246,16 +281,19 @@ internal static class QuotePdf
     private sealed record PdfLine(string Text, int Size = 10, bool Bold = false);
     private static readonly System.Text.Encoding PdfEncoding = System.Text.Encoding.Latin1;
 
-    public static byte[] Create(PresupuestoArchiveRequest r)
+    public static IReadOnlyList<(string Type, byte[] Content)> CreateDocuments(PresupuestoArchiveRequest r)
     {
-        var sections = new List<List<PdfLine>> { BuildQuotePage(r) };
+        var documents = new List<(string Type, byte[] Content)>
+        {
+            ("presupuesto", BuildPdf(Paginate(new[] { BuildQuotePage(r) })))
+        };
         if (string.Equals(r.PackageName, "COMPLETO", StringComparison.OrdinalIgnoreCase) ||
             string.Equals(r.PackageName, "PRO", StringComparison.OrdinalIgnoreCase))
         {
-            sections.Add(BuildWarrantyPage(r));
-            sections.Add(BuildUsagePage(r));
+            documents.Add(("garantia", BuildPdf(Paginate(new[] { BuildWarrantyPage(r) }))));
+            documents.Add(("manual", BuildPdf(Paginate(new[] { BuildUsagePage(r) }))));
         }
-        return BuildPdf(Paginate(sections));
+        return documents;
     }
 
     private static List<PdfLine> BuildQuotePage(PresupuestoArchiveRequest r)
