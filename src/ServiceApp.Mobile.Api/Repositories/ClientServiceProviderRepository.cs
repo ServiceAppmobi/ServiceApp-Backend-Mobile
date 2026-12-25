@@ -676,7 +676,7 @@ public class ServiceRepository : IServiceRepository
         {
             ColumnSet = new ColumnSet(
                 "accountid", "name", "description", "telephone1", "emailaddress1",
-                "address1_line1", "address1_city", "new_ulica", "new_numerbudynku",
+                "address1_line1", "address1_line2", "address1_city", "new_ulica",
                 "new_kodpocztowy", "new_pastwo", "primarycontactid",
                 "new_obszardzialalnosci", "customertypecode"),
             Criteria = new FilterExpression(LogicalOperator.And)
@@ -771,7 +771,7 @@ public class ServiceRepository : IServiceRepository
                 AverageRating = 0,
                 Street = account.GetAttributeValue<EntityReference>("new_ulica")?.Name
                     ?? account.GetAttributeValue<string>("address1_line1"),
-                StreetNr = account.GetAttributeValue<EntityReference>("new_numerbudynku")?.Name,
+                StreetNr = account.GetAttributeValue<string>("address1_line2"),
                 PostalCode = account.GetAttributeValue<EntityReference>("new_kodpocztowy")?.Name,
                 Country = account.GetAttributeValue<EntityReference>("new_pastwo")?.Name,
                 BusinessArea = radiusOption.Value,
