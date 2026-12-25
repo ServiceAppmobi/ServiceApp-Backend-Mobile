@@ -53,10 +53,29 @@ public class PresupuestoController : ApiControllerBase
             return BadRequest(new { status = "invalid", paid = false, message = "Request body is required." });
 
         var rawPlan = (!string.IsNullOrWhiteSpace(request.Plan) ? request.Plan : request.Tier)?.Trim().ToUpperInvariant();
-        var isCompleto = rawPlan == "COMPLETO" || rawPlan == "PRO" || request.DocumentCount >= 3;
+        if (rawPlan is not ("INICIO" or "COMPLETO" or "PRO"))
+            return BadRequest(new { status = "invalid", paid = false, message = "A valid plan (INICIO or COMPLETO) is required." });
+
+        // Entitlements and pricing cannot be escalated with client-supplied DocumentCount.
+        var isCompleto = rawPlan is "COMPLETO" or "PRO";
         var plan = isCompleto ? "COMPLETO" : "INICIO";
         var docCount = isCompleto ? 3 : 1;
-        var countryCode = (!string.IsNullOrWhiteSpace(request.CountryCode) ? request.CountryCode : request.Country)?.Trim().ToUpperInvariant() ?? "ES";
+
+        var details = _userDetailsRepository.GetByUserId(UserId);
+        if (details == null || !Guid.TryParse(details.UserIdCrm, out var crmContactId))
+            return Unauthorized(new { status = "invalid_user", paid = false, message = "A verified CRM user profile is required." });
+
+        var trustedCountryCode = _accountRepository.GetCountryCode(crmContactId);
+        if (string.IsNullOrWhiteSpace(trustedCountryCode))
+            return BadRequest(new { status = "country_required", paid = false, message = "A country must be set on the verified CRM profile." });
+
+        trustedCountryCode = trustedCountryCode.Trim().ToUpperInvariant();
+        var suppliedCountryCode = (!string.IsNullOrWhiteSpace(request.CountryCode) ? request.CountryCode : request.Country)?.Trim().ToUpperInvariant();
+        if (!string.IsNullOrWhiteSpace(suppliedCountryCode) &&
+            !string.Equals(suppliedCountryCode, trustedCountryCode, StringComparison.OrdinalIgnoreCase))
+            return BadRequest(new { status = "country_mismatch", paid = false, message = "The submitted country does not match the verified account country." });
+
+        var countryCode = trustedCountryCode;
 
         var (currency, amountMinor) = countryCode switch
         {
@@ -73,7 +92,6 @@ public class PresupuestoController : ApiControllerBase
         try
         {
             var client = CreateStripeClient();
-            var details = _userDetailsRepository.GetByUserId(UserId);
             string customerId = null;
 
             var customerService = new CustomerService(client);
