@@ -87,7 +87,7 @@ public class PresupuestoController : ApiControllerBase
     {
         var (currency, inicio, completo) = countryCode switch
         {
-            "BR" => ("BRL", 1490L, 4990L),
+            "BR" => ("BRL", 990L, 3990L),
             "CL" => ("CLP", 1990L, 7990L),
             "CO" => ("COP", 790000L, 2990000L),
             "PE" => ("PEN", 790L, 2990L),
