@@ -153,7 +153,7 @@ public class PresupuestoController : ApiControllerBase
     }
 
     private async Task<PresupuestoPrice> DiscoverStripePriceAsync(
-        PresupuestoPrice catalogue, StripeClient client, CancellationToken ct)
+        string plan, PresupuestoPrice catalogue, StripeClient client, CancellationToken ct)
     {
         try
         {
@@ -178,10 +178,7 @@ public class PresupuestoController : ApiControllerBase
                         var pricePage = await prices.ListAsync(priceOptions, cancellationToken: ct);
                         foreach (var stripePrice in pricePage.Data)
                         {
-                            var resolved = PriceFromStripe(stripePrice, catalogue.Source == "catalogue" &&
-                                catalogue.AmountMinor == 999 ? "COMPLETO" :
-                                catalogue.AmountMinor == 299 ? "INICIO" : string.Empty,
-                                catalogue.CountryCode, "stripe_price");
+                            var resolved = PriceFromStripe(stripePrice, plan, catalogue.CountryCode, "stripe_price");
                             if (resolved != null &&
                                 resolved.AmountMinor == catalogue.AmountMinor &&
                                 string.Equals(resolved.Currency, catalogue.Currency, StringComparison.OrdinalIgnoreCase))
@@ -210,10 +207,10 @@ public class PresupuestoController : ApiControllerBase
             var client = CreateStripeClient();
             var configured = await ConfiguredPriceAsync(plan, code, client, ct);
             if (configured != null) return configured;
-            var discovered = await DiscoverStripePriceAsync(catalogue, client, ct);
+            var discovered = await DiscoverStripePriceAsync(plan, catalogue, client, ct);
             return discovered ?? catalogue;
         }
-        catch (StripeException)
+        catch (Exception) when (!ct.IsCancellationRequested)
         {
             return catalogue;
         }
