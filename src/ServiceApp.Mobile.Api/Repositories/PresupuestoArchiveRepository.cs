@@ -60,13 +60,16 @@ public sealed class PresupuestoArchiveRepository : IPresupuestoArchiveRepository
             if (existing != null) return existing;
         }
         var id = StableDocumentId(ownerContactId, request.PaymentIntentId);
+        // SharePoint PUT-by-path replaces an existing filename. A unique attempt
+        // suffix prevents concurrent retries from overwriting the winner's files.
+        var attemptId = Guid.NewGuid().ToString("N");
         var generated = QuotePdf.CreateDocuments(request);
         var uploaded = new List<(string Type, string FileName, string ItemId, byte[] Content)>();
         try
         {
             foreach (var document in generated)
             {
-                var fileName = $"Presupuesto-{Safe(request.DocumentNumber)}-{id:N}-{document.Type}.pdf";
+                var fileName = $"Presupuesto-{Safe(request.DocumentNumber)}-{id:N}-{attemptId}-{document.Type}.pdf";
                 using var stream = new MemoryStream(document.Content);
                 var item = await _contactDocuments.UploadAsync(
                     ownerContactId, ContactDocumentCategory.Presupuesto,
