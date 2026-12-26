@@ -54,23 +54,24 @@ public class ProviderController : ApiControllerBase
     [HttpPost]
     public IActionResult GetCompletedOrderDetails([FromBody] OrderRequestBase request)
     {
-        if (request == null || request.OrderId == Guid.Empty) return ErrorResponse(CommonConsts.E502, HttpStatusCode.BadRequest);
+        if (request == null || orderId == Guid.Empty) return ErrorResponse(CommonConsts.E502, HttpStatusCode.BadRequest);
         return Ok(_providerRepository.GetOrderDetails(request.OrderId));
     }
 
     [HttpPost]
     public IActionResult AcceptOrder([FromBody] OrderRequestBase request)
     {
-        if (request == null || request.OrderId == Guid.Empty) return ErrorResponse(CommonConsts.E502, HttpStatusCode.BadRequest);
+        var orderId = request != null && request.OrderId != Guid.Empty ? request.OrderId : request?.Id ?? Guid.Empty;
+        if (orderId == Guid.Empty) return ErrorResponse(CommonConsts.E502, HttpStatusCode.BadRequest);
         var accountId = GetAccountId();
         if (!accountId.HasValue) return ErrorResponse(CommonConsts.E501, HttpStatusCode.Unauthorized);
 
         var pending = _providerRepository.GetPendingProviderOrders(accountId.Value)
-            .FirstOrDefault(x => x.id == request.OrderId);
+            .FirstOrDefault(x => x.id == orderId);
         if (pending == null)
         {
             var accepted = _providerRepository.GetProviderOrders(accountId.Value, 1)
-                .Any(x => x.id == request.OrderId);
+                .Any(x => x.id == orderId);
             return accepted ? NoContent() : NotFound(new { status = "not_found", accepted = false });
         }
         if (pending.isPaymentRequired)
@@ -79,11 +80,11 @@ public class ProviderController : ApiControllerBase
                 status = "payment_required",
                 accepted = false,
                 paid = false,
-                orderId = request.OrderId,
+                orderId = orderId,
                 message = "Use /api/Provider/AcceptanceCheckout and verify the Stripe payment before accepting this order."
             });
 
-        var result = _providerRepository.AcceptOrder(accountId.Value, request.OrderId);
+        var result = _providerRepository.AcceptOrder(accountId.Value, orderId);
         return result.IsSuccess ? NoContent() : BadRequest(result.ErrorMessage);
     }
 
@@ -198,12 +199,13 @@ public class ProviderController : ApiControllerBase
     [Route("/api/Provider/AcceptanceCheckout")]
     public async Task<IActionResult> AcceptanceCheckout([FromBody] OrderRequestBase request, CancellationToken ct)
     {
-        if (request == null || request.OrderId == Guid.Empty)
+        var orderId = request != null && request.OrderId != Guid.Empty ? request.OrderId : request?.Id ?? Guid.Empty;
+        if (orderId == Guid.Empty)
             return BadRequest(new { status = "invalid", message = "orderId is required." });
         var identity = GetPaymentIdentity();
         if (!identity.HasValue) return Unauthorized();
-        var context = FindAcceptanceOrder(identity.Value.AccountId, request.OrderId);
-        if (context.AlreadyAccepted) return AcceptedPaymentResponse(request.OrderId);
+        var context = FindAcceptanceOrder(identity.Value.AccountId, orderId);
+        if (context.AlreadyAccepted) return AcceptedPaymentResponse(orderId);
         if (context.Order == null) return NotFound(new { status = "not_found", accepted = false, paid = false });
         if (!context.Order.isPaymentRequired)
         {
