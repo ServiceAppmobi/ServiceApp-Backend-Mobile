@@ -231,7 +231,7 @@ public class ProviderController : ApiControllerBase
 
             var metadata = new Dictionary<string, string>
             {
-                ["purpose"] = "service_order_acceptance",
+                ["purpose"] = "service_request_acceptance",
                 ["order_id"] = orderId.ToString(),
                 ["provider_id"] = identity.Value.ContactId.ToString(),
                 ["provider_account_id"] = identity.Value.AccountId.ToString(),
@@ -321,7 +321,7 @@ public class ProviderController : ApiControllerBase
             foreach (var item in listed.Data)
                 if (item.Metadata != null
                     && item.Metadata.TryGetValue("purpose", out var purpose)
-                    && purpose == "service_order_acceptance"
+                    && purpose == "service_request_acceptance"
                     && item.Metadata.TryGetValue("order_id", out var ownerOrder)
                     && ownerOrder == orderId.ToString()
                     && item.Metadata.TryGetValue("provider_id", out var ownerProvider)
@@ -336,7 +336,7 @@ public class ProviderController : ApiControllerBase
                 catch (StripeException) { continue; }
                 var md = intent.Metadata;
                 if (md == null
-                    || !md.TryGetValue("purpose", out var purpose) || purpose != "service_order_acceptance"
+                    || !md.TryGetValue("purpose", out var purpose) || purpose != "service_request_acceptance"
                     || !md.TryGetValue("order_id", out var ownerOrder) || ownerOrder != orderId.ToString()
                     || !md.TryGetValue("provider_id", out var ownerProvider) || ownerProvider != identity.Value.ContactId.ToString()
                     || !string.Equals(intent.CustomerId, customerId, StringComparison.Ordinal)
@@ -426,7 +426,7 @@ public class ProviderController : ApiControllerBase
                 Description = "ServiceApp order acceptance",
                 Metadata = new Dictionary<string, string>
                 {
-                    ["purpose"] = "service_order_acceptance",
+                    ["purpose"] = "service_request_acceptance",
                     ["order_id"] = orderId.ToString(),
                     ["provider_id"] = identity.Value.ContactId.ToString(),
                     ["provider_account_id"] = identity.Value.AccountId.ToString(),
@@ -466,6 +466,52 @@ public class ProviderController : ApiControllerBase
         catch (StripeException)
         {
             return StatusCode(StatusCodes.Status502BadGateway, new { status = "stripe_error", accepted = false, paid = false });
+        }
+    }
+
+
+    [HttpPost]
+    [ApiAuthorize(AccountType.ServiceProvider)]
+    [Route("/api/Provider/CancelAcceptance")]
+    public async Task<IActionResult> CancelAcceptance([FromBody] AcceptanceVerifyRequest request, CancellationToken ct)
+    {
+        if (request == null || GetRequestOrderId(request) == Guid.Empty)
+            return BadRequest(new { status = "invalid", accepted = false });
+        var orderId = GetRequestOrderId(request);
+        var identity = GetPaymentIdentity();
+        if (!identity.HasValue) return Unauthorized();
+        var context = FindAcceptanceOrder(identity.Value.AccountId, orderId);
+        if (context.AlreadyAccepted) return AcceptedPaymentResponse(orderId);
+
+        var intentId = GetAcceptanceIntentId(request);
+        if (string.IsNullOrWhiteSpace(intentId))
+            return BadRequest(new { status = "invalid", accepted = false, message = "acceptanceId is required." });
+
+        try
+        {
+            var customerId = await GetAcceptanceCustomerIdAsync(identity.Value.ContactId, ct);
+            var service = new PaymentIntentService(CreatePaymentStripeClient());
+            var intent = await service.GetAsync(intentId, cancellationToken: ct);
+            var metadata = intent.Metadata;
+            if (metadata == null
+                || !metadata.TryGetValue("purpose", out var purpose) || purpose != "service_request_acceptance"
+                || !metadata.TryGetValue("order_id", out var ownerOrder) || ownerOrder != orderId.ToString()
+                || !metadata.TryGetValue("provider_id", out var ownerProvider) || ownerProvider != identity.Value.ContactId.ToString()
+                || !string.Equals(intent.CustomerId, customerId, StringComparison.Ordinal))
+                return NotFound(new { status = "not_found", accepted = false });
+
+            if (string.Equals(intent.Status, "succeeded", StringComparison.OrdinalIgnoreCase))
+                return Conflict(new { status = "already_paid", accepted = false, paid = true, orderId });
+
+            if (intent.Status == "canceled")
+                return Ok(new { status = "canceled", accepted = false, paid = false, orderId });
+
+            var canceled = await service.CancelAsync(intentId, cancellationToken: ct);
+            return Ok(new { status = canceled.Status, accepted = false, paid = false, orderId });
+        }
+        catch (StripeException)
+        {
+            return Conflict(new { status = "cannot_cancel", accepted = false, paid = false, orderId });
         }
     }
 
