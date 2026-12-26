@@ -530,9 +530,105 @@ public class ReceptionistController : ApiControllerBase
 
     [HttpPost]
     [Route("/api/tenants/{tenantId}/billing/pix")]
-    public IActionResult CreatePix([FromRoute] string tenantId, [FromBody] ReceptionistPixRequest req)
+    public async Task<IActionResult> CreatePix([FromRoute] string tenantId, [FromBody] ReceptionistPixRequest req, CancellationToken ct)
     {
-        return Ok(new { tenantId, plan = req?.Plan });
+        var tenant = ReceptionistStore.Instance.GetTenant(tenantId);
+        if (tenant == null) return NotFound(new { error = "Tenant not found." });
+        if (req == null || string.IsNullOrWhiteSpace(req.Plan))
+            return BadRequest(new { error = "Plan is required." });
+
+        var plan = ReceptionistStore.FindPlan(req.Plan, tenant.Country);
+        if (plan == null || !string.Equals(plan.Currency, "BRL", StringComparison.OrdinalIgnoreCase)
+            || !string.Equals(plan.Country, "BR", StringComparison.OrdinalIgnoreCase))
+            return BadRequest(new { error = "PIX is available only for Brazil plans billed in BRL." });
+        if (plan.AmountMinor <= 0)
+            return BadRequest(new { error = "The selected plan has an invalid amount." });
+
+        var client = CreateStripeClient();
+        var customerId = tenant.StripeCustomerId;
+        if (!string.IsNullOrWhiteSpace(customerId))
+        {
+            try
+            {
+                var existing = await new Stripe.CustomerService(client).GetAsync(customerId, cancellationToken: ct);
+                if (existing == null || existing.Deleted) customerId = null;
+            }
+            catch (Stripe.StripeException ex) when (
+                ex.StripeError?.Code == "resource_missing" || ex.HttpStatusCode == System.Net.HttpStatusCode.NotFound)
+            {
+                customerId = null;
+            }
+        }
+
+        if (string.IsNullOrWhiteSpace(customerId))
+        {
+            var customer = await new Stripe.CustomerService(client).CreateAsync(new Stripe.CustomerCreateOptions
+            {
+                Email = string.IsNullOrWhiteSpace(req.PayerEmail) ? null : req.PayerEmail.Trim(),
+                Name = string.IsNullOrWhiteSpace(req.PayerName) ? $"ServiceApp Receptionist {tenantId}" : req.PayerName.Trim(),
+                Metadata = new Dictionary<string, string> { ["tenant_id"] = tenantId }
+            }, new Stripe.RequestOptions { IdempotencyKey = $"receptionist-customer:{tenantId}" }, ct);
+            customerId = customer.Id;
+            tenant.StripeCustomerId = customerId;
+            ReceptionistStore.Instance.SaveTenant(tenant);
+        }
+
+        // Pix is a one-time BRL payment. It does not create or renew the
+        // recurring subscription; VerifyPayment activates one paid month only
+        // after Stripe reports PaymentIntent.Status == succeeded.
+        var todayKey = DateTime.UtcNow.ToString("yyyyMMdd");
+        var intent = await new Stripe.PaymentIntentService(client).CreateAsync(
+            new Stripe.PaymentIntentCreateOptions
+            {
+                Amount = plan.AmountMinor,
+                Currency = "brl",
+                Customer = customerId,
+                Confirm = true,
+                PaymentMethodTypes = new List<string> { "pix" },
+                PaymentMethodData = new Stripe.PaymentIntentPaymentMethodDataOptions
+                {
+                    Type = "pix",
+                    BillingDetails = new Stripe.PaymentMethodDataBillingDetailsOptions
+                    {
+                        Name = string.IsNullOrWhiteSpace(req.PayerName) ? $"ServiceApp Receptionist {tenantId}" : req.PayerName.Trim(),
+                        Email = string.IsNullOrWhiteSpace(req.PayerEmail) ? null : req.PayerEmail.Trim()
+                    }
+                },
+                PaymentMethodOptions = new Stripe.PaymentIntentPaymentMethodOptionsOptions
+                {
+                    Pix = new Stripe.PaymentIntentPaymentMethodOptionsPixOptions
+                    {
+                        ExpiresAfterSeconds = 1800
+                    }
+                },
+                Description = $"ServiceApp AI Receptionist - {plan.Name}",
+                Metadata = new Dictionary<string, string>
+                {
+                    ["payment_purpose"] = "receptionist_monthly_pix",
+                    ["tenant_id"] = tenantId,
+                    ["plan_id"] = plan.Id,
+                    ["country"] = "BR"
+                }
+            },
+            new Stripe.RequestOptions { IdempotencyKey = $"receptionist-pix:{tenantId}:{plan.Id}:{todayKey}" },
+            ct);
+
+        var intentJson = JObject.FromObject(intent);
+        var pixDetails = intentJson["next_action"]?["pix_display_qr_code"];
+        return Ok(new
+        {
+            tenantId,
+            plan = plan.Id,
+            paymentIntentId = intent.Id,
+            clientSecret = intent.ClientSecret,
+            status = intent.Status,
+            amount = intent.Amount,
+            currency = intent.Currency,
+            qrCodeImageUrl = (string)pixDetails?["image_url_png"],
+            hostedInstructionsUrl = (string)pixDetails?["hosted_instructions_url"],
+            pixCode = (string)pixDetails?["data"],
+            expiresAt = (long?)pixDetails?["expires_at"]
+        });
     }
 
     [HttpPost]
