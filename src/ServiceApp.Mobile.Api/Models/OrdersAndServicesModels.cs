@@ -42,6 +42,8 @@ public class OrderSummaryModel
 public class OrderRequestBase
 {
     public Guid OrderId { get; set; }
+    // Legacy mobile clients serialize the same identifier as "id".
+    public Guid Id { get; set; }
     public string PromoCode { get; set; }
 }
 
