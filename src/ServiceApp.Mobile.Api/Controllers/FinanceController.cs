@@ -45,7 +45,7 @@ public class FinanceController : ApiControllerBase
     {
         var contactId = GetContactId();
         if (!contactId.HasValue) return ErrorResponse(CommonConsts.E501, HttpStatusCode.Unauthorized);
-        return Ok(_financeRepository.GetRents(contactId.Value, paidOnly: false));
+        return Ok(_financeRepository.GetRents(contactId.Value));
     }
 
     [HttpGet]
@@ -53,6 +53,6 @@ public class FinanceController : ApiControllerBase
     {
         var contactId = GetContactId();
         if (!contactId.HasValue) return ErrorResponse(CommonConsts.E501, HttpStatusCode.Unauthorized);
-        return Ok(_financeRepository.GetRents(contactId.Value, paidOnly: true));
+        return Ok(_financeRepository.GetPaidRents(contactId.Value));
     }
 }

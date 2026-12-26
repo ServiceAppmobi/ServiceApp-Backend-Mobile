@@ -70,8 +70,83 @@ public class AcceptanceCancelResult
 
 public class RentBalanceModel
 {
-    public decimal Balance { get; set; }
+    public string Balance { get; set; }
+    public decimal BalanceAmount { get; set; }
     public string Currency { get; set; }
+    public string Country { get; set; }
+    public string CountryCode { get; set; }
+    public string CurrencySymbol { get; set; }
+    public string ApartmentId { get; set; }
+    public string ApartmentName { get; set; }
+    public RentHeader LastRent { get; set; }
+}
+
+public class RentHeader
+{
+    public string Amount { get; set; }
+    public DateTime? CreateDate { get; set; }
+    public DateTime? PaymentDate { get; set; }
+}
+
+public class RentModel
+{
+    public decimal? Amount { get; set; }
+    public DateTime? CreateDate { get; set; }
+    public string Status { get; set; }
+    public int PaymentDays { get; set; }
+    public string Currency { get; set; }
+    public DateTime? PaymentDate { get; set; }
+    public DateTime? IssuedDate { get; set; }
+    public DateTime? DueDate { get; set; }
+}
+
+public class RentPaidModel
+{
+    public decimal? Amount { get; set; }
+    public DateTime? CreateDate { get; set; }
+    public string Name { get; set; }
+    public string Local { get; set; }
+    public string PaymentType { get; set; }
+    public string Currency { get; set; }
+    public DateTime? Date { get; set; }
+    public string PayerName { get; set; }
+}
+
+public class AdvancePaymentModel
+{
+    public string Id { get; set; }
+    public int? StatusCode { get; set; }
+    public decimal? Amount { get; set; }
+    public string Currency { get; set; }
+    public DateTime? PaymentDate { get; set; }
+    public DateTime? IssuedDate { get; set; }
+    public DateTime? DueDate { get; set; }
+    public int PaymentDays { get; set; }
+    public string Status { get; set; }
+}
+
+public class ApartmentPaymentModel
+{
+    public decimal? Amount { get; set; }
+    public string Currency { get; set; }
+    public DateTime? Date { get; set; }
+    public string PayerName { get; set; }
+    public string PaymentType { get; set; }
+}
+
+public class FinancesModel
+{
+    public string ApartmentId { get; set; }
+    public string ApartmentName { get; set; }
+    public decimal BalanceAmount { get; set; }
+    public string Currency { get; set; }
+    public string Country { get; set; }
+    public string CountryCode { get; set; }
+    public string CurrencySymbol { get; set; }
+    public string Balance { get; set; }
+    public RentHeader LastRent { get; set; }
+    public List<AdvancePaymentModel> AdvancePayments { get; set; } = new();
+    public List<ApartmentPaymentModel> Payments { get; set; } = new();
 }
 
 public class BeginPaymentRequest

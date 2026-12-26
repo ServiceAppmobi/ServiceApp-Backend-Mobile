@@ -4,6 +4,7 @@ public class RegisterReport
 {
     public Guid? SubjectId { get; set; }
     public string Subject { get; set; }
+    public string Title { get; set; }
     public string Description { get; set; }
     public Guid? ApartmentId { get; set; }
 }

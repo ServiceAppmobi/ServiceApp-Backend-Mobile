@@ -12,9 +12,10 @@ namespace RoyalApps.Repositories;
 
 public interface IFinanceRepository
 {
-    List<FinanceItemModel> GetFinances(Guid contactId);
+    FinancesModel GetFinances(Guid contactId);
     RentBalanceModel GetRentBalance(Guid contactId);
-    List<FinanceItemModel> GetRents(Guid contactId, bool paidOnly);
+    List<RentModel> GetRents(Guid contactId);
+    List<RentPaidModel> GetPaidRents(Guid contactId);
 }
 
 public interface IPaymentRepository
@@ -43,42 +44,438 @@ public interface IPaymentRepository
 public class FinanceRepository : IFinanceRepository
 {
     private readonly ICrmClientFactory _crmFactory;
+    private readonly IConfiguration _configuration;
 
-    public FinanceRepository(ICrmClientFactory crmFactory) => _crmFactory = crmFactory;
+    public FinanceRepository(ICrmClientFactory crmFactory, IConfiguration configuration)
+    {
+        _crmFactory = crmFactory;
+        _configuration = configuration;
+    }
 
-    public List<FinanceItemModel> GetFinances(Guid contactId) => GetRents(contactId, false);
+    private sealed class FinancesData
+    {
+        public Entity Apartment { get; set; }
+        public decimal BalanceAmount { get; set; }
+        public string Country { get; set; }
+        public string CountryCode { get; set; }
+        public string Currency { get; set; }
+        public string CurrencySymbol { get; set; }
+        public List<Entity> AdvancePayments { get; set; } = new();
+        public List<Entity> Payments { get; set; } = new();
+    }
+
+    private string FallbackCurrency =>
+        _configuration["Currency"] ?? _configuration["AppSettings:Currency"] ?? "EUR";
+
+    private static object Attr(Entity e, string name)
+    {
+        if (e == null) return null;
+        foreach (var pair in e.Attributes)
+            if (string.Equals(pair.Key, name, StringComparison.OrdinalIgnoreCase))
+                return pair.Value;
+        return null;
+    }
+
+    private static T Attr<T>(Entity e, string name)
+    {
+        var value = Attr(e, name);
+        if (value is T typed) return typed;
+        if (value is OptionSetValue osv && typeof(T) == typeof(int)) return (T)(object)osv.Value;
+        if (value is Money money && typeof(T) == typeof(decimal)) return (T)(object)money.Value;
+        return default;
+    }
+
+    private static EntityReference Ref(Entity e, string name) => Attr(e, name) as EntityReference;
+
+    private static string Text(Entity e, params string[] names)
+    {
+        foreach (var name in names)
+        {
+            var value = Attr(e, name);
+            if (value is string s && !string.IsNullOrWhiteSpace(s)) return s;
+            if (value is Money m) return m.Value.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        }
+        return null;
+    }
+
+    private static decimal? DecimalAttr(Entity e, params string[] names)
+    {
+        foreach (var name in names)
+        {
+            var value = Attr(e, name);
+            if (value is Money m) return m.Value;
+            if (value is decimal d) return d;
+            if (value is double db) return (decimal)db;
+        }
+        return null;
+    }
+
+    private static DateTime CreatedOn(Entity e)
+        => Attr(e, "createdon") is DateTime dt ? dt : DateTime.MinValue;
+
+    private static DateTime? DateAttr(Entity e, params string[] names)
+    {
+        foreach (var name in names)
+        {
+            var value = Attr(e, name);
+            if (value is DateTime dt) return dt;
+        }
+        return null;
+    }
+
+    private static int? IntAttr(Entity e, params string[] names)
+    {
+        foreach (var name in names)
+        {
+            var value = Attr(e, name);
+            if (value is OptionSetValue osv) return osv.Value;
+            if (value is int i) return i;
+        }
+        return null;
+    }
+
+    private static string FormattedAttr(Entity e, string name)
+    {
+        if (e?.FormattedValues == null) return null;
+        foreach (var pair in e.FormattedValues)
+            if (string.Equals(pair.Key, name, StringComparison.OrdinalIgnoreCase))
+                return pair.Value;
+        return null;
+    }
+
+    /// <summary>
+    /// The logged user's apartment, derived server-side from the CRM
+    /// contact only - never from a client-supplied apartment id.
+    /// Primary relation: contact.new_lokal. Fallback: an apartment
+    /// (new_lokal) naming the contact as tenant/owner.
+    /// </summary>
+    private static Entity ResolveApartment(IOrganizationService service, Entity contact)
+    {
+        if (contact == null) return null;
+        var direct = Ref(contact, "new_lokal");
+        if (direct != null)
+        {
+            try
+            {
+                return service.Retrieve("new_lokal", direct.Id, new ColumnSet(true));
+            }
+            catch { /* fall through to relation scan */ }
+        }
+        var contactId = contact.Id;
+        var query = new QueryExpression("new_lokal")
+        {
+            ColumnSet = new ColumnSet(true),
+            Criteria = new FilterExpression(LogicalOperator.Or),
+            TopCount = 1
+        };
+        query.Criteria.AddCondition("new_najemca1", ConditionOperator.Equal, contactId);
+        query.Criteria.AddCondition("new_wasciciel", ConditionOperator.Equal, contactId);
+        query.Criteria.AddCondition("new_wlasciciel2", ConditionOperator.Equal, contactId);
+        query.Criteria.AddCondition("new_wasciciel3", ConditionOperator.Equal, contactId);
+        query.AddOrder("new_name", OrderType.Ascending);
+        return service.RetrieveMultiple(query).Entities.FirstOrDefault();
+    }
+
+    private static void ResolveCountry(IOrganizationService service, Entity contact, FinancesData result)
+    {
+        try
+        {
+            var candidates = new List<KeyValuePair<string, string>>();
+            var apartment = result.Apartment;
+            if (apartment != null)
+            {
+                AddCountryCandidate(service, candidates, Ref(apartment, "new_pastwo"));
+                var communityRef = Ref(apartment, "new_wsplnota") ?? Ref(apartment, "new_wspolnota");
+                if (communityRef != null)
+                {
+                    var account = service.Retrieve("account", communityRef.Id,
+                        new ColumnSet("new_pastwo", "address1_country"));
+                    AddCountryCandidate(service, candidates, Ref(account, "new_pastwo"));
+                    var accountCountry = Text(account, "address1_country");
+                    if (!string.IsNullOrWhiteSpace(accountCountry))
+                        candidates.Add(new KeyValuePair<string, string>(accountCountry, accountCountry));
+                }
+            }
+            AddCountryCandidate(service, candidates, Ref(contact, "new_kraj"));
+            var contactCountry = Text(contact, "address1_country");
+            if (!string.IsNullOrWhiteSpace(contactCountry))
+                candidates.Add(new KeyValuePair<string, string>(contactCountry, contactCountry));
+
+            foreach (var candidate in candidates)
+            {
+                if (result.Country == null) result.Country = candidate.Value;
+                if (CountryCurrency.TryResolve(candidate.Key, out var code, out var currency, out var symbol))
+                {
+                    result.Country = candidate.Value;
+                    result.CountryCode = code;
+                    result.Currency = currency;
+                    result.CurrencySymbol = symbol;
+                    return;
+                }
+            }
+        }
+        catch { /* country/currency are additive; keep balance/payments */ }
+    }
+
+    private static void AddCountryCandidate(IOrganizationService service,
+        List<KeyValuePair<string, string>> candidates, EntityReference countryRef)
+    {
+        if (countryRef == null) return;
+        string name = null;
+        string codeValue = null;
+        try
+        {
+            var country = service.Retrieve("new_panstwo", countryRef.Id,
+                new ColumnSet("new_name", "new_kodpanstwa"));
+            name = Text(country, "new_name") ?? countryRef.Name;
+            codeValue = Text(country, "new_kodpanstwa");
+        }
+        catch
+        {
+            name = countryRef.Name;
+        }
+        if (!string.IsNullOrWhiteSpace(codeValue))
+            candidates.Add(new KeyValuePair<string, string>(codeValue,
+                string.IsNullOrWhiteSpace(name) ? codeValue : name));
+        if (!string.IsNullOrWhiteSpace(name))
+            candidates.Add(new KeyValuePair<string, string>(name, name));
+    }
+
+    private static List<Entity> AdvancesForApartment(IOrganizationService service, Guid apartmentId)
+    {
+        var query = new QueryExpression("new_czynsz")
+        {
+            ColumnSet = new ColumnSet(true),
+            Criteria = new FilterExpression
+            {
+                Conditions = { new ConditionExpression("new_lokal1", ConditionOperator.Equal, apartmentId) }
+            }
+        };
+        query.AddOrder("createdon", OrderType.Descending);
+        return service.RetrieveMultiple(query).Entities.ToList();
+    }
+
+    private static List<Entity> PaymentsForApartment(IOrganizationService service, Guid apartmentId)
+    {
+        var query = new QueryExpression("new_wplatyzaliczkiczynszowej")
+        {
+            ColumnSet = new ColumnSet(true),
+            Criteria = new FilterExpression
+            {
+                Conditions = { new ConditionExpression("new_lokal", ConditionOperator.Equal, apartmentId) }
+            }
+        };
+        query.AddOrder("createdon", OrderType.Descending);
+        var payments = service.RetrieveMultiple(query).Entities.ToList();
+        return payments
+            .OrderByDescending(x => DateAttr(x, "new_datauregulowania") ?? CreatedOn(x))
+            .ToList();
+    }
+
+    private FinancesData Finances(Guid contactId)
+    {
+        var service = _crmFactory.CreateOrganizationService();
+        var result = new FinancesData();
+        var contact = service.Retrieve("contact", contactId,
+            new ColumnSet("contactid", "new_lokal", "new_saldo", "new_kraj", "address1_country"));
+        if (contact == null) return result;
+
+        result.Apartment = ResolveApartment(service, contact);
+        var apartmentSaldo = result.Apartment != null ? DecimalAttr(result.Apartment, "new_saldo") : null;
+        var contactSaldo = DecimalAttr(contact, "new_saldo");
+        result.BalanceAmount = -(apartmentSaldo ?? contactSaldo ?? 0m);
+        ResolveCountry(service, contact, result);
+        if (result.Apartment == null) return result;
+
+        result.AdvancePayments = AdvancesForApartment(service, result.Apartment.Id);
+        result.Payments = PaymentsForApartment(service, result.Apartment.Id);
+        return result;
+    }
+
+    private string CurrencyOf(FinancesData finances) =>
+        !string.IsNullOrWhiteSpace(finances?.Currency) ? finances.Currency : FallbackCurrency;
+
+    private static int GetRentPaymentDays(int paymentDays) => paymentDays switch
+    {
+        100000000 => 2,
+        100000001 => 5,
+        100000002 => 7,
+        100000003 => 10,
+        100000004 => 14,
+        100000005 => 21,
+        100000006 => 25,
+        100000007 => 30,
+        _ => 0
+    };
+
+    private static string GetPaymentType(int paymentTypeId) => paymentTypeId switch
+    {
+        100000000 => "Portal",
+        100000001 => "Przelew bankowy",
+        100000002 => "Gotówka",
+        _ => string.Empty
+    };
+
+    private static string AdvanceStatusLabel(int? status)
+    {
+        if (!status.HasValue) return null;
+        return status.Value switch
+        {
+            100000000 => "Do zapłaty",
+            100000001 => "Niezapłacone",
+            100000002 => "Nadpłata",
+            100000003 => "Niedopłata",
+            100000004 => "Zapłacone",
+            _ => null
+        };
+    }
+
+    private AdvancePaymentModel MapAdvance(Entity instalment, string currency) => new()
+    {
+        Id = instalment.Id.ToString(),
+        StatusCode = IntAttr(instalment, "new_statusrachunku"),
+        Amount = DecimalAttr(instalment, "new_sumalaczna") ?? DecimalAttr(instalment, "new_kwotarachunku"),
+        Currency = currency,
+        PaymentDate = DateAttr(instalment, "new_datauregulowanianaleznosci"),
+        IssuedDate = CreatedOn(instalment),
+        DueDate = null,
+        PaymentDays = GetRentPaymentDays(IntAttr(instalment, "new_terminplatnosci") ?? 0),
+        Status = FormattedAttr(instalment, "new_statusrachunku") ?? AdvanceStatusLabel(IntAttr(instalment, "new_statusrachunku"))
+    };
+
+    private ApartmentPaymentModel MapPayment(Entity payment, string currency, IDictionary<Guid, string> payerNames)
+    {
+        var payerRef = Ref(payment, "new_nazwisko") ?? Ref(payment, "new_kontakt");
+        return new ApartmentPaymentModel
+        {
+            Amount = DecimalAttr(payment, "new_kwotawplaty"),
+            Currency = currency,
+            Date = DateAttr(payment, "new_datauregulowania") ?? CreatedOn(payment),
+            PayerName = payerRef != null && payerNames.TryGetValue(payerRef.Id, out var payer) ? payer : string.Empty,
+            PaymentType = GetPaymentType(IntAttr(payment, "new_typlplatnosci") ?? 0)
+        };
+    }
+
+    private IDictionary<Guid, string> ResolvePayerNames(IOrganizationService service, IEnumerable<Entity> payments)
+    {
+        var ids = payments
+            .Select(p => Ref(p, "new_nazwisko") ?? Ref(p, "new_kontakt"))
+            .Where(r => r != null).Select(r => r.Id).Distinct().ToArray();
+        var names = new Dictionary<Guid, string>();
+        if (ids.Length == 0) return names;
+        var query = new QueryExpression("contact")
+        {
+            ColumnSet = new ColumnSet("contactid", "firstname", "lastname"),
+            Criteria = new FilterExpression
+            {
+                Conditions = { new ConditionExpression("contactid", ConditionOperator.In, ids.Cast<object>().ToArray()) }
+            }
+        };
+        foreach (var c in service.RetrieveMultiple(query).Entities)
+        {
+            var name = $"{Text(c, "firstname")} {Text(c, "lastname")}".Trim();
+            if (!string.IsNullOrEmpty(name)) names[c.Id] = name;
+        }
+        return names;
+    }
+
+    public FinancesModel GetFinances(Guid contactId)
+    {
+        var data = Finances(contactId);
+        var currency = CurrencyOf(data);
+        var service = _crmFactory.CreateOrganizationService();
+        var payerNames = ResolvePayerNames(service, data.Payments);
+        var lastAdvance = data.AdvancePayments.FirstOrDefault();
+
+        return new FinancesModel
+        {
+            ApartmentId = data.Apartment?.Id.ToString(),
+            ApartmentName = Text(data.Apartment, "new_name"),
+            BalanceAmount = data.BalanceAmount,
+            Currency = currency,
+            Country = data.Country,
+            CountryCode = data.CountryCode,
+            CurrencySymbol = data.CurrencySymbol,
+            Balance = string.Format(System.Globalization.CultureInfo.InvariantCulture, "{0:N2} {1}", data.BalanceAmount, currency),
+            LastRent = lastAdvance != null ? new RentHeader
+            {
+                CreateDate = CreatedOn(lastAdvance),
+                Amount = string.Format(System.Globalization.CultureInfo.InvariantCulture, "{0:N2} {1}",
+                    DecimalAttr(lastAdvance, "new_sumalaczna") ?? DecimalAttr(lastAdvance, "new_kwotarachunku") ?? 0m, currency),
+                PaymentDate = DateAttr(lastAdvance, "new_datauregulowanianaleznosci")
+            } : null,
+            AdvancePayments = data.AdvancePayments.Select(x => MapAdvance(x, currency)).ToList(),
+            Payments = data.Payments.Select(x => MapPayment(x, currency, payerNames)).ToList()
+        };
+    }
 
     public RentBalanceModel GetRentBalance(Guid contactId)
     {
-        var items = GetRents(contactId, false);
-        var balance = items.Where(i => !i.IsPaid).Sum(i => i.Amount);
-        return new RentBalanceModel { Balance = balance, Currency = items.FirstOrDefault()?.Currency ?? "PLN" };
+        var data = Finances(contactId);
+        var currency = CurrencyOf(data);
+        var lastAdvance = data.AdvancePayments.FirstOrDefault();
+        return new RentBalanceModel
+        {
+            Balance = string.Format(System.Globalization.CultureInfo.InvariantCulture, "{0:N2} {1}", data.BalanceAmount, currency),
+            BalanceAmount = data.BalanceAmount,
+            Currency = currency,
+            Country = data.Country,
+            CountryCode = data.CountryCode,
+            CurrencySymbol = data.CurrencySymbol,
+            ApartmentId = data.Apartment?.Id.ToString(),
+            ApartmentName = Text(data.Apartment, "new_name"),
+            LastRent = lastAdvance != null ? new RentHeader
+            {
+                CreateDate = CreatedOn(lastAdvance),
+                Amount = string.Format(System.Globalization.CultureInfo.InvariantCulture, "{0:N2} {1}",
+                    DecimalAttr(lastAdvance, "new_sumalaczna") ?? DecimalAttr(lastAdvance, "new_kwotarachunku") ?? 0m, currency),
+                PaymentDate = DateAttr(lastAdvance, "new_datauregulowanianaleznosci")
+            } : null
+        };
     }
 
-    public List<FinanceItemModel> GetRents(Guid contactId, bool paidOnly)
+    public List<RentModel> GetRents(Guid contactId)
     {
-        var service = _crmFactory.CreateOrganizationService();
-        var query = new QueryExpression("new_czynsze")
+        var data = Finances(contactId);
+        var currency = CurrencyOf(data);
+        return data.AdvancePayments.Select(installment =>
         {
-            ColumnSet = new ColumnSet("new_czynszeid", "new_name", "new_kwota", "new_terminplatnosci", "new_oplacone"),
-            Criteria = new FilterExpression
+            var advance = MapAdvance(installment, currency);
+            return new RentModel
             {
-                Conditions = { new ConditionExpression("new_kontakt", ConditionOperator.Equal, contactId) }
-            }
-        };
-        if (paidOnly)
-        {
-            query.Criteria.AddCondition("new_oplacone", ConditionOperator.Equal, true);
-        }
+                Amount = advance.Amount,
+                CreateDate = CreatedOn(installment),
+                Status = advance.Status,
+                PaymentDays = advance.PaymentDays,
+                Currency = currency,
+                PaymentDate = advance.PaymentDate,
+                IssuedDate = advance.IssuedDate,
+                DueDate = advance.DueDate
+            };
+        }).ToList();
+    }
 
-        return service.RetrieveMultiple(query).Entities.Select(e => new FinanceItemModel
+    public List<RentPaidModel> GetPaidRents(Guid contactId)
+    {
+        var data = Finances(contactId);
+        var currency = CurrencyOf(data);
+        var service = _crmFactory.CreateOrganizationService();
+        var payerNames = ResolvePayerNames(service, data.Payments);
+        var apartmentName = Text(data.Apartment, "new_name") ?? string.Empty;
+        return data.Payments.Select(payment =>
         {
-            Id = e.Id,
-            Name = e.GetAttributeValue<string>("new_name"),
-            Amount = e.GetAttributeValue<Money>("new_kwota")?.Value ?? 0m,
-            Currency = "PLN",
-            DueDate = e.GetAttributeValue<DateTime?>("new_terminplatnosci"),
-            IsPaid = e.GetAttributeValue<bool?>("new_oplacone") ?? false
+            var mapped = MapPayment(payment, currency, payerNames);
+            return new RentPaidModel
+            {
+                Amount = DecimalAttr(payment, "new_kwotawplaty"),
+                CreateDate = CreatedOn(payment),
+                Name = mapped.PayerName,
+                Local = apartmentName,
+                PaymentType = mapped.PaymentType,
+                Currency = currency,
+                Date = mapped.Date,
+                PayerName = mapped.PayerName
+            };
         }).ToList();
     }
 }

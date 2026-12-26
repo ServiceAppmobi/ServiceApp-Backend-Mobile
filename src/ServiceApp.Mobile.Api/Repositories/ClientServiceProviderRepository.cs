@@ -827,7 +827,7 @@ public class ServiceRepository : IServiceRepository
 
         var account = service.Retrieve("account", accountId.Value,
             new ColumnSet("accountid", "name", "description", "primarycontactid", "new_ulica",
-                "new_numerbudynku", "new_miejscowo", "new_kodpocztowy", "new_panstwo", "new_obszardzialalnosci"));
+                "new_numerbudynku", "new_miejscowo", "new_kodpocztowy", "new_pastwo", "new_obszardzialalnosci"));
         var contact = service.Retrieve("contact", providerId,
             new ColumnSet("new_latgeo", "new_lnggeo", "mobilephone", "emailaddress1", "entityimage"));
         // Provider profile ratings must aggregate orders assigned to this provider account.
@@ -865,7 +865,7 @@ public class ServiceRepository : IServiceRepository
             streetNr = number,
             PostalCode = account.GetAttributeValue<EntityReference>("new_kodpocztowy")?.Name,
             City = account.GetAttributeValue<EntityReference>("new_miejscowo")?.Name,
-            Country = account.GetAttributeValue<EntityReference>("new_panstwo")?.Name,
+            Country = account.GetAttributeValue<EntityReference>("new_pastwo")?.Name,
             DistanceArea = areaValue,
             businessArea = areaValue ?? 0,
             businessAreaValue = areaLabel,
@@ -1014,7 +1014,7 @@ public class ServiceRepository : IServiceRepository
             ColumnSet = new ColumnSet(
                 "accountid", "name", "description", "primarycontactid",
                 "new_ulica", "new_numerbudynku", "new_kodpocztowy", "new_miejscowo",
-                "new_panstwo", "new_obszardzialalnosci"),
+                "new_pastwo", "new_obszardzialalnosci"),
             Criteria = new FilterExpression
             {
                 Conditions = { new ConditionExpression("businesstypecode", ConditionOperator.Equal, 100000001) }
@@ -1099,7 +1099,7 @@ public class ServiceRepository : IServiceRepository
                 Address = $"{street} {number}, {city}".Trim(' ', ','),
                 Street = street, StreetNumber = number, streetNr = number,
                 PostalCode = postal, City = city,
-                Country = account.GetAttributeValue<EntityReference>("new_panstwo")?.Name,
+                Country = account.GetAttributeValue<EntityReference>("new_pastwo")?.Name,
                 DistanceArea = areaValue, businessArea = areaValue.Value,
                 businessAreaValue = options.FirstOrDefault(o => o.Value == areaValue.Value)?.Label?.UserLocalizedLabel?.Label
                     ?? options.FirstOrDefault(o => o.Value == areaValue.Value)?.Label?.LocalizedLabels?.FirstOrDefault()?.Label,
