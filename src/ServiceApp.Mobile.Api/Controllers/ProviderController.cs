@@ -204,7 +204,7 @@ public class ProviderController : ApiControllerBase
     [Route("/api/Provider/AcceptanceCheckout")]
     public async Task<IActionResult> AcceptanceCheckout([FromBody] OrderRequestBase request, CancellationToken ct)
     {
-        var orderId = request != null && orderId != Guid.Empty ? orderId : request?.Id ?? Guid.Empty;
+        var orderId = request != null && request.OrderId != Guid.Empty ? request.OrderId : request?.Id ?? Guid.Empty;
         if (orderId == Guid.Empty)
             return BadRequest(new { status = "invalid", message = "orderId is required." });
         var identity = GetPaymentIdentity();
