@@ -25,11 +25,14 @@ public class PaymentController : ApiControllerBase
         _userDetailsRepository = userDetailsRepository;
     }
 
-    private string GetStripeCustomerId()
+    private async Task<string> GetStripeCustomerIdAsync(CancellationToken ct)
     {
         var details = _userDetailsRepository.GetByUserId(UserId);
         if (details == null || !Guid.TryParse(details.UserIdCrm, out var contactId)) return null;
-        return _accountRepository.GetUserData(contactId, Culture)?.StripeCustomerId;
+
+        // Always resolve through the account repository so stale Stripe
+        // customer IDs are checked and repaired before a payment is created.
+        return await _accountRepository.AddUserToStripeAsync(contactId, ct);
     }
 
     [HttpPost]
@@ -40,7 +43,7 @@ public class PaymentController : ApiControllerBase
         if (request == null || request.Amount <= 0)
             return ErrorResponse(CommonConsts.E502, HttpStatusCode.BadRequest);
 
-        var customerId = GetStripeCustomerId();
+        var customerId = await GetStripeCustomerIdAsync(ct);
         var result = await _paymentRepository.CreatePaymentIntentAsync(customerId, request, ct);
         return Ok(result);
     }
