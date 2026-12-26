@@ -68,7 +68,7 @@ public class PaymentController : ApiControllerBase
         if (request == null || request.Amount <= 0)
             return ErrorResponse(CommonConsts.E502, HttpStatusCode.BadRequest);
 
-        var customerId = GetStripeCustomerId();
+        var customerId = await GetStripeCustomerIdAsync(ct);
         var result = await _paymentRepository.CreatePaymentIntentAsync(customerId, new BeginPaymentRequest
         {
             Amount = request.Amount,
