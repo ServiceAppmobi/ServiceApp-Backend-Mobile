@@ -6,6 +6,7 @@ using Newtonsoft.Json.Linq;
 using RoyalApps.Areas.api.Models.NotificationsModel;
 using RoyalApps.Infrastructure.Crm;
 using Stripe;
+using AccountType = RoyalApps.Areas.api.Models.AccountModel.AccountType;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Configuration;
