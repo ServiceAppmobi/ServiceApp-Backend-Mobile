@@ -215,7 +215,7 @@ public class PaymentController : ApiControllerBase
             return BadRequest(new { received = false, error = "Invalid Stripe webhook signature or payload." });
         }
 
-        if (!string.Equals((string)eventPayload["type"], Events.PaymentIntentSucceeded, StringComparison.Ordinal))
+        if (!string.Equals((string)eventPayload["type"], "payment_intent.succeeded", StringComparison.Ordinal))
             return Ok(new { received = true });
 
         var paymentIntentId = (string)eventPayload["data"]?["object"]?["id"];
