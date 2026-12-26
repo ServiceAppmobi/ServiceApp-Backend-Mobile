@@ -91,7 +91,7 @@ public class PaymentController : ApiControllerBase
     [Route("/api/Payment/list-payment-methods")]
     public async Task<IActionResult> GetListPaymentMethods(CancellationToken ct)
     {
-        var customerId = GetStripeCustomerId();
+        var customerId = await GetStripeCustomerIdAsync(ct);
         if (string.IsNullOrWhiteSpace(customerId))
             return Ok(Array.Empty<object>());
 
