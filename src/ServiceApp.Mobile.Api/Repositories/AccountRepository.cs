@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Net;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Xrm.Sdk;
 using Microsoft.Xrm.Sdk.Query;
@@ -155,19 +156,45 @@ public class AccountRepository : IAccountRepository
         }
 
         var profile = GetUserData(contactId, CultureInfo.InvariantCulture);
+        var crm = _crmFactory.CreateOrganizationService();
+        var customerService = new CustomerService(new StripeClient(stripeKey));
+
+        // A CRM customer ID can outlive its Stripe customer (for example after
+        // a customer was deleted in the Stripe dashboard). Reuse it only when
+        // Stripe confirms that it still exists.
         if (!string.IsNullOrWhiteSpace(profile.StripeCustomerId))
         {
-            return profile.StripeCustomerId;
+            try
+            {
+                var existing = await customerService.GetAsync(profile.StripeCustomerId, cancellationToken: ct);
+                if (existing != null && existing.Deleted != true)
+                    return existing.Id;
+            }
+            catch (StripeException ex) when (
+                ex.StripeError?.Code == "resource_missing" ||
+                ex.HttpStatusCode == HttpStatusCode.NotFound)
+            {
+                // The CRM reference is stale. Replace it below.
+            }
         }
 
-        var client = new StripeClient(stripeKey);
-        var customerService = new CustomerService(client);
         var customer = await customerService.CreateAsync(new CustomerCreateOptions
         {
             Email = profile.Email,
             Name = $"{profile.Name} {profile.LastName}".Trim(),
-            Phone = profile.Phone
+            Phone = profile.Phone,
+            Metadata = new Dictionary<string, string>
+            {
+                ["serviceapp_contact_id"] = contactId.ToString()
+            }
         }, cancellationToken: ct);
+
+        // Persist the replacement so subsequent payment requests use the same
+        // Stripe customer rather than creating a new one each time.
+        crm.Update(new Entity("contact", contactId)
+        {
+            ["new_stripecustomerid"] = customer.Id
+        });
 
         return customer.Id;
     }
@@ -257,6 +284,7 @@ public class AccountRepository : IAccountRepository
             AccountTypeId = accountTypeVal,
             Lat = ReadNumber(entity, "new_latgeo"),
             Lng = ReadNumber(entity, "new_lnggeo"),
+            StripeCustomerId = entity.GetAttributeValue<string>("new_stripecustomerid"),
             PhotoBase64 = imageBytes != null ? Convert.ToBase64String(imageBytes) : null
         };
     }

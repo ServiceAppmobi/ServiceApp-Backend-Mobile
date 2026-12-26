@@ -318,7 +318,12 @@ public class PresupuestoController : ApiControllerBase
                 Amount = amountMinor,
                 Currency = currency.ToLowerInvariant(),
                 Customer = customerId,
-                AutomaticPaymentMethods = new PaymentIntentAutomaticPaymentMethodsOptions { Enabled = true },
+                // Presupuesto is a one-time Stripe payment. PIX is offered only
+                // for Brazilian BRL purchases; all other countries use Stripe card.
+                PaymentMethodTypes = string.Equals(countryCode, "BR", StringComparison.OrdinalIgnoreCase)
+                    && string.Equals(currency, "BRL", StringComparison.OrdinalIgnoreCase)
+                    ? new List<string> { "card", "pix" }
+                    : new List<string> { "card" },
                 Metadata = new Dictionary<string, string>
                 {
                     ["purpose"] = "presupuesto",

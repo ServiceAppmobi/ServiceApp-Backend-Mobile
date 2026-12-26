@@ -25,11 +25,14 @@ public class PaymentController : ApiControllerBase
         _userDetailsRepository = userDetailsRepository;
     }
 
-    private string GetStripeCustomerId()
+    private async Task<string> GetStripeCustomerIdAsync(CancellationToken ct)
     {
         var details = _userDetailsRepository.GetByUserId(UserId);
         if (details == null || !Guid.TryParse(details.UserIdCrm, out var contactId)) return null;
-        return _accountRepository.GetUserData(contactId, Culture)?.StripeCustomerId;
+
+        // Always resolve through the account repository so stale Stripe
+        // customer IDs are checked and repaired before a payment is created.
+        return await _accountRepository.AddUserToStripeAsync(contactId, ct);
     }
 
     [HttpPost]
@@ -40,7 +43,7 @@ public class PaymentController : ApiControllerBase
         if (request == null || request.Amount <= 0)
             return ErrorResponse(CommonConsts.E502, HttpStatusCode.BadRequest);
 
-        var customerId = GetStripeCustomerId();
+        var customerId = await GetStripeCustomerIdAsync(ct);
         var result = await _paymentRepository.CreatePaymentIntentAsync(customerId, request, ct);
         return Ok(result);
     }
@@ -65,7 +68,7 @@ public class PaymentController : ApiControllerBase
         if (request == null || request.Amount <= 0)
             return ErrorResponse(CommonConsts.E502, HttpStatusCode.BadRequest);
 
-        var customerId = GetStripeCustomerId();
+        var customerId = await GetStripeCustomerIdAsync(ct);
         var result = await _paymentRepository.CreatePaymentIntentAsync(customerId, new BeginPaymentRequest
         {
             Amount = request.Amount,
@@ -80,7 +83,12 @@ public class PaymentController : ApiControllerBase
     [Route("/api/Payment/webhook")]
     public IActionResult StripeWebhook()
     {
-        return Ok(new { received = true });
+        // Do not acknowledge Stripe events until signature verification and
+        // the promotion/payment state handler are implemented. Returning a
+        // retryable response prevents Stripe from treating an unprocessed
+        // event as successfully delivered.
+        return StatusCode((int)HttpStatusCode.ServiceUnavailable,
+            new { received = false, error = "Payment webhook processing is not configured." });
     }
 
     [HttpGet]
@@ -88,7 +96,7 @@ public class PaymentController : ApiControllerBase
     [Route("/api/Payment/list-payment-methods")]
     public async Task<IActionResult> GetListPaymentMethods(CancellationToken ct)
     {
-        var customerId = GetStripeCustomerId();
+        var customerId = await GetStripeCustomerIdAsync(ct);
         if (string.IsNullOrWhiteSpace(customerId))
             return Ok(Array.Empty<object>());
 

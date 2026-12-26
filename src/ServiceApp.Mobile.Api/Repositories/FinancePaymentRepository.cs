@@ -95,7 +95,10 @@ public class PaymentRepository : IPaymentRepository
             Customer = string.IsNullOrWhiteSpace(stripeCustomerId) ? null : stripeCustomerId,
             PaymentMethod = string.IsNullOrWhiteSpace(request.PaymentMethodId) ? null : request.PaymentMethodId,
             Description = request.Description,
-            AutomaticPaymentMethods = new PaymentIntentAutomaticPaymentMethodsOptions { Enabled = true }
+            // Generic ServiceApp payments (including promotions) use Stripe card.
+            // PIX is deliberately enabled only by the dedicated one-time
+            // acceptance and Brazilian Presupuesto payment flows.
+            PaymentMethodTypes = new List<string> { "card" }
         };
 
         var intent = await service.CreateAsync(options, cancellationToken: ct);
