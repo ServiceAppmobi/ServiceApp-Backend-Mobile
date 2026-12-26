@@ -385,6 +385,11 @@ public class ReceptionistController : ApiControllerBase
                 },
                 ProrationBehavior = "always_invoice",
                 PaymentBehavior = "pending_if_incomplete",
+                PaymentSettings = new Stripe.SubscriptionPaymentSettingsOptions
+                {
+                    PaymentMethodTypes = new List<string> { "card" },
+                    SaveDefaultPaymentMethod = "on_subscription"
+                },
                 Metadata = new Dictionary<string, string>
                 {
                     ["tenant_id"] = tenantId,
@@ -434,6 +439,7 @@ public class ReceptionistController : ApiControllerBase
                 PaymentBehavior = "default_incomplete",
                 PaymentSettings = new Stripe.SubscriptionPaymentSettingsOptions
                 {
+                    PaymentMethodTypes = new List<string> { "card" },
                     SaveDefaultPaymentMethod = "on_subscription"
                 },
                 Metadata = new Dictionary<string, string>
@@ -507,6 +513,8 @@ public class ReceptionistController : ApiControllerBase
         var session = await sessionService.CreateAsync(new Stripe.Checkout.SessionCreateOptions
         {
             Mode = "subscription",
+            // AI Receptionist is a recurring monthly Stripe subscription; never PIX.
+            PaymentMethodTypes = new List<string> { "card" },
             CustomerEmail = string.IsNullOrWhiteSpace(req?.Email) ? null : req.Email.Trim(),
             SuccessUrl = "https://api-mobile-eu.propertiesplatform.com/health?checkout=success",
             CancelUrl = "https://api-mobile-eu.propertiesplatform.com/health?checkout=cancel",
