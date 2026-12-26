@@ -116,3 +116,12 @@ public class PromotionPixRequest
     public string PayerEmail { get; set; }
     public string TaxId { get; set; }
 }
+
+public class BraintreePaymentRequest
+{
+    public string Nonce { get; set; }
+    public decimal Amount { get; set; }
+    public string CustomerId { get; set; }
+    public Guid? OrderId { get; set; }
+    public string Description { get; set; }
+}

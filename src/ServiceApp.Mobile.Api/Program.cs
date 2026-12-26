@@ -8,6 +8,7 @@ using RoyalApps.Infrastructure.Auth;
 using RoyalApps.Infrastructure.Crm;
 using RoyalApps.Infrastructure.Identity;
 using RoyalApps.Infrastructure.Localization;
+using RoyalApps.Infrastructure.Notifications;
 using RoyalApps.Infrastructure.SharePoint;
 using RoyalApps.Repositories;
 
@@ -18,22 +19,30 @@ builder.Services.AddHttpContextAccessor();
 builder.Services.AddSingleton<ILocalizationService, LocalizationService>();
 builder.Services.AddSingleton<ICrmClientFactory, CrmClientFactory>();
 builder.Services.AddHttpClient("SharePointGraph");
-builder.Services.AddSingleton<IContactDocumentService, ContactDocumentService>();
+builder.Services.AddScoped<IContactDocumentService, ContactDocumentService>();
 builder.Services.AddScoped<ILegacyIdentityService, LegacyIdentityService>();
 builder.Services.AddSingleton<IOAuthTokenService, OAuthTokenService>();
 builder.Services.AddHttpClient<RoyalApps.Infrastructure.Auth.IAppleIdentityTokenValidator, RoyalApps.Infrastructure.Auth.AppleIdentityTokenValidator>();
 builder.Services.AddScoped<IHomeAccountLookupRepository, HomeAccountLookupRepository>();
 builder.Services.AddScoped<IUserDetailsRepository, UserDetailsRepository>();
 builder.Services.AddScoped<INotificationsRepository, NotificationsRepository>();
+builder.Services.AddScoped<ICampaignNotificationsRepository, CampaignNotificationsRepository>();
+builder.Services.AddHttpClient("apns");
+builder.Services.AddSingleton<INotificationPushDispatcher, NotificationPushDispatcher>();
+builder.Services.AddSingleton<DataverseNotificationSchemaProvisioner>();
+builder.Services.AddHostedService<DataverseNotificationSchemaHostedService>();
+builder.Services.AddHostedService<NotificationProviderConfigurationHostedService>();
 builder.Services.AddScoped<IDictionariesRepository, DictionariesRepository>();
 builder.Services.AddScoped<IRegisterRepository, RegisterRepository>();
 builder.Services.AddScoped<IAccountRepository, AccountRepository>();
+builder.Services.AddScoped<IPresupuestoArchiveRepository, PresupuestoArchiveRepository>();
 builder.Services.AddScoped<IClientOrderRepository, ClientOrderRepository>();
 builder.Services.AddScoped<IServiceRepository, ServiceRepository>();
 builder.Services.AddScoped<IProviderOrderRepository, ProviderOrderRepository>();
 builder.Services.AddScoped<IProviderArrivalRepository, ProviderArrivalRepository>();
 builder.Services.AddScoped<IFinanceRepository, FinanceRepository>();
 builder.Services.AddScoped<IPaymentRepository, PaymentRepository>();
+builder.Services.AddScoped<ICheckoutRepository, CheckoutRepository>();
 builder.Services.AddScoped<ICommunityRepository, CommunityRepository>();
 builder.Services.AddScoped<IRealEstateRepository, RealEstateRepository>();
 
@@ -72,7 +81,7 @@ builder.Services.AddAuthorization();
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen();
 
-// Forwarded headers for AWS Elastic Beanstalk / ALB (eu-mobile-prod-lb)
+// Forwarded headers for AWS load balancer / Elastic Beanstalk
 builder.Services.Configure<ForwardedHeadersOptions>(options =>
 {
     options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
