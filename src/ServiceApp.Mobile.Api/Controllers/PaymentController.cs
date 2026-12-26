@@ -83,7 +83,12 @@ public class PaymentController : ApiControllerBase
     [Route("/api/Payment/webhook")]
     public IActionResult StripeWebhook()
     {
-        return Ok(new { received = true });
+        // Do not acknowledge Stripe events until signature verification and
+        // the promotion/payment state handler are implemented. Returning a
+        // retryable response prevents Stripe from treating an unprocessed
+        // event as successfully delivered.
+        return StatusCode((int)HttpStatusCode.ServiceUnavailable,
+            new { received = false, error = "Payment webhook processing is not configured." });
     }
 
     [HttpGet]
