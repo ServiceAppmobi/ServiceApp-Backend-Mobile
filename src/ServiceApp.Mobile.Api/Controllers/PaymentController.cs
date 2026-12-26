@@ -189,6 +189,52 @@ public class PaymentController : ApiControllerBase
     }
 
     [HttpPost]
+    [ApiAuthorize(AccountType.ServiceProvider)]
+    [Route("/api/Payment/verify-promotion-payment")]
+    public async Task<IActionResult> VerifyPromotionPayment([FromBody] JObject request, CancellationToken ct)
+    {
+        var promotionId = request?["promotionId"]?.Value<string>();
+        var paymentIntentId = request?["paymentIntentId"]?.Value<string>();
+        if (!Guid.TryParse(promotionId, out var requestedPromotionId) || string.IsNullOrWhiteSpace(paymentIntentId))
+            return BadRequest(new { status = "invalid", paid = false });
+
+        var details = _userDetailsRepository.GetByUserId(UserId);
+        if (details == null || !Guid.TryParse(details.UserIdCrm, out var providerContactId) || providerContactId == Guid.Empty)
+            return Unauthorized();
+
+        try
+        {
+            var customerId = await GetStripeCustomerIdAsync(ct);
+            if (string.IsNullOrWhiteSpace(customerId))
+                return StatusCode(StatusCodes.Status502BadGateway, new { status = "customer_unavailable", paid = false });
+
+            var intent = await new PaymentIntentService(CreateStripeClient()).GetAsync(paymentIntentId, cancellationToken: ct);
+            var metadata = intent.Metadata;
+            if (metadata == null
+                || !metadata.TryGetValue("purpose", out var purpose) || purpose != "service_promotion"
+                || !metadata.TryGetValue("promotion_id", out var metadataPromotionId) || metadataPromotionId != requestedPromotionId.ToString("D")
+                || !metadata.TryGetValue("provider_id", out var metadataProviderId) || metadataProviderId != providerContactId.ToString("D")
+                || !string.Equals(intent.CustomerId, customerId, StringComparison.Ordinal))
+                return NotFound(new { status = "not_found", paid = false });
+
+            if (!string.Equals(intent.Status, "succeeded", StringComparison.OrdinalIgnoreCase)
+                || intent.AmountReceived != intent.Amount || intent.Amount <= 0)
+                return Conflict(new { status = "payment_pending", paid = false, promotionId = requestedPromotionId });
+
+            await ProcessPaidPromotionAsync(intent, ct);
+            return Ok(new { status = "paid", paid = true, promotionId = requestedPromotionId });
+        }
+        catch (StripeException)
+        {
+            return StatusCode(StatusCodes.Status502BadGateway, new { status = "stripe_error", paid = false });
+        }
+        catch (Exception)
+        {
+            return StatusCode(StatusCodes.Status500InternalServerError, new { status = "activation_failed", paid = false });
+        }
+    }
+
+    [HttpPost]
     [AllowAnonymous]
     [Route("/api/Payment/webhook")]
     public async Task<IActionResult> StripeWebhook(CancellationToken ct)
