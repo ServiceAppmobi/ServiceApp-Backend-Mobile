@@ -3,6 +3,7 @@ using System.Globalization;
 using Microsoft.Extensions.Configuration;
 using Newtonsoft.Json.Linq;
 using Stripe;
+using AccountType = RoyalApps.Areas.api.Models.AccountModel.AccountType;
 using Microsoft.AspNetCore.Mvc;
 using RoyalApps.Areas.api.Consts;
 using RoyalApps.Areas.api.Filters;
