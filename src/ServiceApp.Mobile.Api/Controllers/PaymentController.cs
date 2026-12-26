@@ -159,6 +159,11 @@ public class PaymentController : ApiControllerBase
             };
             if (request.MaxRecipients.HasValue) metadata["max_recipients"] = request.MaxRecipients.Value.ToString(CultureInfo.InvariantCulture);
 
+            // Do not create a chargeable PaymentIntent unless the provider has a deliverable audience.
+            var recipientsCount = GetPromotionRecipients(providerContactId, request.RadiusKm, request.MaxRecipients).Count;
+            if (recipientsCount < 1)
+                return Conflict(new { status = "audience_unavailable", recipientCount = 0, message = "No eligible recipients were found in this service area." });
+
             var intent = await new PaymentIntentService(stripe).CreateAsync(new PaymentIntentCreateOptions
             {
                 Amount = promotionPrice.UnitAmount.Value,
@@ -168,8 +173,6 @@ public class PaymentController : ApiControllerBase
                 Description = "ServiceApp Promotion",
                 Metadata = metadata
             }, cancellationToken: ct);
-
-            var recipientsCount = GetPromotionRecipients(providerContactId, request.RadiusKm, request.MaxRecipients).Count;
             return Ok(new
             {
                 id = intent.Id,
@@ -326,16 +329,24 @@ public class PaymentController : ApiControllerBase
     }
 
     [HttpGet]
-    [ApiAuthorize]
+    [ApiAuthorize(AccountType.ServiceProvider)]
     [Route("/api/Payment/promotion-audience")]
     public IActionResult GetPromotionAudience([FromQuery] double radius = 10, [FromQuery] double? latitude = null, [FromQuery] double? longitude = null)
     {
+        radius = Math.Clamp(radius, 1, 50);
+        var details = _userDetailsRepository.GetByUserId(UserId);
+        if (details == null || !Guid.TryParse(details.UserIdCrm, out var providerContactId) || providerContactId == Guid.Empty)
+            return Unauthorized();
+
+        var recipientCount = GetPromotionRecipients(providerContactId, radius, null).Count;
         return Ok(new
         {
-            recipients = 0,
+            recipients = recipientCount,
+            recipientCount,
+            eligibleCustomers = recipientCount,
             radiusKm = radius,
-            density = "low",
-            available = true
+            density = recipientCount >= 100 ? "high" : recipientCount >= 25 ? "medium" : "low",
+            available = recipientCount > 0
         });
     }
 
