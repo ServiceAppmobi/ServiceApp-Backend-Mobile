@@ -54,8 +54,9 @@ public class ProviderController : ApiControllerBase
     [HttpPost]
     public IActionResult GetCompletedOrderDetails([FromBody] OrderRequestBase request)
     {
-        if (request == null || orderId == Guid.Empty) return ErrorResponse(CommonConsts.E502, HttpStatusCode.BadRequest);
-        return Ok(_providerRepository.GetOrderDetails(request.OrderId));
+        var orderId = request != null && request.OrderId != Guid.Empty ? request.OrderId : request?.Id ?? Guid.Empty;
+        if (orderId == Guid.Empty) return ErrorResponse(CommonConsts.E502, HttpStatusCode.BadRequest);
+        return Ok(_providerRepository.GetOrderDetails(orderId));
     }
 
     [HttpPost]
@@ -91,19 +92,21 @@ public class ProviderController : ApiControllerBase
     [HttpPost]
     public IActionResult MarkOrderAsPaid([FromBody] OrderRequestBase request)
     {
-        if (request == null || request.OrderId == Guid.Empty) return ErrorResponse(CommonConsts.E502, HttpStatusCode.BadRequest);
-        var result = _providerRepository.MarkOrderAsPaid(request.OrderId);
+        var orderId = request != null && request.OrderId != Guid.Empty ? request.OrderId : request?.Id ?? Guid.Empty;
+        if (orderId == Guid.Empty) return ErrorResponse(CommonConsts.E502, HttpStatusCode.BadRequest);
+        var result = _providerRepository.MarkOrderAsPaid(orderId);
         return result.IsSuccess ? NoContent() : BadRequest(result.ErrorMessage);
     }
 
     [HttpPost]
     public IActionResult RejectOrder([FromBody] OrderRequestBase request)
     {
-        if (request == null || request.OrderId == Guid.Empty) return ErrorResponse(CommonConsts.E502, HttpStatusCode.BadRequest);
+        var orderId = request != null && request.OrderId != Guid.Empty ? request.OrderId : request?.Id ?? Guid.Empty;
+        if (orderId == Guid.Empty) return ErrorResponse(CommonConsts.E502, HttpStatusCode.BadRequest);
         var accountId = GetAccountId();
         if (!accountId.HasValue) return ErrorResponse(CommonConsts.E501, HttpStatusCode.Unauthorized);
 
-        var result = _providerRepository.RejectOrder(accountId.Value, request.OrderId);
+        var result = _providerRepository.RejectOrder(accountId.Value, orderId);
         return result.IsSuccess ? NoContent() : BadRequest(result.ErrorMessage);
     }
 
@@ -126,15 +129,17 @@ public class ProviderController : ApiControllerBase
     [HttpPost]
     public IActionResult GetAcceptedOrderDetails([FromBody] OrderRequestBase request)
     {
-        if (request == null || request.OrderId == Guid.Empty) return ErrorResponse(CommonConsts.E502, HttpStatusCode.BadRequest);
-        return Ok(_providerRepository.GetOrderDetails(request.OrderId));
+        var orderId = request != null && request.OrderId != Guid.Empty ? request.OrderId : request?.Id ?? Guid.Empty;
+        if (orderId == Guid.Empty) return ErrorResponse(CommonConsts.E502, HttpStatusCode.BadRequest);
+        return Ok(_providerRepository.GetOrderDetails(orderId));
     }
 
     [HttpPost]
     public IActionResult GetPendingOrderDetails([FromBody] OrderRequestBase request)
     {
-        if (request == null || request.OrderId == Guid.Empty) return ErrorResponse(CommonConsts.E502, HttpStatusCode.BadRequest);
-        return Ok(_providerRepository.GetOrderDetails(request.OrderId));
+        var orderId = request != null && request.OrderId != Guid.Empty ? request.OrderId : request?.Id ?? Guid.Empty;
+        if (orderId == Guid.Empty) return ErrorResponse(CommonConsts.E502, HttpStatusCode.BadRequest);
+        return Ok(_providerRepository.GetOrderDetails(orderId));
     }
 
     [HttpGet]
@@ -199,7 +204,7 @@ public class ProviderController : ApiControllerBase
     [Route("/api/Provider/AcceptanceCheckout")]
     public async Task<IActionResult> AcceptanceCheckout([FromBody] OrderRequestBase request, CancellationToken ct)
     {
-        var orderId = request != null && request.OrderId != Guid.Empty ? request.OrderId : request?.Id ?? Guid.Empty;
+        var orderId = request != null && orderId != Guid.Empty ? orderId : request?.Id ?? Guid.Empty;
         if (orderId == Guid.Empty)
             return BadRequest(new { status = "invalid", message = "orderId is required." });
         var identity = GetPaymentIdentity();
@@ -209,8 +214,8 @@ public class ProviderController : ApiControllerBase
         if (context.Order == null) return NotFound(new { status = "not_found", accepted = false, paid = false });
         if (!context.Order.isPaymentRequired)
         {
-            var accepted = _providerRepository.AcceptOrder(identity.Value.AccountId, request.OrderId);
-            return accepted.IsSuccess ? AcceptedPaymentResponse(request.OrderId) : Conflict(new { status = "accept_failed", accepted = false });
+            var accepted = _providerRepository.AcceptOrder(identity.Value.AccountId, orderId);
+            return accepted.IsSuccess ? AcceptedPaymentResponse(orderId) : Conflict(new { status = "accept_failed", accepted = false });
         }
 
         try
@@ -227,7 +232,7 @@ public class ProviderController : ApiControllerBase
             var metadata = new Dictionary<string, string>
             {
                 ["purpose"] = "service_order_acceptance",
-                ["order_id"] = request.OrderId.ToString(),
+                ["order_id"] = orderId.ToString(),
                 ["provider_id"] = identity.Value.ContactId.ToString(),
                 ["provider_account_id"] = identity.Value.AccountId.ToString(),
                 ["amount_minor"] = amount.ToString(CultureInfo.InvariantCulture),
@@ -251,7 +256,7 @@ public class ProviderController : ApiControllerBase
                 status = "pending_payment",
                 accepted = false,
                 paid = false,
-                orderId = request.OrderId,
+                orderId = orderId,
                 acceptanceId = intent.Id,
                 paymentIntentId = intent.Id,
                 clientSecret = intent.ClientSecret,
