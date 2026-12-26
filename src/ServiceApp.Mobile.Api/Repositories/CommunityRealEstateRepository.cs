@@ -188,11 +188,18 @@ public class CommunityRepository : ICommunityRepository
         var showPhone = BoolAttr(account, "new_udostpnitelefon");
 
         var memberIds = new List<Guid>();
-        var roman = new[] { "", "i", "ii", "iii", "iv", "v", "vi", "vii", "viii", "ix" };
-        for (var i = 1; i <= 9; i++)
+        // Dataverse schema names from the generated CRM model (crm.cs) -
+        // they are not a regular roman-numeral pattern.
+        var memberAttributes = new[]
         {
-            var memberRef = Attr(account, $"new_{roman[i]}czlonnekzarzadu") as EntityReference;
-            if (memberRef != null && !memberIds.Contains(memberRef.Id)) memberIds.Add(memberRef.Id);
+            "new_iczlonekzarzadu", "new_iiczonekzarzdu", "new_iiiczonekzarzdu",
+            "new_ivczonekzarzdu", "new_vczonekzarzdu", "new_viczonekzarzdu",
+            "new_viiczonekzarzdu", "new_viiiiczonekzarzdu", "new_ixczonekzarzdu"
+        };
+        foreach (var attr in memberAttributes)
+        {
+            if (Attr(account, attr) is EntityReference memberRef && !memberIds.Contains(memberRef.Id))
+                memberIds.Add(memberRef.Id);
         }
         if (memberIds.Count == 0) return new List<object>();
 
