@@ -167,7 +167,7 @@ public class AccountRepository : IAccountRepository
             try
             {
                 var existing = await customerService.GetAsync(profile.StripeCustomerId, cancellationToken: ct);
-                if (existing != null && !existing.Deleted)
+                if (existing != null && existing.Deleted != true)
                     return existing.Id;
             }
             catch (StripeException ex) when (
