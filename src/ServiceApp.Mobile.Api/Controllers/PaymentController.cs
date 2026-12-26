@@ -8,6 +8,7 @@ using RoyalApps.Infrastructure.Crm;
 using Stripe;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.Configuration;
 using RoyalApps.Areas.api.Consts;
 using RoyalApps.Areas.api.Filters;
 using RoyalApps.Areas.api.Models.AccountModel;
@@ -201,28 +202,35 @@ public class PaymentController : ApiControllerBase
         using (var reader = new StreamReader(Request.Body))
             payload = await reader.ReadToEndAsync(ct);
 
-        Event stripeEvent;
+        JObject eventPayload;
         try
         {
-            stripeEvent = EventUtility.ConstructEvent(payload, Request.Headers["Stripe-Signature"].ToString(),
+            EventUtility.ConstructEvent(payload, Request.Headers["Stripe-Signature"].ToString(),
                 webhookSecret, throwOnApiVersionMismatch: false);
+            eventPayload = JObject.Parse(payload);
         }
         catch (Exception)
         {
             return BadRequest(new { received = false, error = "Invalid Stripe webhook signature or payload." });
         }
 
-        if (stripeEvent.Type != Events.PaymentIntentSucceeded)
+        if (!string.Equals((string)eventPayload["type"], Events.PaymentIntentSucceeded, StringComparison.Ordinal))
             return Ok(new { received = true });
 
-        var intent = stripeEvent.Data.Object as PaymentIntent;
-        if (intent?.Metadata == null
-            || !intent.Metadata.TryGetValue("purpose", out var purpose)
-            || !string.Equals(purpose, "service_promotion", StringComparison.Ordinal))
-            return Ok(new { received = true });
+        var paymentIntentId = (string)eventPayload["data"]?["object"]?["id"];
+        if (string.IsNullOrWhiteSpace(paymentIntentId))
+            return BadRequest(new { received = false, error = "Stripe event does not contain a PaymentIntent ID." });
 
         try
         {
+            // Retrieve the canonical object from Stripe. This avoids relying
+            // on deserializing webhook objects created with a newer API version.
+            var intent = await new PaymentIntentService(CreateStripeClient()).GetAsync(paymentIntentId, cancellationToken: ct);
+            if (intent.Metadata == null
+                || !intent.Metadata.TryGetValue("purpose", out var purpose)
+                || !string.Equals(purpose, "service_promotion", StringComparison.Ordinal))
+                return Ok(new { received = true });
+
             await ProcessPaidPromotionAsync(intent, ct);
             return Ok(new { received = true });
         }
