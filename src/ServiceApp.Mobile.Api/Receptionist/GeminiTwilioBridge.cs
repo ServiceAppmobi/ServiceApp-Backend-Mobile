@@ -458,11 +458,12 @@ namespace RoyalApps.Areas.api.Receptionist
             try
             {
                 var tenant = ReceptionistStore.Instance.GetTenant(_tenantId);
-                if (tenant == null || string.IsNullOrWhiteSpace(toPhone) || string.IsNullOrWhiteSpace(tenant.TwilioNumber)) return false;
+                var fromNumber = ReceptionistStore.DefaultTwilioNumber();
+                if (tenant == null || string.IsNullOrWhiteSpace(toPhone) || string.IsNullOrWhiteSpace(fromNumber)) return false;
                 var creds = GetTwilioCredentials();
                 if (string.IsNullOrWhiteSpace(creds.AccountSid) || string.IsNullOrWhiteSpace(creds.AuthToken) || creds.AuthToken.Contains("__TWILIO_AUTH_TOKEN__")) return false;
                 TwilioClient.Init(creds.AccountSid, creds.AuthToken);
-                var message = MessageResource.Create(to: new PhoneNumber(toPhone), from: new PhoneNumber(tenant.TwilioNumber), body: body);
+                var message = MessageResource.Create(to: new PhoneNumber(toPhone), from: new PhoneNumber(fromNumber), body: body);
                 return message != null && !string.IsNullOrWhiteSpace(message.Sid);
             }
             catch (Exception ex)
