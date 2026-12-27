@@ -475,7 +475,7 @@ namespace RoyalApps.Areas.api.Receptionist
                         ToPhone = toPhone,
                         FromPhone = fromNumber,
                         Channel = "sms",
-                        Status = message.Status
+                        Status = message.Status.ToString()
                     });
                 }
                 catch (Exception persistEx)
