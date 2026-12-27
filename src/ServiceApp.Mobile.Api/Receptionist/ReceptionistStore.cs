@@ -500,7 +500,6 @@ namespace RoyalApps.Areas.api.Receptionist
                 { "NER", "NE" },
                 { "NGA", "NG" },
                 { "OMN", "OM" },
-                { "PAN", "PA" },
                 { "PNG", "PG" },
                 { "PHL", "PH" },
                 { "PAK", "PK" },
