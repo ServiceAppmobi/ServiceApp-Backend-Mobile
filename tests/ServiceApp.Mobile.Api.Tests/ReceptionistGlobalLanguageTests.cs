@@ -62,14 +62,14 @@ public class ReceptionistGlobalLanguageTests
     }
 
     [Fact]
-    public void DefaultTwilioNumber_DoesNotSubstituteTheLegacyHardCodedNumber()
+    public void DefaultTwilioNumber_UsesTheExistingSharedAiAgentNumberWhenNoOverrideIsSet()
     {
         var keys = new[] { "Integrations__Twilio__FromPhoneNumber", "TWILIO_PHONE_NUMBER" };
         var previous = keys.ToDictionary(k => k, k => Environment.GetEnvironmentVariable(k));
         try
         {
             foreach (var key in keys) Environment.SetEnvironmentVariable(key, null);
-            Assert.NotEqual("+19546338254", ReceptionistStore.DefaultTwilioNumber());
+            Assert.Equal("+16729061431", ReceptionistStore.DefaultTwilioNumber());
         }
         finally
         {
