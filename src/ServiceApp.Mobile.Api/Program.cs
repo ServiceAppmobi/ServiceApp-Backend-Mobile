@@ -32,8 +32,8 @@ builder.Services.AddScoped<IClientOrderRepository, ClientOrderRepository>();
 builder.Services.AddScoped<IServiceRepository, ServiceRepository>();
 builder.Services.AddScoped<IProviderOrderRepository, ProviderOrderRepository>();
 builder.Services.AddScoped<IProviderArrivalRepository, ProviderArrivalRepository>();
-builder.Services.AddHttpClient<RoyalApps.Infrastructure.Auth.IAppleIdentityTokenValidator, RoyalApps.Infrastructure.Auth.AppleIdentityTokenValidator>();
-builder.Services.AddScoped<IProviderArrivalRepository, ProviderArrivalRepository>();
+
+
 builder.Services.AddScoped<IFinanceRepository, FinanceRepository>();
 builder.Services.AddScoped<IPaymentRepository, PaymentRepository>();
 builder.Services.AddScoped<ICommunityRepository, CommunityRepository>();
