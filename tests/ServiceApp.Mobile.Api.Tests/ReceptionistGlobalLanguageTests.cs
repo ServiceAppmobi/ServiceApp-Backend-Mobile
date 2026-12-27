@@ -44,4 +44,36 @@ public class ReceptionistGlobalLanguageTests
         Assert.Contains("pl, en, de", instruction);
         Assert.Contains("respond in that same language", instruction);
     }
+
+    [Fact]
+    public void DefaultTwilioNumber_UsesConfiguredSharedNumber()
+    {
+        const string key = "Integrations__Twilio__FromPhoneNumber";
+        var previous = Environment.GetEnvironmentVariable(key);
+        try
+        {
+            Environment.SetEnvironmentVariable(key, "+5511999999999");
+            Assert.Equal("+5511999999999", ReceptionistStore.DefaultTwilioNumber());
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable(key, previous);
+        }
+    }
+
+    [Fact]
+    public void DefaultTwilioNumber_DoesNotSubstituteTheLegacyHardCodedNumber()
+    {
+        var keys = new[] { "Integrations__Twilio__FromPhoneNumber", "TWILIO_PHONE_NUMBER" };
+        var previous = keys.ToDictionary(k => k, k => Environment.GetEnvironmentVariable(k));
+        try
+        {
+            foreach (var key in keys) Environment.SetEnvironmentVariable(key, null);
+            Assert.NotEqual("+19546338254", ReceptionistStore.DefaultTwilioNumber());
+        }
+        finally
+        {
+            foreach (var pair in previous) Environment.SetEnvironmentVariable(pair.Key, pair.Value);
+        }
+    }
 }
