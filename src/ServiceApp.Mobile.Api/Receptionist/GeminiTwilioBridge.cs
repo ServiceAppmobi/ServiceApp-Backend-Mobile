@@ -18,7 +18,7 @@ namespace RoyalApps.Areas.api.Receptionist
     /// <summary>
     /// Real-time bidirectional audio bridge between Twilio Media Streams (G.711 mu-law 8kHz)
     /// and Gemini 4 Live API (PCM16 8kHz input / PCM16 24kHz output -> downsampled to mu-law 8kHz).
-    /// Runs directly inside the existing ASP.NET IIS Elastic Beanstalk host with zero extra instances.
+    /// Runs inside the ASP.NET Core WebSocket endpoint hosted by the existing .NET 10 Linux ECS/Fargate mobile API.
     /// </summary>
     public sealed class GeminiTwilioBridge
     {
