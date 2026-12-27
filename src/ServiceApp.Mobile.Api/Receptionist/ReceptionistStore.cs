@@ -94,7 +94,7 @@ namespace RoyalApps.Areas.api.Receptionist
             Plan("EU_EAST", "scale", "Business", 800, "price_1UrOLfJfsGTuLiItba2aijIC", "eur", 7999L, 79.99m),
             Plan("EU_WEST", "starter", "Starter", 100, "price_1UrOLbJfsGTuLiItaH2sdIKc", "eur", 1999L, 19.99m),
             Plan("EU_WEST", "pro", "Pro", 300, "price_1UrOLdJfsGTuLiItiodyFjeZ", "eur", 3999L, 39.99m),
-            Plan("EU_WEST", "scale", "Business", 800, "price_1UrOLfJfsGTuLiItba2aijIKc", "eur", 7999L, 79.99m),
+            Plan("EU_WEST", "scale", "Business", 800, "price_1UrOLfJfsGTuLiItba2aijIC", "eur", 7999L, 79.99m),
             Plan("GB", "starter", "Starter", 100, "price_1UkZ4BJfsGTuLiIt2E6Evhkk", "gbp", 2900L, 29m),
             Plan("GB", "pro", "Pro", 300, "price_1UkZ5IJfsGTuLiIt8uUYlRoy", "gbp", 5900L, 59m),
             Plan("GB", "scale", "Business", 800, "price_1UkZ5IJfsGTuLiItwtte07WJ", "gbp", 11900L, 119m),
