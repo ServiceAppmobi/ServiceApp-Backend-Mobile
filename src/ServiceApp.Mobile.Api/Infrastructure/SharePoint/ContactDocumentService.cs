@@ -362,10 +362,10 @@ public sealed class ContactDocumentService : IContactDocumentService
         var client = _httpFactory.CreateClient("SharePointGraph");
         using var request = new HttpRequestMessage(HttpMethod.Get, $"{GraphBase}/drives/{DriveId}/items/{itemId}/content");
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", await GetTokenAsync(ct));
-        using var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct);
+        var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct);
         await EnsureSuccessAsync(response, ct);
-        var bytes = await response.Content.ReadAsByteArrayAsync(ct);
-        return (new MemoryStream(bytes), mime, name);
+        var stream = await response.Content.ReadAsStreamAsync(ct);
+        return (stream, mime, name);
     }
 
     public async Task DeleteAsync(Guid contactId, ContactDocumentCategory category, string itemId, CancellationToken ct)
