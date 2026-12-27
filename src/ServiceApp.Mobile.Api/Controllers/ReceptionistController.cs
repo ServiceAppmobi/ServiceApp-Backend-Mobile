@@ -601,8 +601,8 @@ public class ReceptionistController : ApiControllerBase
         {
             Mode = "subscription",
             CustomerEmail = string.IsNullOrWhiteSpace(req?.Email) ? null : req.Email.Trim(),
-            SuccessUrl = "https://api-mobile-eu.propertiesplatform.com/health?checkout=success",
-            CancelUrl = "https://api-mobile-eu.propertiesplatform.com/health?checkout=cancel",
+            SuccessUrl = "https://api.serviceapp.mobi/health?checkout=success",
+            CancelUrl = "https://api.serviceapp.mobi/health?checkout=cancel",
             LineItems = new List<Stripe.Checkout.SessionLineItemOptions>
             {
                 new()
