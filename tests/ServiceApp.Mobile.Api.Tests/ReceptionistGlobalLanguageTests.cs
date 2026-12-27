@@ -71,6 +71,16 @@ public class ReceptionistGlobalLanguageTests
     }
 
     [Fact]
+    public void DefaultConfig_DisablesWhatsAppUntilExplicitConsent()
+    {
+        var config = ReceptionistConfigDto.CreateDefault();
+
+        Assert.False(config.WhatsappConsentGiven);
+        Assert.Null(config.WhatsappConsentAtUtc);
+        Assert.False(config.WhatsappSummaries);
+    }
+
+    [Fact]
     public void DefaultTwilioNumber_UsesConfiguredSharedNumber()
     {
         const string key = "Integrations__Twilio__FromPhoneNumber";
