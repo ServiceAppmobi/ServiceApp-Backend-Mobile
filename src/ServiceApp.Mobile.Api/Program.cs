@@ -74,7 +74,7 @@ builder.Services.AddAuthorization();
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen();
 
-// Forwarded headers for AWS Elastic Beanstalk / ALB (eu-mobile-prod-lb)
+// Forwarded headers for the existing AWS ECS service behind the application ALB.
 builder.Services.Configure<ForwardedHeadersOptions>(options =>
 {
     options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
