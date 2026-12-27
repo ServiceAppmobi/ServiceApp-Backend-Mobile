@@ -32,6 +32,29 @@ public class ReceptionistGlobalLanguageTests
         Assert.Contains("vi-VN", voice.Languages);
     }
 
+    [Theory]
+    [InlineData("queued", "queued")]
+    [InlineData("sent", "sent")]
+    [InlineData("delivered", "delivered")]
+    [InlineData("undelivered", "undelivered")]
+    [InlineData("failed", "failed")]
+    [InlineData("read", "read")]
+    [InlineData("DELIVERED", "delivered")]
+    public void NormalizeTwilioMessageStatus_AcceptsKnownDeliveryStates(string input, string expected)
+    {
+        Assert.Equal(expected, ReceptionistStore.NormalizeTwilioMessageStatus(input));
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("unknown")]
+    [InlineData("completed")]
+    public void NormalizeTwilioMessageStatus_RejectsUnknownStates(string input)
+    {
+        Assert.Null(ReceptionistStore.NormalizeTwilioMessageStatus(input));
+    }
+
     [Fact]
     public void SystemInstruction_PrioritizesRegisteredLanguageAndAdaptsToCaller()
     {
