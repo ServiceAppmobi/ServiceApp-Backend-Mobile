@@ -111,4 +111,40 @@ public class ReceptionistGlobalLanguageTests
             foreach (var pair in previous) Environment.SetEnvironmentVariable(pair.Key, pair.Value);
         }
     }
+    [Theory]
+    [InlineData("AR", "ars")]
+    [InlineData("HN", "hnl")]
+    [InlineData("ID", "idr")]
+    [InlineData("IE", "eur")]
+    [InlineData("BR", "brl")]
+    [InlineData("MX", "mxn")]
+    public void PlansForCountry_UsesThreeLocalizedMonthlyTiers(string country, string currency)
+    {
+        var plans = ReceptionistStore.PlansForCountry(country);
+
+        Assert.Equal(3, plans.Count);
+        Assert.All(plans, plan => Assert.Equal(country, plan.Country));
+        Assert.All(plans, plan => Assert.Equal(currency, plan.Currency));
+        Assert.Contains(plans, plan => plan.Tier == "starter" && plan.Minutes == 100);
+        Assert.Contains(plans, plan => plan.Tier == "pro" && plan.Minutes == 300);
+        Assert.Contains(plans, plan => plan.Tier == "scale" && plan.Minutes == 800);
+        Assert.All(plans, plan =>
+        {
+            Assert.StartsWith("price_", plan.StripePriceId);
+            Assert.True(plan.AmountMinor > 0);
+        });
+    }
+
+    [Fact]
+    public void RegionalFallbacks_UseMatchingAmountsAndCurrencies()
+    {
+        var europe = ReceptionistStore.PlansForCountry("ES");
+        var global = ReceptionistStore.PlansForCountry("ZZ");
+
+        Assert.All(europe, plan => Assert.Equal("eur", plan.Currency));
+        Assert.All(europe, plan => Assert.Equal(plan.AmountMinor, (long)(plan.Amount * 100m)));
+        Assert.All(global, plan => Assert.Equal("usd", plan.Currency));
+        Assert.All(global, plan => Assert.Equal(plan.AmountMinor, (long)(plan.Amount * 100m)));
+    }
+
 }
