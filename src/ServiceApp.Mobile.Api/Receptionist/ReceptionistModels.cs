@@ -217,6 +217,17 @@ namespace RoyalApps.Areas.api.Receptionist
         public string Status { get; set; }
     }
 
+    public class ReceptionistMessageStatusDto
+    {
+        public string MessageSid { get; set; }
+        public string TenantId { get; set; }
+        public string ToPhone { get; set; }
+        public string FromPhone { get; set; }
+        public string Channel { get; set; }
+        public string Status { get; set; }
+        public string ErrorCode { get; set; }
+    }
+
     public class ReceptionistBookingDto
     {
         [JsonProperty("id")]
