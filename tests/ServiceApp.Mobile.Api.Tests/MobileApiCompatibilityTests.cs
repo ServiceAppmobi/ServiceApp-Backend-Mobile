@@ -10,6 +10,7 @@ using Newtonsoft.Json.Linq;
 using RoyalApps.Areas.API.Models;
 using RoyalApps.Infrastructure.Identity;
 using RoyalApps.Repositories;
+using RoyalApps.Areas.api.Receptionist;
 
 namespace ServiceApp.Mobile.Api.Tests;
 
@@ -145,6 +146,63 @@ public class MobileApiCompatibilityTests : IClassFixture<MobileApiCompatibilityT
         req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
         var authResponse = await client.SendAsync(req);
         Assert.Equal(HttpStatusCode.NoContent, authResponse.StatusCode);
+    }
+
+    [Theory]
+    [InlineData("AG", "ATG")]
+    [InlineData("BJ", "BEN")]
+    [InlineData("BW", "BWA")]
+    [InlineData("KR", "KOR")]
+    [InlineData("LK", "LKA")]
+    [InlineData("NE", "NER")]
+    [InlineData("NG", "NGA")]
+    [InlineData("OM", "OMN")]
+    [InlineData("PA", "PAN")]
+    [InlineData("PG", "PNG")]
+    [InlineData("PH", "PHL")]
+    [InlineData("PK", "PAK")]
+    [InlineData("PW", "PLW")]
+    [InlineData("PY", "PRY")]
+    [InlineData("QA", "QAT")]
+    [InlineData("SA", "SAU")]
+    [InlineData("SB", "SLB")]
+    [InlineData("SC", "SYC")]
+    [InlineData("SD", "SDN")]
+    [InlineData("SG", "SGP")]
+    [InlineData("SL", "SLE")]
+    [InlineData("SN", "SEN")]
+    [InlineData("SO", "SOM")]
+    [InlineData("SR", "SUR")]
+    [InlineData("SS", "SSD")]
+    [InlineData("ST", "STP")]
+    [InlineData("SY", "SYR")]
+    [InlineData("TG", "TGO")]
+    [InlineData("TH", "THA")]
+    [InlineData("TJ", "TJK")]
+    [InlineData("TL", "TLS")]
+    [InlineData("TM", "TKM")]
+    [InlineData("TN", "TUN")]
+    [InlineData("TT", "TTO")]
+    [InlineData("TV", "TUV")]
+    [InlineData("TW", "TWN")]
+    [InlineData("TZ", "TZA")]
+    [InlineData("UG", "UGA")]
+    [InlineData("VC", "VCT")]
+    [InlineData("WS", "WSM")]
+    [InlineData("ZA", "ZAF")]
+    public void AdditionalCountryCatalogs_ResolveForAlpha2AndAlpha3_AndExposeAllThreeTiers(string alpha2, string alpha3)
+    {
+        Assert.Equal(alpha2, ReceptionistStore.RegionForCountry(alpha2));
+        Assert.Equal(alpha2, ReceptionistStore.RegionForCountry(alpha3));
+
+        var plans = ReceptionistStore.Plans
+            .Where(plan => string.Equals(plan.Region, alpha2, StringComparison.OrdinalIgnoreCase))
+            .ToList();
+        Assert.Equal(3, plans.Count);
+        Assert.Contains(plans, plan => plan.Tier == "starter");
+        Assert.Contains(plans, plan => plan.Tier == "pro");
+        Assert.Contains(plans, plan => plan.Tier == "scale");
+        Assert.All(plans, plan => Assert.Equal(alpha2, plan.Country));
     }
 
     public class TestWebAppFactory : WebApplicationFactory<Program>
