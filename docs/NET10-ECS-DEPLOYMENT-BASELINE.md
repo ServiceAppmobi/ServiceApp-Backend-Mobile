@@ -40,3 +40,10 @@ Before a production rollout:
 6. Do not change Stripe configuration/payment flows, signing keys, iOS/Android clients, DNS, or other services unless separately approved.
 
 This document records the verified deployment destination; it does not authorize a deployment or any production configuration change.
+
+## AI Receptionist integration gates (verified 2026-12-27)
+
+- The deployed ECS task definition revision 39 has no Google Calendar/OAuth secret references. Read-only discovery of Secrets Manager names and SSM parameter names found no Google/Calendar/OAuth entries. No secret values were read. The controller therefore returns HTTP 503 for Google Calendar OAuth; do not mark appointment requests as confirmed.
+- KMS aliases in the account are AWS-managed service aliases; no dedicated application key alias for a shared OAuth token key ring was identified. Do not persist Google refresh tokens until an approved durable encrypted storage/key strategy is available.
+- WhatsApp outbound delivery is not implemented in the current Receptionist backend branch. The business-level preference is not recipient consent. Any future sender must check separately recorded recipient opt-in and verified sender configuration before delivery.
+- No Google/WhatsApp credentials were added to ECS, no new infrastructure was created, and no production configuration was changed during this inspection.
