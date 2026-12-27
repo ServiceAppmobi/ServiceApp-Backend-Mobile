@@ -1,4 +1,5 @@
 using System.Security.Cryptography;
+using System.Linq;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Newtonsoft.Json.Linq;
@@ -117,15 +118,36 @@ public class ReceptionistController : ApiControllerBase
             ? UserId
             : (!string.IsNullOrWhiteSpace(req.UserId) ? req.UserId.Trim() : Guid.NewGuid().ToString("N"));
 
+        var country = ReceptionistStore.NormalizeCountry(req.Country);
+        if (!string.IsNullOrWhiteSpace(req.Country) && country == null)
+            return BadRequest(new { error = "A valid ISO-3166 alpha-2 or alpha-3 country code is required." });
+
         var existing = ReceptionistStore.Instance.GetTenantByOwner(ownerId);
         if (existing != null)
+        {
+            existing.Country = country ?? existing.Country;
+            existing.Config ??= ReceptionistConfigDto.CreateDefault();
+            if (!string.IsNullOrWhiteSpace(req.Language))
+                existing.Config.VoiceLanguage = ReceptionistStore.DefaultVoiceLocale(country ?? existing.Country, req.Language);
+            else if (string.IsNullOrWhiteSpace(existing.Config.VoiceLanguage))
+                existing.Config.VoiceLanguage = ReceptionistStore.DefaultVoiceLocale(country ?? existing.Country);
+            var existingLanguages = ReceptionistStore.LanguagesForRegion(ReceptionistStore.RegionForCountry(country ?? existing.Country));
+            var selectedLanguage = (existing.Config.VoiceLanguage ?? "en-US").Split('-')[0].ToLowerInvariant();
+            if (!existingLanguages.Contains(selectedLanguage)) existingLanguages.Insert(0, selectedLanguage);
+            existing.Config.AcceptedLanguages = string.Join(",", existingLanguages.Distinct(StringComparer.OrdinalIgnoreCase));
+            ReceptionistStore.Instance.SaveTenant(existing);
             return Ok(ToTenantInfo(existing));
+        }
 
         var cfg = ReceptionistConfigDto.CreateDefault();
-        if (!string.IsNullOrWhiteSpace(req.BusinessName)) cfg.BusinessName = req.BusinessName;
-        if (!string.IsNullOrWhiteSpace(req.OwnerName)) cfg.OwnerName = req.OwnerName;
-        if (!string.IsNullOrWhiteSpace(req.Phone)) cfg.TransferNumber = req.Phone;
-        if (!string.IsNullOrWhiteSpace(req.Language)) cfg.VoiceLanguage = req.Language;
+        if (!string.IsNullOrWhiteSpace(req.BusinessName)) cfg.BusinessName = req.BusinessName.Trim();
+        if (!string.IsNullOrWhiteSpace(req.OwnerName)) cfg.OwnerName = req.OwnerName.Trim();
+        if (!string.IsNullOrWhiteSpace(req.Phone)) cfg.TransferNumber = req.Phone.Trim();
+        cfg.VoiceLanguage = ReceptionistStore.DefaultVoiceLocale(country, req.Language);
+        var availableLanguages = ReceptionistStore.LanguagesForRegion(ReceptionistStore.RegionForCountry(country));
+        var registeredLanguage = cfg.VoiceLanguage.Split('-')[0].ToLowerInvariant();
+        if (!availableLanguages.Contains(registeredLanguage)) availableLanguages.Insert(0, registeredLanguage);
+        cfg.AcceptedLanguages = string.Join(",", availableLanguages.Distinct(StringComparer.OrdinalIgnoreCase));
 
         var tenant = new ReceptionistTenantRecord
         {
@@ -136,7 +158,7 @@ public class ReceptionistController : ApiControllerBase
             PlanId = "free",
             MinutesUsed = 0,
             MinutesLimit = 0,
-            Country = req.Country,
+            Country = country,
             CreatedAtUtc = DateTime.UtcNow,
             Config = cfg
         };
@@ -742,10 +764,18 @@ public class ReceptionistController : ApiControllerBase
     [Route("/api/twilio/voice/{tenantId}")]
     public IActionResult TwilioVoiceWebhook([FromRoute] string tenantId = null)
     {
+        // Twilio Media Streams do not copy query-string values into start.customParameters.
+        // Pass tenant identity explicitly as a Stream Parameter so the bridge can
+        // bind the call to the correct customer without guessing by caller number.
+        var callerPhone = Request.HasFormContentType ? Request.Form["From"].ToString() : string.Empty;
         var host = Request.Host.Value;
-        var wsUrl = $"wss://{host}/Areas/api/Receptionist/TwilioMediaStreamHandler.ashx" +
-            (string.IsNullOrWhiteSpace(tenantId) ? string.Empty : $"?tenantId={Uri.EscapeDataString(tenantId)}");
-        var twiml = $"<?xml version=\"1.0\" encoding=\"UTF-8\"?><Response><Connect><Stream url=\"{wsUrl}\" /></Connect></Response>";
+        var wsUrl = $"wss://{host}/Areas/api/Receptionist/TwilioMediaStreamHandler.ashx";
+        var safeTenant = System.Security.SecurityElement.Escape(tenantId ?? string.Empty);
+        var safeCaller = System.Security.SecurityElement.Escape(callerPhone ?? string.Empty);
+        var parameters = string.IsNullOrWhiteSpace(tenantId)
+            ? string.Empty
+            : $"<Parameter name=\"tenantId\" value=\"{safeTenant}\" /><Parameter name=\"callerPhone\" value=\"{safeCaller}\" />";
+        var twiml = $"<?xml version=\"1.0\" encoding=\"UTF-8\"?><Response><Connect><Stream url=\"{wsUrl}\">{parameters}</Stream></Connect></Response>";
         return Content(twiml, "application/xml");
     }
 
