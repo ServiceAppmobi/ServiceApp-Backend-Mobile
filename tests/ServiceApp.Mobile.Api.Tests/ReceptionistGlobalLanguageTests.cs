@@ -12,7 +12,7 @@ public class ReceptionistGlobalLanguageTests
     [InlineData("JP", null, "ja-JP")]
     [InlineData("AE", null, "ar-AE")]
     [InlineData("CA", "fr-CA", "fr-CA")]
-    [InlineData("US", "es", "es-ES")]
+    [InlineData("US", "es", "es-US")]
     public void DefaultVoiceLocale_UsesRegisteredCountryAndLanguage(string country, string? language, string expected)
     {
         Assert.Equal(expected, ReceptionistStore.DefaultVoiceLocale(country, language));
