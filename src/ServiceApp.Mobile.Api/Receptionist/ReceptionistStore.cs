@@ -577,10 +577,8 @@ END";
 
             if (!_sqlAvailable)
             {
-                var exact = _memTenants.Values.FirstOrDefault(t =>
-                    NormalizeDigits(t.TwilioNumber) == normalized ||
-                    (t.Config != null && NormalizeDigits(t.Config.TransferNumber) == normalized));
-                return exact ?? _memTenants.Values.FirstOrDefault();
+                return _memTenants.Values.FirstOrDefault(t =>
+                    NormalizeDigits(t.TwilioNumber) == normalized);
             }
 
             using (var conn = new SqlConnection(GetConnectionStringWithTimeout()))
@@ -601,12 +599,9 @@ END";
                     }
                 }
 
-                // Fallback: most recently updated tenant
-                using (var fallbackCmd = new SqlCommand("SELECT TOP 1 * FROM dbo.ReceptionistTenants ORDER BY UpdatedAtUtc DESC", conn))
-                using (var r = fallbackCmd.ExecuteReader())
-                {
-                    return r.Read() ? ReadTenant(r) : null;
-                }
+                // Fail closed: never attach an unknown inbound number to the most
+                // recently updated tenant. That can expose another business's calls.
+                return null;
             }
         }
 
