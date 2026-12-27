@@ -32,7 +32,6 @@ namespace RoyalApps.Areas.api.Receptionist
         private string _callSid;
         private string _tenantId;
         private string _callerPhone;
-        private string _businessPhone;
         private string _callerName;
         private string _serviceName;
         private string _calendarNote;
@@ -113,7 +112,6 @@ namespace RoyalApps.Areas.api.Receptionist
                     {
                         _tenantId = (string)custom["tenantId"];
                         _callerPhone = (string)custom["callerPhone"];
-                        _businessPhone = (string)custom["businessPhoneNumber"];
                     }
 
                     // Never guess a tenant or fall back to another customer's config.
