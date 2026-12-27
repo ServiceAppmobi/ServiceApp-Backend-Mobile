@@ -813,16 +813,18 @@ WHEN NOT MATCHED THEN
             {
                 _memMessages.AddOrUpdate(message.MessageSid, message, (_, existing) =>
                 {
-                    if (existing.Status == "delivered" || existing.Status == "read"
-                        || existing.Status == "failed" || existing.Status == "undelivered")
+                    var terminalStatus = existing.Status == "delivered" || existing.Status == "read"
+                        || existing.Status == "failed" || existing.Status == "undelivered";
+                    return new ReceptionistMessageStatusDto
                     {
-                        existing.TenantId = tenantId;
-                        existing.ToPhone = message.ToPhone;
-                        existing.FromPhone = message.FromPhone;
-                        existing.Channel = message.Channel;
-                        return existing;
-                    }
-                    return message;
+                        MessageSid = message.MessageSid,
+                        TenantId = tenantId,
+                        ToPhone = message.ToPhone,
+                        FromPhone = message.FromPhone,
+                        Channel = message.Channel,
+                        Status = terminalStatus ? existing.Status : message.Status,
+                        ErrorCode = terminalStatus ? existing.ErrorCode : message.ErrorCode
+                    };
                 });
                 return;
             }
@@ -870,14 +872,19 @@ WHEN NOT MATCHED THEN
                     },
                     (_, existing) =>
                     {
-                        if (existing.Status != "read"
-                            && existing.Status != "failed" && existing.Status != "undelivered"
-                            && (existing.Status != "delivered" || normalized == "read"))
-                            existing.Status = normalized;
-                        existing.ErrorCode = errorCode;
-                        if (string.IsNullOrWhiteSpace(existing.ToPhone)) existing.ToPhone = toPhone;
-                        if (string.IsNullOrWhiteSpace(existing.FromPhone)) existing.FromPhone = fromPhone;
-                        return existing;
+                        var keepTerminal = existing.Status == "read" || existing.Status == "failed"
+                            || existing.Status == "undelivered"
+                            || (existing.Status == "delivered" && normalized != "read");
+                        return new ReceptionistMessageStatusDto
+                        {
+                            MessageSid = messageSid,
+                            TenantId = existing.TenantId,
+                            ToPhone = string.IsNullOrWhiteSpace(existing.ToPhone) ? toPhone : existing.ToPhone,
+                            FromPhone = string.IsNullOrWhiteSpace(existing.FromPhone) ? fromPhone : existing.FromPhone,
+                            Channel = existing.Channel,
+                            Status = keepTerminal ? existing.Status : normalized,
+                            ErrorCode = errorCode ?? existing.ErrorCode
+                        };
                     });
                 return true;
             }
