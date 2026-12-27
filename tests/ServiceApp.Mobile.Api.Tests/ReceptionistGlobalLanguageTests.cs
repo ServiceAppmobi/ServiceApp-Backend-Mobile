@@ -33,7 +33,9 @@ public class ReceptionistGlobalLanguageTests
     }
 
     [Theory]
+    [InlineData("accepted", "accepted")]
     [InlineData("queued", "queued")]
+    [InlineData("sending", "sending")]
     [InlineData("sent", "sent")]
     [InlineData("delivered", "delivered")]
     [InlineData("undelivered", "undelivered")]
