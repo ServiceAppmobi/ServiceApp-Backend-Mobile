@@ -91,7 +91,7 @@ public class ReceptionistController : ApiControllerBase
 
     private static ReceptionistTenantInfoDto ToTenantInfo(ReceptionistTenantRecord t)
     {
-        var number = t.TwilioNumber;
+        var number = ReceptionistStore.DefaultTwilioNumber();
         return new ReceptionistTenantInfoDto
         {
             Id = t.TenantId,
@@ -104,7 +104,7 @@ public class ReceptionistController : ApiControllerBase
                     Id = t.TenantId,
                     PhoneNumber = number,
                     Country = t.Country ?? "US",
-                    Status = string.IsNullOrWhiteSpace(number) ? "provisioning_required" : "active"
+                    Status = string.IsNullOrWhiteSpace(number) ? "unavailable" : "shared_ai_forwarding"
                 }
             }
         };
@@ -155,7 +155,7 @@ public class ReceptionistController : ApiControllerBase
             TenantId = Guid.NewGuid().ToString("N"),
             OwnerUserId = ownerId,
             ApiKey = GenerateApiKey(),
-            TwilioNumber = null, // Dedicated inbound number must be provisioned before calls are enabled.
+            TwilioNumber = ReceptionistStore.DefaultTwilioNumber(), // Shared AI Agent number; businesses keep and forward from their original phone line.
             PlanId = "free",
             MinutesUsed = 0,
             MinutesLimit = 0,
@@ -260,8 +260,8 @@ public class ReceptionistController : ApiControllerBase
     {
         var tenant = ReceptionistStore.Instance.GetTenant(tenantId);
         if (tenant == null) return NotFound(new { error = "Tenant not found." });
-        var number = tenant.TwilioNumber;
-        if (string.IsNullOrWhiteSpace(number)) return StatusCode(StatusCodes.Status503ServiceUnavailable, new { error = "A dedicated Twilio number has not been assigned to this business yet." });
+        var number = ReceptionistStore.DefaultTwilioNumber();
+        if (string.IsNullOrWhiteSpace(number)) return StatusCode(StatusCodes.Status503ServiceUnavailable, new { error = "The shared AI Agent forwarding number is not configured." });
         return Ok(new ReceptionistForwardingDto
         {
             ForwardingNumber = number,
@@ -779,15 +779,20 @@ public class ReceptionistController : ApiControllerBase
     {
         if (!IsValidTwilioWebhook()) return StatusCode(StatusCodes.Status403Forbidden, new { error = "Invalid Twilio webhook signature or missing Twilio credentials." });
         var callerPhone = Request.Form["From"].ToString();
-        var toPhone = Request.Form["To"].ToString();
-        var matchedTenant = ReceptionistStore.Instance.FindTenantByPhoneNumber(toPhone);
-        if (matchedTenant == null) return StatusCode(StatusCodes.Status503ServiceUnavailable, new { error = "No unique business is assigned to this inbound Twilio number. Call routing is disabled until a dedicated number is provisioned." });
-        if (!string.IsNullOrWhiteSpace(tenantId) && !string.Equals(tenantId, matchedTenant.TenantId, StringComparison.Ordinal)) return StatusCode(StatusCodes.Status403Forbidden, new { error = "The route tenant does not own the inbound Twilio number." });
+        // ForwardedFrom is the business phone originally dialled by the customer.
+        // From remains the caller's original number; To is the shared AI Agent number.
+        var forwardedBusinessPhone = Request.Form["ForwardedFrom"].ToString();
+        if (string.IsNullOrWhiteSpace(callerPhone) || string.IsNullOrWhiteSpace(forwardedBusinessPhone))
+            return StatusCode(StatusCodes.Status400BadRequest, new { error = "Twilio must provide both the original caller number and ForwardedFrom business number." });
+        var matchedTenant = ReceptionistStore.Instance.FindTenantByBusinessPhoneNumber(forwardedBusinessPhone);
+        if (matchedTenant == null) return StatusCode(StatusCodes.Status503ServiceUnavailable, new { error = "The forwarded business number is not registered uniquely to an AI Receptionist tenant." });
+        if (!string.IsNullOrWhiteSpace(tenantId) && !string.Equals(tenantId, matchedTenant.TenantId, StringComparison.Ordinal)) return StatusCode(StatusCodes.Status403Forbidden, new { error = "The route tenant does not match the originally dialled business number." });
         tenantId = matchedTenant.TenantId;
         var wsUrl = "wss://" + Request.Host.Value + "/Areas/api/Receptionist/TwilioMediaStreamHandler.ashx";
         var safeTenant = System.Security.SecurityElement.Escape(tenantId);
         var safeCaller = System.Security.SecurityElement.Escape(callerPhone ?? string.Empty);
-        var parameters = "<Parameter name=\"tenantId\" value=\"" + safeTenant + "\" /><Parameter name=\"callerPhone\" value=\"" + safeCaller + "\" />";
+        var safeBusinessPhone = System.Security.SecurityElement.Escape(forwardedBusinessPhone ?? string.Empty);
+        var parameters = "<Parameter name=\"tenantId\" value=\"" + safeTenant + "\" /><Parameter name=\"callerPhone\" value=\"" + safeCaller + "\" /><Parameter name=\"businessPhoneNumber\" value=\"" + safeBusinessPhone + "\" />";
         var twiml = "<?xml version=\"1.0\" encoding=\"UTF-8\"?><Response><Connect><Stream url=\"" + wsUrl + "\">" + parameters + "</Stream></Connect></Response>";
         return Content(twiml, "application/xml");
     }
