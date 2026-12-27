@@ -582,6 +582,52 @@ END";
             }
         }
 
+        // Resolve the original business line supplied by Twilio as ForwardedFrom.
+        // This is stored in the existing ConfigJson column; no tenant-specific DID is provisioned.
+        public ReceptionistTenantRecord FindTenantByBusinessPhoneNumber(string phoneNumber)
+        {
+            var normalized = NormalizeDigits(phoneNumber);
+            if (string.IsNullOrWhiteSpace(normalized)) return null;
+            EnsureSchema();
+            ThrowIfSqlUnavailable();
+
+            if (!_sqlAvailable)
+            {
+                var matches = _memTenants.Values
+                    .Where(t => !string.IsNullOrWhiteSpace(t.Config?.BusinessPhoneNumber)
+                        && NormalizeDigits(t.Config.BusinessPhoneNumber) == normalized)
+                    .Take(2).ToList();
+                return matches.Count == 1 ? matches[0] : null;
+            }
+
+            using (var conn = new SqlConnection(GetConnectionStringWithTimeout()))
+            {
+                conn.Open();
+                using (var cmd = new SqlCommand(
+                    "SELECT * FROM dbo.ReceptionistTenants WHERE ConfigJson IS NOT NULL", conn))
+                {
+                    cmd.CommandTimeout = SqlCommandTimeoutSeconds;
+                    using (var r = cmd.ExecuteReader())
+                    {
+                        ReceptionistTenantRecord match = null;
+                        while (r.Read())
+                        {
+                            var candidate = ReadTenant(r);
+                            if (string.IsNullOrWhiteSpace(candidate.Config?.BusinessPhoneNumber)
+                                || NormalizeDigits(candidate.Config.BusinessPhoneNumber) != normalized) continue;
+                            if (match != null)
+                            {
+                                Log.Warn("ReceptionistStore: forwarded business number {0} matches multiple tenants; refusing ambiguous routing.", phoneNumber);
+                                return null;
+                            }
+                            match = candidate;
+                        }
+                        return match;
+                    }
+                }
+            }
+        }
+
         public ReceptionistTenantRecord FindTenantByPhoneNumber(string phoneNumber)
         {
             EnsureSchema();
