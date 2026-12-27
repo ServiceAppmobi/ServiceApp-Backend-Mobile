@@ -328,7 +328,12 @@ public class ReceptionistController : ApiControllerBase
                 // Customer IDs created under the former shared Stripe account are
                 // not portable. Verify ownership in the dedicated ServiceApp S.L.
                 // account and create a fresh customer there when the ID is foreign.
-                await new Stripe.CustomerService(client).GetAsync(customerId, cancellationToken: ct);
+                var existingCustomer = await new Stripe.CustomerService(client).GetAsync(customerId, cancellationToken: ct);
+                var customerTenantId = existingCustomer.Metadata != null
+                    && existingCustomer.Metadata.TryGetValue("tenant_id", out var ownerTenantId)
+                    ? ownerTenantId : null;
+                if (!string.Equals(customerTenantId, tenantId, StringComparison.Ordinal))
+                    throw new InvalidOperationException("The stored Stripe customer is not owned by this AI Receptionist tenant.");
             }
             catch (Stripe.StripeException)
             {
