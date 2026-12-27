@@ -803,8 +803,7 @@ public class ReceptionistController : ApiControllerBase
         var wsUrl = "wss://" + Request.Host.Value + "/Areas/api/Receptionist/TwilioMediaStreamHandler.ashx";
         var safeTenant = System.Security.SecurityElement.Escape(tenantId);
         var safeCaller = System.Security.SecurityElement.Escape(callerPhone ?? string.Empty);
-        var safeBusinessPhone = System.Security.SecurityElement.Escape(forwardedBusinessPhone ?? string.Empty);
-        var parameters = "<Parameter name=\"tenantId\" value=\"" + safeTenant + "\" /><Parameter name=\"callerPhone\" value=\"" + safeCaller + "\" /><Parameter name=\"businessPhoneNumber\" value=\"" + safeBusinessPhone + "\" />";
+        var parameters = "<Parameter name=\"tenantId\" value=\"" + safeTenant + "\" /><Parameter name=\"callerPhone\" value=\"" + safeCaller + "\" />";
         var twiml = "<?xml version=\"1.0\" encoding=\"UTF-8\"?><Response><Connect><Stream url=\"" + wsUrl + "\">" + parameters + "</Stream></Connect></Response>";
         return Content(twiml, "application/xml");
     }
