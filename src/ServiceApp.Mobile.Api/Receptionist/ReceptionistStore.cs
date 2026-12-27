@@ -184,24 +184,60 @@ namespace RoyalApps.Areas.api.Receptionist
             return "WORLD_MID";
         }
 
+        // Gemini Live multilingual speech support. Keep the two-letter language
+        // identifiers in the plan API for existing clients; the voice catalog
+        // exposes BCP-47 locales for speechConfig.languageCode.
+        private static readonly Dictionary<string, string> CountryLocales = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+        {
+            { "BR", "pt-BR" }, { "PT", "pt-PT" }, { "AO", "pt-PT" }, { "MZ", "pt-PT" },
+            { "ES", "es-ES" }, { "MX", "es-MX" }, { "AR", "es-AR" }, { "CL", "es-CL" },
+            { "CO", "es-CO" }, { "PE", "es-PE" }, { "US", "en-US" }, { "CA", "en-CA" },
+            { "GB", "en-GB" }, { "IE", "en-IE" }, { "AU", "en-AU" }, { "NZ", "en-NZ" },
+            { "FR", "fr-FR" }, { "BE", "fr-BE" }, { "CH", "fr-CH" }, { "DE", "de-DE" },
+            { "AT", "de-AT" }, { "IT", "it-IT" }, { "NL", "nl-NL" }, { "PL", "pl-PL" },
+            { "JP", "ja-JP" }, { "KR", "ko-KR" }, { "CN", "zh-CN" }, { "TW", "zh-TW" },
+            { "HK", "zh-HK" }, { "IN", "hi-IN" }, { "BD", "bn-BD" }, { "VN", "vi-VN" },
+            { "TR", "tr-TR" }, { "RU", "ru-RU" }, { "EG", "ar-EG" }, { "SA", "ar-SA" },
+            { "AE", "ar-AE" }, { "PK", "ur-PK" }, { "NG", "en-NG" }, { "ZA", "en-ZA" }
+        };
+
+        public static string DefaultVoiceLocale(string country, string requestedLanguage = null)
+        {
+            var requested = (requestedLanguage ?? "").Trim().Replace('_', '-');
+            if (!string.IsNullOrWhiteSpace(requested))
+            {
+                if (requested.Length == 2) return requested.ToLowerInvariant() + "-" + requested.ToUpperInvariant();
+                var parts = requested.Split('-');
+                if (parts.Length == 2 && parts[0].Length == 2 && parts[1].Length == 2)
+                    return parts[0].ToLowerInvariant() + "-" + parts[1].ToUpperInvariant();
+            }
+            var normalized = NormalizeCountry(country);
+            string locale;
+            if (normalized != null && CountryLocales.TryGetValue(normalized, out locale)) return locale;
+            var region = RegionForCountry(country);
+            switch (region)
+            {
+                case "EU_WEST": return "en-GB";
+                case "EU_EAST": return "en-GB";
+                case "LATAM_USD": return "es-419";
+                default: return "en-US";
+            }
+        }
+
         public static List<string> LanguagesForRegion(string region)
         {
             switch ((region ?? "").ToUpperInvariant())
             {
-                case "BR": return new List<string> { "pt" };
+                case "BR": return new List<string> { "pt", "en", "es" };
                 case "CA": return new List<string> { "en", "fr" };
-                case "CL":
-                case "CO":
-                case "MX":
-                case "PE":
-                case "UY":
-                case "LATAM_USD": return new List<string> { "es" };
-                case "PL": return new List<string> { "pl" };
+                case "CL": case "CO": case "MX": case "PE": case "UY": case "LATAM_USD":
+                    return new List<string> { "es", "en", "pt" };
+                case "PL": return new List<string> { "pl", "en", "de" };
                 case "GB": return new List<string> { "en" };
                 case "US": return new List<string> { "en", "es" };
                 case "EU_WEST": return new List<string> { "en", "de", "fr", "es", "it", "nl", "pt" };
-                case "EU_EAST": return new List<string> { "en", "pl", "de" };
-                default: return new List<string> { "en" }; // WORLD_MID
+                case "EU_EAST": return new List<string> { "en", "pl", "de", "fr", "es" };
+                default: return new List<string> { "en", "es", "fr", "de", "pt", "ar", "hi", "ja", "ko", "zh", "ru", "tr", "vi", "bn", "ur" };
             }
         }
 
@@ -246,15 +282,23 @@ namespace RoyalApps.Areas.api.Receptionist
             return plan == null ? null : CloneForCountry(plan, plan.Country);
         }
 
+        private static readonly List<string> GlobalVoiceLocales = new List<string>
+        {
+            "ar-EG", "ar-SA", "bn-BD", "de-DE", "en-AU", "en-CA", "en-GB", "en-IN", "en-US",
+            "es-AR", "es-CL", "es-CO", "es-ES", "es-MX", "es-419", "fr-CA", "fr-FR",
+            "hi-IN", "it-IT", "ja-JP", "ko-KR", "nl-NL", "pl-PL", "pt-BR", "pt-PT",
+            "ru-RU", "tr-TR", "ur-PK", "vi-VN", "zh-CN", "zh-HK", "zh-TW"
+        };
+
         public static readonly List<ReceptionistVoiceOptionDto> CuratedVoices = new List<ReceptionistVoiceOptionDto>
         {
-            new ReceptionistVoiceOptionDto { Id = "Aoede", Name = "Sofia (Aoede) — Warm & Natural", Gender = "female", Style = "warm", Languages = new List<string> { "pt-BR", "es-ES", "en-US", "fr-FR", "pl-PL", "de-DE", "it-IT", "nl-NL" } },
-            new ReceptionistVoiceOptionDto { Id = "Kore", Name = "Clara (Kore) — Clear & Professional", Gender = "female", Style = "professional", Languages = new List<string> { "pt-BR", "es-ES", "en-US", "fr-FR", "pl-PL", "de-DE", "it-IT", "nl-NL" } },
-            new ReceptionistVoiceOptionDto { Id = "Leda", Name = "Elena (Leda) — Friendly & Energetic", Gender = "female", Style = "friendly", Languages = new List<string> { "pt-BR", "es-ES", "en-US", "fr-FR", "pl-PL", "de-DE", "it-IT", "nl-NL" } },
-            new ReceptionistVoiceOptionDto { Id = "Zephyr", Name = "Maya (Zephyr) — Calm & Empathetic", Gender = "female", Style = "calm", Languages = new List<string> { "pt-BR", "es-ES", "en-US", "fr-FR", "pl-PL", "de-DE", "it-IT", "nl-NL" } },
-            new ReceptionistVoiceOptionDto { Id = "Puck", Name = "Lucas (Puck) — Upbeat & Conversational", Gender = "male", Style = "friendly", Languages = new List<string> { "pt-BR", "es-ES", "en-US", "fr-FR", "pl-PL", "de-DE", "it-IT", "nl-NL" } },
-            new ReceptionistVoiceOptionDto { Id = "Charon", Name = "Mateo (Charon) — Deep & Confident", Gender = "male", Style = "professional", Languages = new List<string> { "pt-BR", "es-ES", "en-US", "fr-FR", "pl-PL", "de-DE", "it-IT", "nl-NL" } },
-            new ReceptionistVoiceOptionDto { Id = "Fenrir", Name = "Rafael (Fenrir) — Direct & Steady", Gender = "male", Style = "calm", Languages = new List<string> { "pt-BR", "es-ES", "en-US", "fr-FR", "pl-PL", "de-DE", "it-IT", "nl-NL" } }
+            new ReceptionistVoiceOptionDto { Id = "Aoede", Name = "Sofia (Aoede) — Warm & Natural", Gender = "female", Style = "warm", Languages = new List<string>(GlobalVoiceLocales) },
+            new ReceptionistVoiceOptionDto { Id = "Kore", Name = "Clara (Kore) — Clear & Professional", Gender = "female", Style = "professional", Languages = new List<string>(GlobalVoiceLocales) },
+            new ReceptionistVoiceOptionDto { Id = "Leda", Name = "Elena (Leda) — Friendly & Energetic", Gender = "female", Style = "friendly", Languages = new List<string>(GlobalVoiceLocales) },
+            new ReceptionistVoiceOptionDto { Id = "Zephyr", Name = "Maya (Zephyr) — Calm & Empathetic", Gender = "female", Style = "calm", Languages = new List<string>(GlobalVoiceLocales) },
+            new ReceptionistVoiceOptionDto { Id = "Puck", Name = "Lucas (Puck) — Upbeat & Conversational", Gender = "male", Style = "friendly", Languages = new List<string>(GlobalVoiceLocales) },
+            new ReceptionistVoiceOptionDto { Id = "Charon", Name = "Mateo (Charon) — Deep & Confident", Gender = "male", Style = "professional", Languages = new List<string>(GlobalVoiceLocales) },
+            new ReceptionistVoiceOptionDto { Id = "Fenrir", Name = "Rafael (Fenrir) — Direct & Steady", Gender = "male", Style = "calm", Languages = new List<string>(GlobalVoiceLocales) }
         };
 
         private ReceptionistStore() { }
