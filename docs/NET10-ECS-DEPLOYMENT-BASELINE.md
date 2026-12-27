@@ -1,6 +1,6 @@
 # ServiceApp .NET 10 ECS deployment baseline
 
-Verified: 2026-12-25 (read-only AWS and GitHub inspection)
+Verified: 2026-12-27 (read-only AWS and GitHub inspection)
 
 ## Mandatory deployment target
 
@@ -11,8 +11,8 @@ All backend deployments for the mobile API must target the existing .NET 10 serv
 - ECS cluster: `default`
 - ECS service: `serviceapp-net10-mobile-api-parallel`
 - ECS service state: `ACTIVE`, desired/running tasks: `1/1`
-- Task definition: `serviceapp-net10-mobile-api:31`
-- Running image: `serviceapp-mobile-api:afdd87ce980cd007c2cf7d5415cf200ae77e0a9e`
+- Task definition: `serviceapp-net10-mobile-api:39`
+- Running image: `serviceapp-mobile-api:c486aa93e537edb9f101a4f857b9a6b222ea2eb7`
 - Image source commit is present on repository `main`.
 - Region/compute: `eu-west-2`, Fargate, Linux x86_64, container port `5000`
 - Target group: `serviceapp-net10-api-ip`; registered target reported healthy.
@@ -22,8 +22,8 @@ All backend deployments for the mobile API must target the existing .NET 10 serv
 
 ## Configuration observations
 
-- The ECS task definition injects the existing SQL, CRM, Gemini, Twilio, Firebase, APNs and Stripe secret references.
-- The existing Secrets Manager configuration also contains SharePoint tenant/client/drive keys, but task-definition revision 31 does **not** map those SharePoint keys into the container.
+- The current ECS task definition injects the existing SQL, CRM, Gemini, Twilio, Firebase, APNs, Stripe and SharePoint secret references (verified by secret reference names only; secret values were not read).
+- Task definition revision 39 has no container-level health check; the existing target-group health check remains `GET /Token` expecting `405`.
 - The current deployed `main` Presupuesto controller contains payment-intent create/confirm/cancel routes; it does not contain the SharePoint document upload/list controller.
 - Do not expose secret values in logs, pull requests, or documentation.
 
