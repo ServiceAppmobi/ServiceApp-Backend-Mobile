@@ -12,6 +12,8 @@ public class ReceptionistController : ApiControllerBase
     private Stripe.StripeClient CreateStripeClient()
     {
         var cfg = HttpContext.RequestServices.GetRequiredService<IConfiguration>();
+        // Reuse the existing mobile WebService Stripe configuration.
+        // This is the established ServiceApp S.L. Stripe account for mobile services.
         var key = cfg["AppSettings:StripeSecretKey"]
             ?? cfg["Stripe:SecretKey"]
             ?? Environment.GetEnvironmentVariable("AppSettings__StripeSecretKey")
@@ -305,12 +307,56 @@ public class ReceptionistController : ApiControllerBase
         var tenant = ReceptionistStore.Instance.GetTenant(tenantId);
         if (tenant == null) return NotFound(new { error = "Tenant not found." });
 
-        var plan = ReceptionistStore.FindPlan(req?.Plan ?? "starter", req?.Country ?? tenant.Country);
+        var requestedCountry = !string.IsNullOrWhiteSpace(req?.Country) ? req.Country : tenant.Country;
+        var normalizedCountry = ReceptionistStore.NormalizeCountry(requestedCountry);
+        if (!string.IsNullOrWhiteSpace(requestedCountry) && normalizedCountry == null)
+            return BadRequest(new { error = "A valid ISO-3166 country code is required for localized AI Receptionist pricing." });
+
+        var plan = ReceptionistStore.FindPlan(req?.Plan ?? "starter", normalizedCountry);
         if (plan == null || string.IsNullOrWhiteSpace(plan.StripePriceId))
-            return BadRequest(new { error = "The selected monthly Stripe price is not configured." });
+            return BadRequest(new { error = "The selected monthly Stripe price is not configured for this country." });
 
         var client = CreateStripeClient();
         var customerId = tenant.StripeCustomerId;
+        // Preserve the tenant's existing customer ID. The established Stripe
+        // account configured for this mobile WebService remains the source of truth.
+        // Validate that the configured Price exists in the dedicated ServiceApp S.L.
+        // Stripe account and matches the published country price before creating
+        // or modifying any subscription. This prevents cross-account Price IDs,
+        // wrong currencies, inactive prices, and non-monthly products.
+        Stripe.Price stripePrice;
+        try
+        {
+            stripePrice = await new Stripe.PriceService(client).GetAsync(plan.StripePriceId, cancellationToken: ct);
+        }
+        catch (Stripe.StripeException)
+        {
+            return StatusCode(StatusCodes.Status503ServiceUnavailable, new
+            {
+                error = "The configured country price is not available in the ServiceApp S.L. Stripe account.",
+                country = plan.Country,
+                planId = plan.Id
+            });
+        }
+
+        var stripeAmountMinor = stripePrice.UnitAmountDecimal.HasValue
+            ? (long)decimal.Round(stripePrice.UnitAmountDecimal.Value, 0, MidpointRounding.AwayFromZero)
+            : stripePrice.UnitAmount ?? -1L;
+        if (!stripePrice.Active
+            || stripePrice.Recurring == null
+            || !string.Equals(stripePrice.Recurring.Interval, "month", StringComparison.OrdinalIgnoreCase)
+            || stripeAmountMinor != plan.AmountMinor
+            || !string.Equals(stripePrice.Currency, plan.Currency, StringComparison.OrdinalIgnoreCase))
+        {
+            return Conflict(new
+            {
+                error = "The configured Stripe Price does not match the active monthly country catalogue.",
+                country = plan.Country,
+                planId = plan.Id,
+                expectedCurrency = plan.Currency,
+                expectedAmountMinor = plan.AmountMinor
+            });
+        }
         if (string.IsNullOrWhiteSpace(customerId))
         {
             var customerService = new Stripe.CustomerService(client);
@@ -629,6 +675,8 @@ public class ReceptionistController : ApiControllerBase
     public async Task<IActionResult> StripeWebhook(CancellationToken ct)
     {
         var cfg = HttpContext.RequestServices.GetRequiredService<IConfiguration>();
+        // Verify only with the webhook signing secret for the same
+        // ServiceApp S.L. Stripe account used by AI Receptionist billing.
         var webhookSecret = cfg["AppSettings:StripeWebhookSecret"]
             ?? Environment.GetEnvironmentVariable("AppSettings__StripeWebhookSecret")
             ?? Environment.GetEnvironmentVariable("STRIPE_WEBHOOK_SECRET");
