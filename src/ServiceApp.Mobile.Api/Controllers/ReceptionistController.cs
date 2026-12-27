@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Newtonsoft.Json.Linq;
 using RoyalApps.Areas.api.Receptionist;
+using Twilio.Security;
 
 namespace RoyalApps.Areas.API;
 
@@ -760,26 +761,36 @@ public class ReceptionistController : ApiControllerBase
         return Ok(new { received = true });
     }
 
+    private bool IsValidTwilioWebhook()
+    {
+        var cfg = HttpContext.RequestServices.GetRequiredService<IConfiguration>();
+        var token = cfg["Integrations:Twilio:AuthToken"] ?? Environment.GetEnvironmentVariable("Integrations__Twilio__AuthToken") ?? Environment.GetEnvironmentVariable("TWILIO_AUTH_TOKEN") ?? cfg["TwilioAuthToken"];
+        var signature = Request.Headers["X-Twilio-Signature"].ToString();
+        if (string.IsNullOrWhiteSpace(token) || string.IsNullOrWhiteSpace(signature) || !Request.HasFormContentType) return false;
+        var url = Request.Scheme + "://" + Request.Host + Request.Path + Request.QueryString;
+        var parameters = Request.Form.ToDictionary(x => x.Key, x => x.Value.ToString());
+        return new RequestValidator(token).Validate(url, parameters, signature);
+    }
+
     [HttpPost]
     [Route("/api/twilio/voice")]
     [Route("/api/twilio/voice/{tenantId}")]
     public IActionResult TwilioVoiceWebhook([FromRoute] string tenantId = null)
     {
-        // Twilio Media Streams do not copy query-string values into start.customParameters.
-        // Pass tenant identity explicitly as a Stream Parameter so the bridge can
-        // bind the call to the correct customer without guessing by caller number.
-        var callerPhone = Request.HasFormContentType ? Request.Form["From"].ToString() : string.Empty;
-        var host = Request.Host.Value;
-        var wsUrl = $"wss://{host}/Areas/api/Receptionist/TwilioMediaStreamHandler.ashx";
-        var safeTenant = System.Security.SecurityElement.Escape(tenantId ?? string.Empty);
+        if (!IsValidTwilioWebhook()) return StatusCode(StatusCodes.Status403Forbidden, new { error = "Invalid Twilio webhook signature or missing Twilio credentials." });
+        var callerPhone = Request.Form["From"].ToString();
+        var toPhone = Request.Form["To"].ToString();
+        var matchedTenant = ReceptionistStore.Instance.FindTenantByPhoneNumber(toPhone);
+        if (matchedTenant == null) return StatusCode(StatusCodes.Status503ServiceUnavailable, new { error = "No unique business is assigned to this inbound Twilio number. Call routing is disabled until a dedicated number is provisioned." });
+        if (!string.IsNullOrWhiteSpace(tenantId) && !string.Equals(tenantId, matchedTenant.TenantId, StringComparison.Ordinal)) return StatusCode(StatusCodes.Status403Forbidden, new { error = "The route tenant does not own the inbound Twilio number." });
+        tenantId = matchedTenant.TenantId;
+        var wsUrl = "wss://" + Request.Host.Value + "/Areas/api/Receptionist/TwilioMediaStreamHandler.ashx";
+        var safeTenant = System.Security.SecurityElement.Escape(tenantId);
         var safeCaller = System.Security.SecurityElement.Escape(callerPhone ?? string.Empty);
-        var parameters = string.IsNullOrWhiteSpace(tenantId)
-            ? string.Empty
-            : $"<Parameter name=\"tenantId\" value=\"{safeTenant}\" /><Parameter name=\"callerPhone\" value=\"{safeCaller}\" />";
-        var twiml = $"<?xml version=\"1.0\" encoding=\"UTF-8\"?><Response><Connect><Stream url=\"{wsUrl}\">{parameters}</Stream></Connect></Response>";
+        var parameters = "<Parameter name=\"tenantId\" value=\"" + safeTenant + "\" /><Parameter name=\"callerPhone\" value=\"" + safeCaller + "\" />";
+        var twiml = "<?xml version=\"1.0\" encoding=\"UTF-8\"?><Response><Connect><Stream url=\"" + wsUrl + "\">" + parameters + "</Stream></Connect></Response>";
         return Content(twiml, "application/xml");
     }
-
     [HttpPost]
     [Route("/api/twilio/status")]
     public IActionResult TwilioStatusWebhook()
