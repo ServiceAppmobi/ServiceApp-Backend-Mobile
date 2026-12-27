@@ -375,7 +375,6 @@ public class ReceptionistController : ApiControllerBase
                 expectedAmountMinor = plan.AmountMinor
             });
         }
-        var customerId = tenant.StripeCustomerId;
         if (string.IsNullOrWhiteSpace(customerId))
         {
             var customerService = new Stripe.CustomerService(client);
