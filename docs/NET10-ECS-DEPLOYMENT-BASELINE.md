@@ -47,3 +47,26 @@ This document records the verified deployment destination; it does not authorize
 - KMS aliases in the account are AWS-managed service aliases; no dedicated application key alias for a shared OAuth token key ring was identified. Do not persist Google refresh tokens until an approved durable encrypted storage/key strategy is available.
 - WhatsApp outbound delivery is not implemented in the current Receptionist backend branch. The business-level preference is not recipient consent. Any future sender must check separately recorded recipient opt-in and verified sender configuration before delivery.
 - No Google/WhatsApp credentials were added to ECS, no new infrastructure was created, and no production configuration was changed during this inspection.
+## Mobile API parity release gate (verified 2026-12-27; read-only source audit)
+
+Both mobile clients use https://api.serviceapp.mobi as their production API host. The host-header rule routes that hostname to the existing .NET 10 ECS service. The current backend base controller uses the conventional route pattern /api/[controller]/[action]/{id?}; the controller/action inventory was compared with the iOS endpoint declarations and active call sites.
+
+The following iOS flows call endpoints for which no matching controller action or explicit route was found in the backend branch under review:
+
+| Missing API route | iOS call site / feature |
+|---|---|
+| POST /api/Account/AppleLogin | AppleIDSignIn.swift — Apple sign-in |
+| POST /api/Payment/verify-promotion-payment | PromoteCoordinator.swift — promotion payment verification |
+| POST /api/Provider/AcceptanceCheckout | PaymentHelper.swift — paid order acceptance |
+| POST /api/Provider/VerifyAcceptance | PaymentHelper.swift, PixPaymentViewController.swift |
+| POST /api/Provider/CancelAcceptance | PaymentHelper.swift — cancel acceptance payment |
+| POST /api/PixPayment/AcceptancePix | PixPaymentViewController.swift — PIX acceptance payment; no PixPaymentController exists |
+| GET /api/Provider/Arrival/Orders | ArrivalTrackingManager.swift — arrival/geofence tracking |
+| GET /api/Service/GetOpenRequestsMap | DynamicMapViewController.swift, ArrivalTrackingManager.swift |
+| PUT /api/Account/service-area | PromoteDistanceSettingsViewController.swift, ServiceThemeRedesign.swift |
+
+Two additional endpoints are declared in iOS constants but no active call site was found in the source search: /api/Payment/promotion-quote and /api/Service/RegisterService. They should be checked against the intended product flows before being treated as required.
+
+The audit did confirm the new backend has the token issuance route POST /api/Account/Token in TokenController, the Authentication/IsTokenValid action, and several other account, provider, client, service, notification, payment and Presupuesto actions. This does not establish full mobile API parity.
+
+**Release blocker:** do not describe the new API as a complete replacement for the legacy mobile WebService, and do not shut down the legacy runtime or change routing, until each required route above is implemented with its original request/response and authorization contract, covered by automated contract tests, and verified against the deployed .NET 10 API. The old WebService must not be used as a new runtime dependency. This audit changed source documentation only; it did not modify AWS, DNS, ALB, Stripe, Twilio, or production traffic.
