@@ -72,6 +72,14 @@ namespace RoyalApps.Areas.api.Receptionist
         [JsonProperty("whatsapp_summaries")]
         public bool WhatsappSummaries { get; set; }
 
+        // Separate, explicit recipient/business opt-in. The delivery preference alone
+        // is not consent and must never enable WhatsApp outbound messaging.
+        [JsonProperty("whatsapp_consent_given")]
+        public bool WhatsappConsentGiven { get; set; }
+
+        [JsonProperty("whatsapp_consent_at_utc")]
+        public DateTime? WhatsappConsentAtUtc { get; set; }
+
         [JsonProperty("push_notifications")]
         public bool PushNotifications { get; set; }
 
@@ -100,7 +108,7 @@ namespace RoyalApps.Areas.api.Receptionist
                 VisitDurationMinutes = 60,
                 AcceptedLanguages = "pt,es,en",
                 SmsConfirmation = true,
-                WhatsappSummaries = true,
+                WhatsappSummaries = false,
                 PushNotifications = true
             };
         }
