@@ -800,6 +800,11 @@ public class ReceptionistController : ApiControllerBase
     [Route("/api/twilio/status")]
     public IActionResult TwilioStatusWebhook()
     {
+        if (!IsValidTwilioWebhook())
+            return StatusCode(StatusCodes.Status403Forbidden, new { error = "Invalid Twilio status callback signature or missing Twilio credentials." });
+        // Delivery/call status persistence is added only when the matching
+        // tenant/call correlation can be resolved; never acknowledge an
+        // unauthenticated callback as accepted.
         return Ok(new { received = true });
     }
 }
