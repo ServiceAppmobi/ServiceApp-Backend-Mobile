@@ -89,12 +89,12 @@ namespace RoyalApps.Areas.api.Receptionist
             Plan("CO", "starter", "Starter", 100, "price_1UkZ43JfsGTuLiIth2wsmYJ1", "cop", 7990000L, 79900m),
             Plan("CO", "pro", "Pro", 300, "price_1UkZ44JfsGTuLiIt28x1ct1p", "cop", 15990000L, 159900m),
             Plan("CO", "scale", "Business", 800, "price_1UkZ44JfsGTuLiItpmXY1z55", "cop", 31990000L, 319900m),
-            Plan("EU_EAST", "starter", "Starter", 100, "price_1UkZ49JfsGTuLiItALDaj4cb", "eur", 1900L, 19m),
-            Plan("EU_EAST", "pro", "Pro", 300, "price_1UkZ49JfsGTuLiItPqBupzPD", "eur", 3900L, 39m),
-            Plan("EU_EAST", "scale", "Business", 800, "price_1UkZ4AJfsGTuLiItH1VWzToV", "eur", 7900L, 79m),
-            Plan("EU_WEST", "starter", "Starter", 100, "price_1UkZ49JfsGTuLiItALDaj4cb", "eur", 2900L, 29m),
-            Plan("EU_WEST", "pro", "Pro", 300, "price_1UkZ49JfsGTuLiItPqBupzPD", "eur", 5900L, 59m),
-            Plan("EU_WEST", "scale", "Business", 800, "price_1UkZ4AJfsGTuLiItH1VWzToV", "eur", 11900L, 119m),
+            Plan("EU_EAST", "starter", "Starter", 100, "price_1UrOLbJfsGTuLiItaH2sdIKc", "eur", 1999L, 19.99m),
+            Plan("EU_EAST", "pro", "Pro", 300, "price_1UrOLdJfsGTuLiItiodyFjeZ", "eur", 3999L, 39.99m),
+            Plan("EU_EAST", "scale", "Business", 800, "price_1UrOLfJfsGTuLiItba2aijIC", "eur", 7999L, 79.99m),
+            Plan("EU_WEST", "starter", "Starter", 100, "price_1UrOLbJfsGTuLiItaH2sdIKc", "eur", 1999L, 19.99m),
+            Plan("EU_WEST", "pro", "Pro", 300, "price_1UrOLdJfsGTuLiItiodyFjeZ", "eur", 3999L, 39.99m),
+            Plan("EU_WEST", "scale", "Business", 800, "price_1UrOLfJfsGTuLiItba2aijIKc", "eur", 7999L, 79.99m),
             Plan("GB", "starter", "Starter", 100, "price_1UkZ4BJfsGTuLiIt2E6Evhkk", "gbp", 2900L, 29m),
             Plan("GB", "pro", "Pro", 300, "price_1UkZ5IJfsGTuLiIt8uUYlRoy", "gbp", 5900L, 59m),
             Plan("GB", "scale", "Business", 800, "price_1UkZ5IJfsGTuLiItwtte07WJ", "gbp", 11900L, 119m),
@@ -116,9 +116,9 @@ namespace RoyalApps.Areas.api.Receptionist
             Plan("UY", "starter", "Starter", 100, "price_1UkZ41JfsGTuLiItlZXI54zz", "uyu", 99000L, 990m),
             Plan("UY", "pro", "Pro", 300, "price_1UkZ42JfsGTuLiIt6WVUCb3L", "uyu", 199000L, 1990m),
             Plan("UY", "scale", "Business", 800, "price_1UkZ42JfsGTuLiItMetJWPCw", "uyu", 399000L, 3990m),
-            Plan("WORLD_MID", "starter", "Starter", 100, "price_1UkZ3xJfsGTuLiItE77sT8xt", "usd", 1900L, 19m),
-            Plan("WORLD_MID", "pro", "Pro", 300, "price_1UkZ3yJfsGTuLiItEaAopHnH", "usd", 3900L, 39m),
-            Plan("WORLD_MID", "scale", "Business", 800, "price_1UkZ3zJfsGTuLiItm0yKapEH", "usd", 7900L, 79m),
+            Plan("WORLD_MID", "starter", "Starter", 100, "price_1UkZ3xJfsGTuLiItE77sT8xt", "usd", 2900L, 29m),
+            Plan("WORLD_MID", "pro", "Pro", 300, "price_1UkZ3yJfsGTuLiItEaAopHnH", "usd", 5900L, 59m),
+            Plan("WORLD_MID", "scale", "Business", 800, "price_1UkZ3zJfsGTuLiItm0yKapEH", "usd", 11900L, 119m),
             // Verified live country-specific Stripe catalog: 73 countries x 3 monthly tiers.
             Plan("AE", "starter", "Starter", 100, "price_1UrMtpJfsGTuLiIt02u8eonV", "aed", 10300L, 103.00m),
             Plan("AE", "pro", "Pro", 300, "price_1UrMtrJfsGTuLiIt7mlqxGsD", "aed", 20900L, 209.00m),
@@ -346,14 +346,9 @@ namespace RoyalApps.Areas.api.Receptionist
             Plans.Where(p => p.Region != null && p.Region.Length == 2).Select(p => p.Region),
             StringComparer.OrdinalIgnoreCase);
 
-        // Country -> pricing region. Specific-country prices take precedence;
-        // EU and LATAM/USD are compatibility fallbacks for countries without
-        // their own active country-specific Stripe catalog. Specific-country regions: BR CA CL CO GB
-        // MX PE PL US UY. PL is specific and therefore NOT in EU_EAST.
-        // LATAM_USD: Central America & Caribbean (BZ CR CU DO GT HN HT JM NI
-        // PA PR SV TT BS BB) plus AR BO EC PY VE, billed in USD because they
-        // have no own-currency Stripe price. WORLD_MID is the fallback for
-        // every other ISO country.
+        // Country -> pricing region. An active country-specific Stripe catalog
+        // takes precedence; EU and LATAM/USD are compatibility fallbacks only
+        // for countries without their own country-level prices.
         private static readonly HashSet<string> SpecificRegions = new HashSet<string>
             { "BR", "CA", "CL", "CO", "GB", "MX", "PE", "PL", "US", "UY" };
         private static readonly HashSet<string> EuWestCountries = new HashSet<string>
@@ -520,7 +515,10 @@ namespace RoyalApps.Areas.api.Receptionist
         public static ReceptionistPlanDto FindPlanByPriceId(string priceId)
         {
             if (string.IsNullOrWhiteSpace(priceId)) return null;
-            var plan = Plans.FirstOrDefault(p => string.Equals(p.StripePriceId, priceId, StringComparison.Ordinal));
+            // Prefer a country-level plan when a fallback shares its Price ID.
+            var plan = Plans.FirstOrDefault(p => p.Country != null
+                && string.Equals(p.StripePriceId, priceId, StringComparison.Ordinal))
+                ?? Plans.FirstOrDefault(p => string.Equals(p.StripePriceId, priceId, StringComparison.Ordinal));
             return plan == null ? null : CloneForCountry(plan, plan.Country);
         }
 
