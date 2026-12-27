@@ -43,6 +43,8 @@ namespace RoyalApps.Areas.api.Receptionist
             new ConcurrentDictionary<string, List<ReceptionistCallDto>>(StringComparer.OrdinalIgnoreCase);
         private readonly ConcurrentDictionary<string, List<ReceptionistBookingDto>> _memBookings =
             new ConcurrentDictionary<string, List<ReceptionistBookingDto>>(StringComparer.OrdinalIgnoreCase);
+        private readonly ConcurrentDictionary<string, ReceptionistMessageStatusDto> _memMessages =
+            new ConcurrentDictionary<string, ReceptionistMessageStatusDto>(StringComparer.OrdinalIgnoreCase);
 
         // Authoritative catalog: the 42 EXISTING live Stripe monthly Prices
         // (14 regions x starter/pro/scale, 100/300/800 minutes), embedded as
@@ -477,6 +479,22 @@ BEGIN
         CreatedAtUtc DATETIME2 NOT NULL DEFAULT SYSUTCDATETIME()
     );
     CREATE INDEX IX_ReceptionistBookings_Tenant ON dbo.ReceptionistBookings(TenantId, CreatedAtUtc DESC);
+END
+
+IF OBJECT_ID('dbo.ReceptionistMessages', 'U') IS NULL
+BEGIN
+    CREATE TABLE dbo.ReceptionistMessages (
+        MessageSid NVARCHAR(64) NOT NULL PRIMARY KEY,
+        TenantId NVARCHAR(64) NULL,
+        ToPhone NVARCHAR(64) NULL,
+        FromPhone NVARCHAR(64) NULL,
+        Channel NVARCHAR(16) NOT NULL DEFAULT 'sms',
+        Status NVARCHAR(32) NOT NULL DEFAULT 'queued',
+        ErrorCode NVARCHAR(32) NULL,
+        CreatedAtUtc DATETIME2 NOT NULL DEFAULT SYSUTCDATETIME(),
+        UpdatedAtUtc DATETIME2 NOT NULL DEFAULT SYSUTCDATETIME()
+    );
+    CREATE INDEX IX_ReceptionistMessages_Tenant ON dbo.ReceptionistMessages(TenantId, CreatedAtUtc DESC);
 END";
                         using (var cmd = new SqlCommand(ddl, conn))
                         {
@@ -770,6 +788,121 @@ WHEN NOT MATCHED THEN
                     cmd.Parameters.AddWithValue("@ConfigJson", configJson);
                     cmd.Parameters.AddWithValue("@PaidUntilUtc", (object)tenant.PaidUntilUtc ?? DBNull.Value);
                     cmd.ExecuteNonQuery();
+                }
+            }
+        }
+
+        public static string NormalizeTwilioMessageStatus(string status)
+        {
+            if (string.IsNullOrWhiteSpace(status)) return null;
+            var normalized = status.Trim().ToLowerInvariant();
+            return normalized == "accepted" || normalized == "queued" || normalized == "sending"
+                || normalized == "sent" || normalized == "delivered" || normalized == "undelivered"
+                || normalized == "failed" || normalized == "read"
+                ? normalized : null;
+        }
+
+        public void SaveOutboundMessage(string tenantId, ReceptionistMessageStatusDto message)
+        {
+            if (message == null || string.IsNullOrWhiteSpace(message.MessageSid)) return;
+            EnsureSchema();
+            message.TenantId = tenantId;
+            message.Status = NormalizeTwilioMessageStatus(message.Status) ?? "queued";
+            message.Channel = string.IsNullOrWhiteSpace(message.Channel) ? "sms" : message.Channel.Trim().ToLowerInvariant();
+            if (!_sqlAvailable)
+            {
+                _memMessages.AddOrUpdate(message.MessageSid, message, (_, existing) =>
+                {
+                    if (existing.Status == "delivered" || existing.Status == "read"
+                        || existing.Status == "failed" || existing.Status == "undelivered")
+                    {
+                        existing.TenantId = tenantId;
+                        existing.ToPhone = message.ToPhone;
+                        existing.FromPhone = message.FromPhone;
+                        existing.Channel = message.Channel;
+                        return existing;
+                    }
+                    return message;
+                });
+                return;
+            }
+
+            using (var conn = new SqlConnection(GetConnectionStringWithTimeout()))
+            {
+                conn.Open();
+                var sql = @"
+MERGE dbo.ReceptionistMessages AS target
+USING (SELECT @MessageSid AS MessageSid) AS src
+ON target.MessageSid = src.MessageSid
+WHEN MATCHED THEN UPDATE SET
+    TenantId = @TenantId, ToPhone = @ToPhone, FromPhone = @FromPhone, Channel = @Channel,
+    Status = CASE WHEN target.Status IN ('delivered','read','failed','undelivered') THEN target.Status ELSE @Status END,
+    UpdatedAtUtc = SYSUTCDATETIME()
+WHEN NOT MATCHED THEN
+    INSERT (MessageSid, TenantId, ToPhone, FromPhone, Channel, Status)
+    VALUES (@MessageSid, @TenantId, @ToPhone, @FromPhone, @Channel, @Status);";
+                using (var cmd = new SqlCommand(sql, conn))
+                {
+                    cmd.CommandTimeout = SqlCommandTimeoutSeconds;
+                    cmd.Parameters.AddWithValue("@MessageSid", message.MessageSid);
+                    cmd.Parameters.AddWithValue("@TenantId", (object)tenantId ?? DBNull.Value);
+                    cmd.Parameters.AddWithValue("@ToPhone", (object)message.ToPhone ?? DBNull.Value);
+                    cmd.Parameters.AddWithValue("@FromPhone", (object)message.FromPhone ?? DBNull.Value);
+                    cmd.Parameters.AddWithValue("@Channel", message.Channel);
+                    cmd.Parameters.AddWithValue("@Status", message.Status);
+                    cmd.ExecuteNonQuery();
+                }
+            }
+        }
+
+        public bool UpdateOutboundMessageStatus(string messageSid, string status, string errorCode, string toPhone, string fromPhone)
+        {
+            var normalized = NormalizeTwilioMessageStatus(status);
+            if (string.IsNullOrWhiteSpace(messageSid) || normalized == null) return false;
+            EnsureSchema();
+            if (!_sqlAvailable)
+            {
+                _memMessages.AddOrUpdate(messageSid,
+                    _ => new ReceptionistMessageStatusDto
+                    {
+                        MessageSid = messageSid, ToPhone = toPhone, FromPhone = fromPhone,
+                        Status = normalized, ErrorCode = errorCode
+                    },
+                    (_, existing) =>
+                    {
+                        existing.Status = normalized;
+                        existing.ErrorCode = errorCode;
+                        if (string.IsNullOrWhiteSpace(existing.ToPhone)) existing.ToPhone = toPhone;
+                        if (string.IsNullOrWhiteSpace(existing.FromPhone)) existing.FromPhone = fromPhone;
+                        return existing;
+                    });
+                return true;
+            }
+
+            using (var conn = new SqlConnection(GetConnectionStringWithTimeout()))
+            {
+                conn.Open();
+                var sql = @"
+MERGE dbo.ReceptionistMessages AS target
+USING (SELECT @MessageSid AS MessageSid) AS src
+ON target.MessageSid = src.MessageSid
+WHEN MATCHED THEN UPDATE SET
+    Status = @Status, ErrorCode = @ErrorCode,
+    ToPhone = COALESCE(NULLIF(target.ToPhone, ''), @ToPhone),
+    FromPhone = COALESCE(NULLIF(target.FromPhone, ''), @FromPhone),
+    UpdatedAtUtc = SYSUTCDATETIME()
+WHEN NOT MATCHED THEN
+    INSERT (MessageSid, ToPhone, FromPhone, Status, ErrorCode)
+    VALUES (@MessageSid, @ToPhone, @FromPhone, @Status, @ErrorCode);";
+                using (var cmd = new SqlCommand(sql, conn))
+                {
+                    cmd.CommandTimeout = SqlCommandTimeoutSeconds;
+                    cmd.Parameters.AddWithValue("@MessageSid", messageSid);
+                    cmd.Parameters.AddWithValue("@Status", normalized);
+                    cmd.Parameters.AddWithValue("@ErrorCode", (object)errorCode ?? DBNull.Value);
+                    cmd.Parameters.AddWithValue("@ToPhone", (object)toPhone ?? DBNull.Value);
+                    cmd.Parameters.AddWithValue("@FromPhone", (object)fromPhone ?? DBNull.Value);
+                    return cmd.ExecuteNonQuery() > 0;
                 }
             }
         }
