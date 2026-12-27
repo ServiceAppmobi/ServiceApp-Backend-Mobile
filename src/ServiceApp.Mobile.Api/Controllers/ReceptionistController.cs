@@ -104,7 +104,7 @@ public class ReceptionistController : ApiControllerBase
                     Id = t.TenantId,
                     PhoneNumber = number,
                     Country = t.Country ?? "US",
-                    Status = string.IsNullOrWhiteSpace(number) ? "unavailable" : "shared_ai_forwarding"
+                    Status = string.IsNullOrWhiteSpace(number) ? "unavailable" : "active"
                 }
             }
         };
