@@ -90,7 +90,7 @@ public class ReceptionistController : ApiControllerBase
 
     private static ReceptionistTenantInfoDto ToTenantInfo(ReceptionistTenantRecord t)
     {
-        var number = string.IsNullOrWhiteSpace(t.TwilioNumber) ? ReceptionistStore.DefaultTwilioNumber() : t.TwilioNumber;
+        var number = t.TwilioNumber;
         return new ReceptionistTenantInfoDto
         {
             Id = t.TenantId,
@@ -103,7 +103,7 @@ public class ReceptionistController : ApiControllerBase
                     Id = t.TenantId,
                     PhoneNumber = number,
                     Country = t.Country ?? "US",
-                    Status = "active"
+                    Status = string.IsNullOrWhiteSpace(number) ? "provisioning_required" : "active"
                 }
             }
         };
@@ -154,7 +154,7 @@ public class ReceptionistController : ApiControllerBase
             TenantId = Guid.NewGuid().ToString("N"),
             OwnerUserId = ownerId,
             ApiKey = GenerateApiKey(),
-            TwilioNumber = ReceptionistStore.DefaultTwilioNumber(),
+            TwilioNumber = null, // Dedicated inbound number must be provisioned before calls are enabled.
             PlanId = "free",
             MinutesUsed = 0,
             MinutesLimit = 0,
@@ -259,7 +259,8 @@ public class ReceptionistController : ApiControllerBase
     {
         var tenant = ReceptionistStore.Instance.GetTenant(tenantId);
         if (tenant == null) return NotFound(new { error = "Tenant not found." });
-        var number = string.IsNullOrWhiteSpace(tenant.TwilioNumber) ? ReceptionistStore.DefaultTwilioNumber() : tenant.TwilioNumber;
+        var number = tenant.TwilioNumber;
+        if (string.IsNullOrWhiteSpace(number)) return StatusCode(StatusCodes.Status503ServiceUnavailable, new { error = "A dedicated Twilio number has not been assigned to this business yet." });
         return Ok(new ReceptionistForwardingDto
         {
             ForwardingNumber = number,
@@ -284,7 +285,7 @@ public class ReceptionistController : ApiControllerBase
     [Route("/api/tenants/{tenantId}/calendar/google/url")]
     public IActionResult GetGoogleCalendarUrl([FromRoute] string tenantId)
     {
-        return Ok(new { tenantId, url = string.Empty });
+        return StatusCode(StatusCodes.Status503ServiceUnavailable, new { tenantId, connected = false, error = "Google Calendar OAuth is not configured or completed. Appointment requests must not be treated as confirmed." });
     }
 
     [HttpGet]
