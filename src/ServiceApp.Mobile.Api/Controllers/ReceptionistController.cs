@@ -12,21 +12,26 @@ public class ReceptionistController : ApiControllerBase
     private Stripe.StripeClient CreateStripeClient()
     {
         var cfg = HttpContext.RequestServices.GetRequiredService<IConfiguration>();
-        var key = cfg["AppSettings:StripeSecretKey"]
-            ?? cfg["Stripe:SecretKey"]
-            ?? Environment.GetEnvironmentVariable("AppSettings__StripeSecretKey")
-            ?? Environment.GetEnvironmentVariable("STRIPE_SECRET_KEY");
-        if (string.IsNullOrWhiteSpace(key) || key.Contains("REPLACE_ON_SERVER", StringComparison.OrdinalIgnoreCase))
-            throw new InvalidOperationException("StripeSecretKey is not configured.");
+        // AI Receptionist subscriptions belong exclusively to ServiceApp S.L.
+        // Never fall back to the shared marketplace/Hexagon Stripe credentials.
+        var key = cfg["AppSettings:AIReceptionistStripeSecretKey"]
+            ?? cfg["AIReceptionistStripe:SecretKey"]
+            ?? Environment.GetEnvironmentVariable("AppSettings__AIReceptionistStripeSecretKey")
+            ?? Environment.GetEnvironmentVariable("AIRECEPTIONIST_STRIPE_SECRET_KEY");
+        if (string.IsNullOrWhiteSpace(key) || key.Contains("REPLACE_ON_SERVER", StringComparison.OrdinalIgnoreCase)
+            || !key.Trim().StartsWith("sk_", StringComparison.Ordinal))
+            throw new InvalidOperationException("The dedicated ServiceApp S.L. AI Receptionist Stripe secret key is not configured.");
         return new Stripe.StripeClient(key.Trim());
     }
 
     private string GetStripePublishableKey()
     {
         var cfg = HttpContext.RequestServices.GetRequiredService<IConfiguration>();
-        return cfg["AppSettings:StripePublishableKey"]
-            ?? Environment.GetEnvironmentVariable("AppSettings__StripePublishableKey")
-            ?? Environment.GetEnvironmentVariable("STRIPE_PUBLISHABLE_KEY")
+        // Must be paired with AIReceptionistStripeSecretKey above.
+        return cfg["AppSettings:AIReceptionistStripePublishableKey"]
+            ?? cfg["AIReceptionistStripe:PublishableKey"]
+            ?? Environment.GetEnvironmentVariable("AppSettings__AIReceptionistStripePublishableKey")
+            ?? Environment.GetEnvironmentVariable("AIRECEPTIONIST_STRIPE_PUBLISHABLE_KEY")
             ?? string.Empty;
     }
 
@@ -305,11 +310,53 @@ public class ReceptionistController : ApiControllerBase
         var tenant = ReceptionistStore.Instance.GetTenant(tenantId);
         if (tenant == null) return NotFound(new { error = "Tenant not found." });
 
-        var plan = ReceptionistStore.FindPlan(req?.Plan ?? "starter", req?.Country ?? tenant.Country);
+        var requestedCountry = !string.IsNullOrWhiteSpace(req?.Country) ? req.Country : tenant.Country;
+        var normalizedCountry = ReceptionistStore.NormalizeCountry(requestedCountry);
+        if (!string.IsNullOrWhiteSpace(requestedCountry) && normalizedCountry == null)
+            return BadRequest(new { error = "A valid ISO-3166 country code is required for localized AI Receptionist pricing." });
+
+        var plan = ReceptionistStore.FindPlan(req?.Plan ?? "starter", normalizedCountry);
         if (plan == null || string.IsNullOrWhiteSpace(plan.StripePriceId))
-            return BadRequest(new { error = "The selected monthly Stripe price is not configured." });
+            return BadRequest(new { error = "The selected monthly Stripe price is not configured for this country." });
 
         var client = CreateStripeClient();
+        // Validate that the configured Price exists in the dedicated ServiceApp S.L.
+        // Stripe account and matches the published country price before creating
+        // or modifying any subscription. This prevents cross-account Price IDs,
+        // wrong currencies, inactive prices, and non-monthly products.
+        Stripe.Price stripePrice;
+        try
+        {
+            stripePrice = await new Stripe.PriceService(client).GetAsync(plan.StripePriceId, cancellationToken: ct);
+        }
+        catch (Stripe.StripeException)
+        {
+            return StatusCode(StatusCodes.Status503ServiceUnavailable, new
+            {
+                error = "The configured country price is not available in the ServiceApp S.L. Stripe account.",
+                country = plan.Country,
+                planId = plan.Id
+            });
+        }
+
+        var stripeAmountMinor = stripePrice.UnitAmountDecimal.HasValue
+            ? (long)decimal.Round(stripePrice.UnitAmountDecimal.Value, 0, MidpointRounding.AwayFromZero)
+            : stripePrice.UnitAmount ?? -1L;
+        if (!stripePrice.Active
+            || stripePrice.Recurring == null
+            || !string.Equals(stripePrice.Recurring.Interval, "month", StringComparison.OrdinalIgnoreCase)
+            || stripeAmountMinor != plan.AmountMinor
+            || !string.Equals(stripePrice.Currency, plan.Currency, StringComparison.OrdinalIgnoreCase))
+        {
+            return Conflict(new
+            {
+                error = "The configured Stripe Price does not match the active monthly country catalogue.",
+                country = plan.Country,
+                planId = plan.Id,
+                expectedCurrency = plan.Currency,
+                expectedAmountMinor = plan.AmountMinor
+            });
+        }
         var customerId = tenant.StripeCustomerId;
         if (string.IsNullOrWhiteSpace(customerId))
         {
@@ -629,9 +676,12 @@ public class ReceptionistController : ApiControllerBase
     public async Task<IActionResult> StripeWebhook(CancellationToken ct)
     {
         var cfg = HttpContext.RequestServices.GetRequiredService<IConfiguration>();
-        var webhookSecret = cfg["AppSettings:StripeWebhookSecret"]
-            ?? Environment.GetEnvironmentVariable("AppSettings__StripeWebhookSecret")
-            ?? Environment.GetEnvironmentVariable("STRIPE_WEBHOOK_SECRET");
+        // Verify only with the webhook signing secret for the same
+        // ServiceApp S.L. Stripe account used by AI Receptionist billing.
+        var webhookSecret = cfg["AppSettings:AIReceptionistStripeWebhookSecret"]
+            ?? cfg["AIReceptionistStripe:WebhookSecret"]
+            ?? Environment.GetEnvironmentVariable("AppSettings__AIReceptionistStripeWebhookSecret")
+            ?? Environment.GetEnvironmentVariable("AIRECEPTIONIST_STRIPE_WEBHOOK_SECRET");
         if (string.IsNullOrWhiteSpace(webhookSecret))
             return StatusCode(StatusCodes.Status503ServiceUnavailable, new { error = "Stripe webhook signing secret is not configured." });
 
