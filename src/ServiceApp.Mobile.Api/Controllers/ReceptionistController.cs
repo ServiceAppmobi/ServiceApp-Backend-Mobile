@@ -592,15 +592,64 @@ public class ReceptionistController : ApiControllerBase
     [Route("/api/tenants/{tenantId}/billing/checkout")]
     public async Task<IActionResult> CreateCheckout([FromRoute] string tenantId, [FromBody] ReceptionistCheckoutRequest req, CancellationToken ct)
     {
-        var plan = ReceptionistStore.FindPlan(req?.Plan ?? "starter", req?.Country)
-            ?? ReceptionistStore.PlansForCountry(req?.Country).First();
+        var tenant = ReceptionistStore.Instance.GetTenant(tenantId);
+        if (tenant == null) return NotFound(new { error = "Tenant not found." });
+        if (req == null) return BadRequest(new { error = "Checkout details are required." });
+
+        var requestedCountry = !string.IsNullOrWhiteSpace(req.Country) ? req.Country : tenant.Country;
+        var normalizedCountry = ReceptionistStore.NormalizeCountry(requestedCountry);
+        if (!string.IsNullOrWhiteSpace(requestedCountry) && normalizedCountry == null)
+            return BadRequest(new { error = "A valid ISO-3166 country code is required for localized AI Receptionist pricing." });
+
+        var tenantCountry = ReceptionistStore.NormalizeCountry(tenant.Country);
+        if (tenantCountry != null && normalizedCountry != null
+            && !string.Equals(tenantCountry, normalizedCountry, StringComparison.OrdinalIgnoreCase))
+            return BadRequest(new { error = "The checkout country must match the registered tenant country." });
+
+        var plan = ReceptionistStore.FindPlan(req.Plan ?? "starter", normalizedCountry);
+        if (plan == null || string.IsNullOrWhiteSpace(plan.StripePriceId))
+            return BadRequest(new { error = "The selected monthly Stripe price is not configured for this country." });
+
         var client = CreateStripeClient();
+        Stripe.Price stripePrice;
+        try
+        {
+            stripePrice = await new Stripe.PriceService(client).GetAsync(plan.StripePriceId, cancellationToken: ct);
+        }
+        catch (Stripe.StripeException)
+        {
+            return StatusCode(StatusCodes.Status503ServiceUnavailable, new
+            {
+                error = "The configured country price is not available in the ServiceApp S.L. Stripe account.",
+                country = normalizedCountry,
+                planId = plan.Id
+            });
+        }
+
+        if (!stripePrice.Active
+            || stripePrice.Recurring == null
+            || !string.Equals(stripePrice.Recurring.Interval, "month", StringComparison.OrdinalIgnoreCase)
+            || stripePrice.UnitAmount != plan.AmountMinor
+            || !string.Equals(stripePrice.Currency, plan.Currency, StringComparison.OrdinalIgnoreCase))
+            return Conflict(new { error = "The configured Stripe Price does not match the active monthly country catalogue.", country = normalizedCountry, planId = plan.Id });
+
+        Stripe.Product stripeProduct;
+        try
+        {
+            stripeProduct = await new Stripe.ProductService(client).GetAsync(stripePrice.ProductId, cancellationToken: ct);
+        }
+        catch (Stripe.StripeException)
+        {
+            return StatusCode(StatusCodes.Status503ServiceUnavailable, new { error = "The configured Stripe product is not available in the ServiceApp S.L. account.", country = normalizedCountry, planId = plan.Id });
+        }
+        if (!stripeProduct.Active)
+            return Conflict(new { error = "The configured Stripe product is inactive and cannot be used for new subscriptions.", country = normalizedCountry, planId = plan.Id });
 
         var sessionService = new Stripe.Checkout.SessionService(client);
         var session = await sessionService.CreateAsync(new Stripe.Checkout.SessionCreateOptions
         {
             Mode = "subscription",
-            CustomerEmail = string.IsNullOrWhiteSpace(req?.Email) ? null : req.Email.Trim(),
+            CustomerEmail = string.IsNullOrWhiteSpace(req.Email) ? null : req.Email.Trim(),
             SuccessUrl = "https://api.serviceapp.mobi/health?checkout=success",
             CancelUrl = "https://api.serviceapp.mobi/health?checkout=cancel",
             LineItems = new List<Stripe.Checkout.SessionLineItemOptions>
@@ -614,7 +663,17 @@ public class ReceptionistController : ApiControllerBase
             Metadata = new Dictionary<string, string>
             {
                 ["tenant_id"] = tenantId,
-                ["plan_id"] = plan.Id
+                ["plan_id"] = plan.Id,
+                ["country"] = normalizedCountry ?? string.Empty
+            },
+            SubscriptionData = new Stripe.Checkout.SessionSubscriptionDataOptions
+            {
+                Metadata = new Dictionary<string, string>
+                {
+                    ["tenant_id"] = tenantId,
+                    ["plan_id"] = plan.Id,
+                    ["country"] = normalizedCountry ?? string.Empty
+                }
             }
         }, cancellationToken: ct);
 
