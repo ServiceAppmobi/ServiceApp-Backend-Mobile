@@ -323,6 +323,7 @@ public class ReceptionistController : ApiControllerBase
         var customerId = tenant.StripeCustomerId;
         if (!string.IsNullOrWhiteSpace(customerId))
         {
+            var customerBelongsToTenant = false;
             try
             {
                 // Customer IDs created under the former shared Stripe account are
@@ -332,10 +333,14 @@ public class ReceptionistController : ApiControllerBase
                 var customerTenantId = existingCustomer.Metadata != null
                     && existingCustomer.Metadata.TryGetValue("tenant_id", out var ownerTenantId)
                     ? ownerTenantId : null;
-                if (!string.Equals(customerTenantId, tenantId, StringComparison.Ordinal))
-                    throw new InvalidOperationException("The stored Stripe customer is not owned by this AI Receptionist tenant.");
+                customerBelongsToTenant = string.Equals(customerTenantId, tenantId, StringComparison.Ordinal);
             }
             catch (Stripe.StripeException)
+            {
+                // A customer from the former Stripe account is not retrievable here.
+            }
+
+            if (!customerBelongsToTenant)
             {
                 customerId = null;
                 tenant.StripeCustomerId = null;
