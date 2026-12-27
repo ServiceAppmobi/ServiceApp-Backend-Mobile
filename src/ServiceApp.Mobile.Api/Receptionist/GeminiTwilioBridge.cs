@@ -461,8 +461,30 @@ namespace RoyalApps.Areas.api.Receptionist
                 var creds = GetTwilioCredentials();
                 if (string.IsNullOrWhiteSpace(creds.AccountSid) || string.IsNullOrWhiteSpace(creds.AuthToken) || creds.AuthToken.Contains("__TWILIO_AUTH_TOKEN__")) return false;
                 TwilioClient.Init(creds.AccountSid, creds.AuthToken);
-                var message = MessageResource.Create(to: new PhoneNumber(toPhone), from: new PhoneNumber(fromNumber), body: body);
-                return message != null && !string.IsNullOrWhiteSpace(message.Sid);
+                var message = MessageResource.Create(
+                    to: new PhoneNumber(toPhone),
+                    from: new PhoneNumber(fromNumber),
+                    body: body,
+                    statusCallback: new Uri("https://api.serviceapp.mobi/api/twilio/status"));
+                if (message == null || string.IsNullOrWhiteSpace(message.Sid)) return false;
+                try
+                {
+                    ReceptionistStore.Instance.SaveOutboundMessage(_tenantId, new ReceptionistMessageStatusDto
+                    {
+                        MessageSid = message.Sid,
+                        ToPhone = toPhone,
+                        FromPhone = fromNumber,
+                        Channel = "sms",
+                        Status = message.Status
+                    });
+                }
+                catch (Exception persistEx)
+                {
+                    // The SMS has already been accepted by Twilio; a local audit write failure
+                    // must not incorrectly report the outbound send as failed.
+                    Log.Warn(persistEx, "GeminiTwilioBridge: SMS accepted by Twilio but message status could not be persisted.");
+                }
+                return true;
             }
             catch (Exception ex)
             {
