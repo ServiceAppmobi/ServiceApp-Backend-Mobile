@@ -72,8 +72,8 @@ namespace RoyalApps.Areas.api.Receptionist
         [JsonProperty("whatsapp_summaries")]
         public bool WhatsappSummaries { get; set; }
 
-        // Separate, explicit recipient/business opt-in. The delivery preference alone
-        // is not consent and must never enable WhatsApp outbound messaging.
+        // Business-level opt-in to enable the WhatsApp feature in settings.
+        // This is NOT per-recipient consent; every outbound recipient must separately opt in.
         [JsonProperty("whatsapp_consent_given")]
         public bool WhatsappConsentGiven { get; set; }
 
