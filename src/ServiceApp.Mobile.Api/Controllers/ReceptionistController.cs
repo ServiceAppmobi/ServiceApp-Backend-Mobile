@@ -813,9 +813,19 @@ public class ReceptionistController : ApiControllerBase
     {
         if (!IsValidTwilioWebhook())
             return StatusCode(StatusCodes.Status403Forbidden, new { error = "Invalid Twilio status callback signature or missing Twilio credentials." });
-        // Delivery/call status persistence is added only when the matching
-        // tenant/call correlation can be resolved; never acknowledge an
-        // unauthenticated callback as accepted.
-        return Ok(new { received = true });
+        var messageSid = Request.Form["MessageSid"].ToString();
+        var messageStatus = Request.Form["MessageStatus"].ToString();
+        if (string.IsNullOrWhiteSpace(messageStatus))
+            messageStatus = Request.Form["SmsStatus"].ToString();
+        if (string.IsNullOrWhiteSpace(messageSid) || ReceptionistStore.NormalizeTwilioMessageStatus(messageStatus) == null)
+            return BadRequest(new { error = "A valid Twilio MessageSid and MessageStatus are required." });
+
+        var updated = ReceptionistStore.Instance.UpdateOutboundMessageStatus(
+            messageSid,
+            messageStatus,
+            Request.Form["ErrorCode"].ToString(),
+            Request.Form["To"].ToString(),
+            Request.Form["From"].ToString());
+        return Ok(new { received = true, updated });
     }
 }
