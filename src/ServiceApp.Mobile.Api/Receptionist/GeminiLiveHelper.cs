@@ -56,6 +56,16 @@ namespace RoyalApps.Areas.api.Receptionist
             if (lang.StartsWith("de")) return "Guten Tag, vielen Dank für Ihren Anruf. Wie kann ich Ihnen helfen?";
             if (lang.StartsWith("it")) return "Buongiorno, grazie per aver chiamato. Come posso aiutarla?";
             if (lang.StartsWith("nl")) return "Goedendag, bedankt voor uw telefoontje. Waarmee kan ik u helpen?";
+            if (lang.StartsWith("ar")) return "مرحباً، شكراً لاتصالك. كيف يمكنني مساعدتك؟";
+            if (lang.StartsWith("bn")) return "নমস্কার, ফোন করার জন্য ধন্যবাদ। আমি কীভাবে আপনাকে সাহায্য করতে পারি?";
+            if (lang.StartsWith("hi")) return "नमस्ते, कॉल करने के लिए धन्यवाद। मैं आपकी कैसे मदद कर सकता हूँ?";
+            if (lang.StartsWith("ja")) return "お電話ありがとうございます。どのようなご用件でしょうか？";
+            if (lang.StartsWith("ko")) return "전화해 주셔서 감사합니다. 무엇을 도와드릴까요?";
+            if (lang.StartsWith("ru")) return "Здравствуйте, спасибо за звонок. Чем я могу вам помочь?";
+            if (lang.StartsWith("tr")) return "Merhaba, aradığınız için teşekkür ederim. Size nasıl yardımcı olabilirim?";
+            if (lang.StartsWith("ur")) return "السلام علیکم، کال کرنے کا شکریہ۔ میں آپ کی کیا مدد کر سکتا ہوں؟";
+            if (lang.StartsWith("vi")) return "Xin chào, cảm ơn bạn đã gọi. Tôi có thể giúp gì cho bạn?";
+            if (lang.StartsWith("zh")) return "您好，感谢您的来电。请问有什么可以帮您？";
             return "Hello, thank you for calling. How can I help you?";
         }
 
