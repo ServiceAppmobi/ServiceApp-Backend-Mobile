@@ -324,7 +324,7 @@ namespace RoyalApps.Areas.api.Receptionist
                     resultObj["booking_id"] = booking.Id;
                     resultObj["message"] = "Appointment request saved but is not confirmed until the owner confirms the time; calendar integration is not connected.";
 
-                    TrySendSmsConfirmation(_callerPhone, "ServiceApp: Appointment confirmed for " + _callerName + " (" + _serviceName + ") at " + startsAt + ".");
+                    TrySendSmsConfirmation(_callerPhone, "ServiceApp: We received your appointment request for " + _callerName + " (" + _serviceName + ") at " + startsAt + ". The business will confirm the appointment separately.");
                 }
                 else if (name == "request_callback")
                 {
