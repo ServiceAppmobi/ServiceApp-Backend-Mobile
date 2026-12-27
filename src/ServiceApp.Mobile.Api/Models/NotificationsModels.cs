@@ -37,6 +37,9 @@ public class DeviceRegistration : DeviceRegistrationBase
     public string Handle { get; set; }
     public DevicePlatform Platform { get; set; }
     public bool IsActive { get; set; }
+
+    // Optional client telemetry sent during authenticated device registration.
+    // These values are copied to the linked CRM Contact when the device is active.
     public string OperatingSystemVersion { get; set; }
     public string ServiceAppVersion { get; set; }
 
@@ -46,6 +49,8 @@ public class DeviceRegistration : DeviceRegistrationBase
         if (!string.IsNullOrWhiteSpace(error)) return error;
         if (string.IsNullOrWhiteSpace(model.Handle)) return CommonConsts.E277;
         if (!Enum.IsDefined(typeof(DevicePlatform), model.Platform)) return CommonConsts.E278;
+        if (model.OperatingSystemVersion?.Length > 100) return CommonConsts.E278;
+        if (model.ServiceAppVersion?.Length > 100) return CommonConsts.E278;
         return string.Empty;
     }
 }

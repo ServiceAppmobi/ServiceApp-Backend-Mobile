@@ -24,17 +24,19 @@ public interface ILegacyIdentityService
 {
     Task<LegacyIdentityUser?> FindAsync(string userName, string password, CancellationToken ct = default);
     Task<LegacyIdentityUser?> FindByNameAsync(string userName, CancellationToken ct = default);
+    Task<LegacyIdentityUser?> FindByEmailAsync(string email, CancellationToken ct = default);
     Task<LegacyIdentityUser?> FindByIdAsync(string userId, CancellationToken ct = default);
     Task<bool> CreateUserAsync(string userName, string password, string? email = null, string? phoneNumber = null, CancellationToken ct = default);
     Task<bool> ChangePasswordAsync(string userId, string currentPassword, string newPassword, CancellationToken ct = default);
     Task<bool> SetPasswordAsync(string userId, string newPassword, CancellationToken ct = default);
+    Task<bool> RestorePasswordHashAsync(string userId, string passwordHash, CancellationToken ct = default);
     bool VerifyPasswordHash(string hashedPassword, string password);
     string HashPasswordV2(string password);
 }
 
 /// <summary>
 /// Full compatibility layer for the legacy ASP.NET Identity v2 SQL Server database (AspNetUsers).
-/// Preserves PBKDF2-HMAC-SHA1 (v2) password hash verification so existing Android & iOS users
+/// Preserves PBKDF2-HMAC-SHA1 (v2) password hash verification so existing Android &amp; iOS users
 /// can sign in seamlessly without resetting their passwords.
 /// </summary>
 public class LegacyIdentityService : ILegacyIdentityService
@@ -69,7 +71,7 @@ public class LegacyIdentityService : ILegacyIdentityService
     {
         await using var conn = CreateConnection();
         const string sql = @"
-            SELECT TOP 1 Id, UserName, PasswordHash, SecurityStamp
+            SELECT TOP 1 Id, UserName, Email, PhoneNumber, PasswordHash, SecurityStamp
             FROM AspNetUsers
             WHERE UserName = @UserName";
         return await conn.QuerySingleOrDefaultAsync<LegacyIdentityUser>(new CommandDefinition(sql, new { UserName = userName }, cancellationToken: ct));
@@ -79,10 +81,23 @@ public class LegacyIdentityService : ILegacyIdentityService
     {
         await using var conn = CreateConnection();
         const string sql = @"
-            SELECT TOP 1 Id, UserName, PasswordHash, SecurityStamp
+            SELECT TOP 1 Id, UserName, Email, PhoneNumber, PasswordHash, SecurityStamp
             FROM AspNetUsers
             WHERE Id = @Id";
         return await conn.QuerySingleOrDefaultAsync<LegacyIdentityUser>(new CommandDefinition(sql, new { Id = userId }, cancellationToken: ct));
+    }
+
+    public async Task<LegacyIdentityUser?> FindByEmailAsync(string email, CancellationToken ct = default)
+    {
+        if (string.IsNullOrWhiteSpace(email)) return null;
+
+        await using var conn = CreateConnection();
+        const string sql = @"
+            SELECT TOP 1 Id, UserName, Email, PhoneNumber, PasswordHash, SecurityStamp
+            FROM AspNetUsers
+            WHERE LOWER(Email) = LOWER(@Email)";
+        return await conn.QuerySingleOrDefaultAsync<LegacyIdentityUser>(
+            new CommandDefinition(sql, new { Email = email.Trim() }, cancellationToken: ct));
     }
 
     public async Task<bool> CreateUserAsync(string userName, string password, string? email = null, string? phoneNumber = null, CancellationToken ct = default)
@@ -96,12 +111,14 @@ public class LegacyIdentityService : ILegacyIdentityService
 
         await using var conn = CreateConnection();
         const string sql = @"
-            INSERT INTO AspNetUsers (Id, UserName, PasswordHash, SecurityStamp, Discriminator)
-            VALUES (@Id, @UserName, @PasswordHash, @SecurityStamp, 'ApplicationUser')";
+            INSERT INTO AspNetUsers (Id, UserName, Email, PhoneNumber, PasswordHash, SecurityStamp, Discriminator)
+            VALUES (@Id, @UserName, @Email, @PhoneNumber, @PasswordHash, @SecurityStamp, 'ApplicationUser')";
         var rows = await conn.ExecuteAsync(new CommandDefinition(sql, new
         {
             Id = id,
             UserName = userName,
+            Email = email,
+            PhoneNumber = phoneNumber,
             PasswordHash = hash,
             SecurityStamp = stamp
         }, cancellationToken: ct));
@@ -132,6 +149,24 @@ public class LegacyIdentityService : ILegacyIdentityService
             Id = userId,
             PasswordHash = hash,
             SecurityStamp = stamp
+        }, cancellationToken: ct));
+        return rows > 0;
+    }
+
+    public async Task<bool> RestorePasswordHashAsync(string userId, string passwordHash, CancellationToken ct = default)
+    {
+        if (string.IsNullOrWhiteSpace(passwordHash)) return false;
+
+        await using var conn = CreateConnection();
+        const string sql = @"
+            UPDATE AspNetUsers
+            SET PasswordHash = @PasswordHash, SecurityStamp = @SecurityStamp
+            WHERE Id = @Id";
+        var rows = await conn.ExecuteAsync(new CommandDefinition(sql, new
+        {
+            Id = userId,
+            PasswordHash = passwordHash,
+            SecurityStamp = Guid.NewGuid().ToString()
         }, cancellationToken: ct));
         return rows > 0;
     }

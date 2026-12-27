@@ -53,3 +53,12 @@ public class OAuthErrorModel
     [JsonProperty("error_description", NullValueHandling = NullValueHandling.Ignore)]
     public string? ErrorDescription { get; set; }
 }
+
+public class SocialTokenResponseModel : TokenResponseModel
+{
+    public string Email { get; set; }
+    public string FirstName { get; set; }
+    public string LastName { get; set; }
+    public string ProfileImage { get; set; }
+    public string Locale { get; set; }
+}
