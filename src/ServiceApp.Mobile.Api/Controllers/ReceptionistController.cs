@@ -190,6 +190,22 @@ public class ReceptionistController : ApiControllerBase
                 return BadRequest(new { error = "The existing business phone must be supplied in international format with 6 to 15 digits." });
             config.BusinessPhoneNumber = "+" + businessDigits;
         }
+        var previouslyConsented = tenant.Config?.WhatsappConsentGiven ?? false;
+        if (!config.WhatsappConsentGiven)
+        {
+            // Turning consent off immediately disables WhatsApp summaries.
+            config.WhatsappSummaries = false;
+            config.WhatsappConsentAtUtc = null;
+        }
+        else if (!previouslyConsented || tenant.Config?.WhatsappConsentAtUtc == null)
+        {
+            // Record the server-side time of the explicit opt-in.
+            config.WhatsappConsentAtUtc = DateTime.UtcNow;
+        }
+
+        // A delivery preference can never substitute for explicit WhatsApp consent.
+        if (!config.WhatsappConsentGiven) config.WhatsappSummaries = false;
+
         tenant.Config = config;
         ReceptionistStore.Instance.SaveTenant(tenant);
         return Ok(tenant.Config);
