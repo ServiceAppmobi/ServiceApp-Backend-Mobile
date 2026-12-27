@@ -320,6 +320,24 @@ public class ReceptionistController : ApiControllerBase
             return BadRequest(new { error = "The selected monthly Stripe price is not configured for this country." });
 
         var client = CreateStripeClient();
+        var customerId = tenant.StripeCustomerId;
+        if (!string.IsNullOrWhiteSpace(customerId))
+        {
+            try
+            {
+                // Customer IDs created under the former shared Stripe account are
+                // not portable. Verify ownership in the dedicated ServiceApp S.L.
+                // account and create a fresh customer there when the ID is foreign.
+                await new Stripe.CustomerService(client).GetAsync(customerId, cancellationToken: ct);
+            }
+            catch (Stripe.StripeException)
+            {
+                customerId = null;
+                tenant.StripeCustomerId = null;
+                tenant.StripeSubscriptionId = null;
+                ReceptionistStore.Instance.SaveTenant(tenant);
+            }
+        }
         // Validate that the configured Price exists in the dedicated ServiceApp S.L.
         // Stripe account and matches the published country price before creating
         // or modifying any subscription. This prevents cross-account Price IDs,
