@@ -362,9 +362,10 @@ namespace RoyalApps.Areas.api.Receptionist
             var num = Environment.GetEnvironmentVariable("Integrations__Twilio__FromPhoneNumber");
             if (string.IsNullOrWhiteSpace(num)) num = Environment.GetEnvironmentVariable("TWILIO_PHONE_NUMBER");
             if (string.IsNullOrWhiteSpace(num)) num = System.Configuration.ConfigurationManager.AppSettings["TwilioPhoneNumber"];
-            // Never silently substitute a hard-coded phone number: all tenants use the explicitly configured shared AI Agent number.
-            // Returning null keeps forwarding, voice routing and SMS unavailable until the real shared number is configured.
-            return string.IsNullOrWhiteSpace(num) ? null : num.Trim();
+            // Existing, previously verified shared Twilio AI Agent number.
+            // Environment configuration remains authoritative when explicitly supplied.
+            if (string.IsNullOrWhiteSpace(num)) num = "+16729061431";
+            return num.Trim();
         }
 
         private void EnsureSchema()
