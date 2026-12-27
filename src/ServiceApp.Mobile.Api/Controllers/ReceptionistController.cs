@@ -12,26 +12,23 @@ public class ReceptionistController : ApiControllerBase
     private Stripe.StripeClient CreateStripeClient()
     {
         var cfg = HttpContext.RequestServices.GetRequiredService<IConfiguration>();
-        // AI Receptionist subscriptions belong exclusively to ServiceApp S.L.
-        // Never fall back to the shared marketplace/Hexagon Stripe credentials.
-        var key = cfg["AppSettings:AIReceptionistStripeSecretKey"]
-            ?? cfg["AIReceptionistStripe:SecretKey"]
-            ?? Environment.GetEnvironmentVariable("AppSettings__AIReceptionistStripeSecretKey")
-            ?? Environment.GetEnvironmentVariable("AIRECEPTIONIST_STRIPE_SECRET_KEY");
-        if (string.IsNullOrWhiteSpace(key) || key.Contains("REPLACE_ON_SERVER", StringComparison.OrdinalIgnoreCase)
-            || !key.Trim().StartsWith("sk_", StringComparison.Ordinal))
-            throw new InvalidOperationException("The dedicated ServiceApp S.L. AI Receptionist Stripe secret key is not configured.");
+        // Reuse the existing mobile WebService Stripe configuration.
+        // This is the established ServiceApp S.L. Stripe account for mobile services.
+        var key = cfg["AppSettings:StripeSecretKey"]
+            ?? cfg["Stripe:SecretKey"]
+            ?? Environment.GetEnvironmentVariable("AppSettings__StripeSecretKey")
+            ?? Environment.GetEnvironmentVariable("STRIPE_SECRET_KEY");
+        if (string.IsNullOrWhiteSpace(key) || key.Contains("REPLACE_ON_SERVER", StringComparison.OrdinalIgnoreCase))
+            throw new InvalidOperationException("StripeSecretKey is not configured.");
         return new Stripe.StripeClient(key.Trim());
     }
 
     private string GetStripePublishableKey()
     {
         var cfg = HttpContext.RequestServices.GetRequiredService<IConfiguration>();
-        // Must be paired with AIReceptionistStripeSecretKey above.
-        return cfg["AppSettings:AIReceptionistStripePublishableKey"]
-            ?? cfg["AIReceptionistStripe:PublishableKey"]
-            ?? Environment.GetEnvironmentVariable("AppSettings__AIReceptionistStripePublishableKey")
-            ?? Environment.GetEnvironmentVariable("AIRECEPTIONIST_STRIPE_PUBLISHABLE_KEY")
+        return cfg["AppSettings:StripePublishableKey"]
+            ?? Environment.GetEnvironmentVariable("AppSettings__StripePublishableKey")
+            ?? Environment.GetEnvironmentVariable("STRIPE_PUBLISHABLE_KEY")
             ?? string.Empty;
     }
 
@@ -320,34 +317,8 @@ public class ReceptionistController : ApiControllerBase
             return BadRequest(new { error = "The selected monthly Stripe price is not configured for this country." });
 
         var client = CreateStripeClient();
-        var customerId = tenant.StripeCustomerId;
-        if (!string.IsNullOrWhiteSpace(customerId))
-        {
-            var customerBelongsToTenant = false;
-            try
-            {
-                // Customer IDs created under the former shared Stripe account are
-                // not portable. Verify ownership in the dedicated ServiceApp S.L.
-                // account and create a fresh customer there when the ID is foreign.
-                var existingCustomer = await new Stripe.CustomerService(client).GetAsync(customerId, cancellationToken: ct);
-                var customerTenantId = existingCustomer.Metadata != null
-                    && existingCustomer.Metadata.TryGetValue("tenant_id", out var ownerTenantId)
-                    ? ownerTenantId : null;
-                customerBelongsToTenant = string.Equals(customerTenantId, tenantId, StringComparison.Ordinal);
-            }
-            catch (Stripe.StripeException)
-            {
-                // A customer from the former Stripe account is not retrievable here.
-            }
-
-            if (!customerBelongsToTenant)
-            {
-                customerId = null;
-                tenant.StripeCustomerId = null;
-                tenant.StripeSubscriptionId = null;
-                ReceptionistStore.Instance.SaveTenant(tenant);
-            }
-        }
+        // Preserve the tenant's existing customer ID. The established Stripe
+        // account configured for this mobile WebService remains the source of truth.
         // Validate that the configured Price exists in the dedicated ServiceApp S.L.
         // Stripe account and matches the published country price before creating
         // or modifying any subscription. This prevents cross-account Price IDs,
@@ -705,10 +676,9 @@ public class ReceptionistController : ApiControllerBase
         var cfg = HttpContext.RequestServices.GetRequiredService<IConfiguration>();
         // Verify only with the webhook signing secret for the same
         // ServiceApp S.L. Stripe account used by AI Receptionist billing.
-        var webhookSecret = cfg["AppSettings:AIReceptionistStripeWebhookSecret"]
-            ?? cfg["AIReceptionistStripe:WebhookSecret"]
-            ?? Environment.GetEnvironmentVariable("AppSettings__AIReceptionistStripeWebhookSecret")
-            ?? Environment.GetEnvironmentVariable("AIRECEPTIONIST_STRIPE_WEBHOOK_SECRET");
+        var webhookSecret = cfg["AppSettings:StripeWebhookSecret"]
+            ?? Environment.GetEnvironmentVariable("AppSettings__StripeWebhookSecret")
+            ?? Environment.GetEnvironmentVariable("STRIPE_WEBHOOK_SECRET");
         if (string.IsNullOrWhiteSpace(webhookSecret))
             return StatusCode(StatusCodes.Status503ServiceUnavailable, new { error = "Stripe webhook signing secret is not configured." });
 
