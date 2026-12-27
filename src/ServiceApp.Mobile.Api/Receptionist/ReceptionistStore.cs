@@ -204,16 +204,29 @@ namespace RoyalApps.Areas.api.Receptionist
         public static string DefaultVoiceLocale(string country, string requestedLanguage = null)
         {
             var requested = (requestedLanguage ?? "").Trim().Replace('_', '-');
+            var normalized = NormalizeCountry(country);
+            string locale;
+            var countryLocale = normalized != null && CountryLocales.TryGetValue(normalized, out locale)
+                ? locale : null;
             if (!string.IsNullOrWhiteSpace(requested))
             {
-                if (requested.Length == 2) return requested.ToLowerInvariant() + "-" + requested.ToUpperInvariant();
+                if (requested.Length == 2)
+                {
+                    var regionCode = !string.IsNullOrWhiteSpace(countryLocale)
+                        ? countryLocale.Split('-').Last()
+                        : (requested.Equals("pt", StringComparison.OrdinalIgnoreCase) ? "BR"
+                            : requested.Equals("es", StringComparison.OrdinalIgnoreCase) ? "ES"
+                            : requested.Equals("fr", StringComparison.OrdinalIgnoreCase) ? "FR"
+                            : requested.Equals("de", StringComparison.OrdinalIgnoreCase) ? "DE"
+                            : requested.Equals("zh", StringComparison.OrdinalIgnoreCase) ? "CN"
+                            : requested.Equals("ar", StringComparison.OrdinalIgnoreCase) ? "SA" : "US");
+                    return requested.ToLowerInvariant() + "-" + regionCode.ToUpperInvariant();
+                }
                 var parts = requested.Split('-');
                 if (parts.Length == 2 && parts[0].Length == 2 && parts[1].Length == 2)
                     return parts[0].ToLowerInvariant() + "-" + parts[1].ToUpperInvariant();
             }
-            var normalized = NormalizeCountry(country);
-            string locale;
-            if (normalized != null && CountryLocales.TryGetValue(normalized, out locale)) return locale;
+            if (!string.IsNullOrWhiteSpace(countryLocale)) return countryLocale;
             var region = RegionForCountry(country);
             switch (region)
             {
