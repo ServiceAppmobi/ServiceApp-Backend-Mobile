@@ -314,15 +314,15 @@ namespace RoyalApps.Areas.api.Receptionist
                         CallerPhone = _callerPhone ?? "",
                         StartsAt = startsAt,
                         Mode = "ai_phone",
-                        Status = "confirmed",
+                        Status = "pending_confirmation",
                         Notes = string.IsNullOrWhiteSpace(address) ? (_serviceName + " " + notes).Trim() : (_serviceName + " • " + address + " " + notes).Trim()
                     });
 
                     _callStatus = "answered";
-                    _calendarNote = "Booked: " + startsAt + (string.IsNullOrWhiteSpace(address) ? "" : " • " + address);
+                    _calendarNote = "Appointment request pending owner confirmation: " + startsAt + (string.IsNullOrWhiteSpace(address) ? "" : " • " + address);
                     resultObj["ok"] = true;
                     resultObj["booking_id"] = booking.Id;
-                    resultObj["message"] = "Appointment saved successfully.";
+                    resultObj["message"] = "Appointment request saved but is not confirmed until the owner confirms the time; calendar integration is not connected.";
 
                     TrySendSmsConfirmation(_callerPhone, "ServiceApp: Appointment confirmed for " + _callerName + " (" + _serviceName + ") at " + startsAt + ".");
                 }
