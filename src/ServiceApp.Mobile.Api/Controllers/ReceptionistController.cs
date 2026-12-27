@@ -317,6 +317,7 @@ public class ReceptionistController : ApiControllerBase
             return BadRequest(new { error = "The selected monthly Stripe price is not configured for this country." });
 
         var client = CreateStripeClient();
+        var customerId = tenant.StripeCustomerId;
         // Preserve the tenant's existing customer ID. The established Stripe
         // account configured for this mobile WebService remains the source of truth.
         // Validate that the configured Price exists in the dedicated ServiceApp S.L.
