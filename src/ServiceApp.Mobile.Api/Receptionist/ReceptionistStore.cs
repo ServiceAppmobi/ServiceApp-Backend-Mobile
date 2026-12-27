@@ -870,7 +870,10 @@ WHEN NOT MATCHED THEN
                     },
                     (_, existing) =>
                     {
-                        existing.Status = normalized;
+                        if (existing.Status != "read"
+                            && existing.Status != "failed" && existing.Status != "undelivered"
+                            && (existing.Status != "delivered" || normalized == "read"))
+                            existing.Status = normalized;
                         existing.ErrorCode = errorCode;
                         if (string.IsNullOrWhiteSpace(existing.ToPhone)) existing.ToPhone = toPhone;
                         if (string.IsNullOrWhiteSpace(existing.FromPhone)) existing.FromPhone = fromPhone;
@@ -887,7 +890,12 @@ MERGE dbo.ReceptionistMessages AS target
 USING (SELECT @MessageSid AS MessageSid) AS src
 ON target.MessageSid = src.MessageSid
 WHEN MATCHED THEN UPDATE SET
-    Status = @Status, ErrorCode = @ErrorCode,
+    Status = CASE
+        WHEN target.Status = 'read' THEN 'read'
+        WHEN target.Status IN ('failed','undelivered') THEN target.Status
+        WHEN target.Status = 'delivered' AND @Status <> 'read' THEN 'delivered'
+        ELSE @Status END,
+    ErrorCode = @ErrorCode,
     ToPhone = COALESCE(NULLIF(target.ToPhone, ''), @ToPhone),
     FromPhone = COALESCE(NULLIF(target.FromPhone, ''), @FromPhone),
     UpdatedAtUtc = SYSUTCDATETIME()
