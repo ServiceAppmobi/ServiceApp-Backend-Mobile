@@ -36,6 +36,11 @@ namespace RoyalApps.Areas.api.Receptionist
         [JsonProperty("transfer_number")]
         public string TransferNumber { get; set; }
 
+        // The business's existing public phone number that forwards calls to the shared AI Agent number.
+        // Stored inside ConfigJson; it is not a Twilio DID and is never replaced by the AI number.
+        [JsonProperty("business_phone_number")]
+        public string BusinessPhoneNumber { get; set; }
+
         [JsonProperty("booking_enabled")]
         public bool BookingEnabled { get; set; }
 
@@ -67,6 +72,14 @@ namespace RoyalApps.Areas.api.Receptionist
         [JsonProperty("whatsapp_summaries")]
         public bool WhatsappSummaries { get; set; }
 
+        // Business-level opt-in to enable the WhatsApp feature in settings.
+        // This is NOT per-recipient consent; every outbound recipient must separately opt in.
+        [JsonProperty("whatsapp_consent_given")]
+        public bool WhatsappConsentGiven { get; set; }
+
+        [JsonProperty("whatsapp_consent_at_utc")]
+        public DateTime? WhatsappConsentAtUtc { get; set; }
+
         [JsonProperty("push_notifications")]
         public bool PushNotifications { get; set; }
 
@@ -95,7 +108,7 @@ namespace RoyalApps.Areas.api.Receptionist
                 VisitDurationMinutes = 60,
                 AcceptedLanguages = "pt,es,en",
                 SmsConfirmation = true,
-                WhatsappSummaries = true,
+                WhatsappSummaries = false,
                 PushNotifications = true
             };
         }
@@ -210,6 +223,17 @@ namespace RoyalApps.Areas.api.Receptionist
     {
         [JsonProperty("status")]
         public string Status { get; set; }
+    }
+
+    public class ReceptionistMessageStatusDto
+    {
+        public string MessageSid { get; set; }
+        public string TenantId { get; set; }
+        public string ToPhone { get; set; }
+        public string FromPhone { get; set; }
+        public string Channel { get; set; }
+        public string Status { get; set; }
+        public string ErrorCode { get; set; }
     }
 
     public class ReceptionistBookingDto

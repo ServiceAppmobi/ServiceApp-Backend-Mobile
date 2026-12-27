@@ -18,7 +18,7 @@ namespace RoyalApps.Areas.api.Receptionist
     /// <summary>
     /// Real-time bidirectional audio bridge between Twilio Media Streams (G.711 mu-law 8kHz)
     /// and Gemini 4 Live API (PCM16 8kHz input / PCM16 24kHz output -> downsampled to mu-law 8kHz).
-    /// Runs directly inside the existing ASP.NET IIS Elastic Beanstalk host with zero extra instances.
+    /// Runs inside the ASP.NET Core WebSocket endpoint hosted by the existing .NET 10 Linux ECS/Fargate mobile API.
     /// </summary>
     public sealed class GeminiTwilioBridge
     {
@@ -114,8 +114,22 @@ namespace RoyalApps.Areas.api.Receptionist
                         _callerPhone = (string)custom["callerPhone"];
                     }
 
+                    // Never guess a tenant or fall back to another customer's config.
+                    // TwiML must supply tenantId as a Stream Parameter.
+                    if (string.IsNullOrWhiteSpace(_tenantId))
+                    {
+                        Log.Error("GeminiTwilioBridge: Twilio stream started without tenantId; refusing unscoped call.");
+                        cts.Cancel();
+                        break;
+                    }
                     var tenant = ReceptionistStore.Instance.GetTenant(_tenantId);
-                    var cfg = tenant != null ? tenant.Config : ReceptionistConfigDto.CreateDefault();
+                    if (tenant == null)
+                    {
+                        Log.Error("GeminiTwilioBridge: Unknown tenant {0}; refusing call.", _tenantId);
+                        cts.Cancel();
+                        break;
+                    }
+                    var cfg = tenant.Config ?? ReceptionistConfigDto.CreateDefault();
 
                     if (!setupSent)
                     {
@@ -300,17 +314,17 @@ namespace RoyalApps.Areas.api.Receptionist
                         CallerPhone = _callerPhone ?? "",
                         StartsAt = startsAt,
                         Mode = "ai_phone",
-                        Status = "confirmed",
+                        Status = "pending_confirmation",
                         Notes = string.IsNullOrWhiteSpace(address) ? (_serviceName + " " + notes).Trim() : (_serviceName + " • " + address + " " + notes).Trim()
                     });
 
                     _callStatus = "answered";
-                    _calendarNote = "Booked: " + startsAt + (string.IsNullOrWhiteSpace(address) ? "" : " • " + address);
+                    _calendarNote = "Appointment request pending owner confirmation: " + startsAt + (string.IsNullOrWhiteSpace(address) ? "" : " • " + address);
                     resultObj["ok"] = true;
                     resultObj["booking_id"] = booking.Id;
-                    resultObj["message"] = "Appointment saved successfully.";
+                    resultObj["message"] = "Appointment request saved but is not confirmed until the owner confirms the time; calendar integration is not connected.";
 
-                    TrySendSmsConfirmation(_callerPhone, "ServiceApp: Appointment confirmed for " + _callerName + " (" + _serviceName + ") at " + startsAt + ".");
+                    TrySendSmsConfirmation(_callerPhone, "ServiceApp: We received your appointment request for " + _callerName + " (" + _serviceName + ") at " + startsAt + ". The business will confirm the appointment separately.");
                 }
                 else if (name == "request_callback")
                 {
@@ -319,22 +333,40 @@ namespace RoyalApps.Areas.api.Receptionist
                     var notes = (string)args["notes"] ?? "";
                     _callStatus = "callback";
                     _calendarNote = "Callback requested: " + notes;
+                    var tenantForCallback = ReceptionistStore.Instance.GetTenant(_tenantId);
+                    var ownerPhone = tenantForCallback?.Config?.TransferNumber;
+                    var callbackSent = TrySendSms(ownerPhone, "ServiceApp callback requested. Caller: " + _callerName + ". Number: " + (_callerPhone ?? "not provided") + ". Service: " + _serviceName + ". Notes: " + notes);
                     resultObj["ok"] = true;
-                    resultObj["message"] = "Callback request recorded.";
+                    resultObj["message"] = callbackSent ? "Callback request saved and owner notification SMS accepted by Twilio." : "Callback request saved, but owner SMS notification could not be sent. Do not claim the owner has been notified.";
                 }
                 else if (name == "transfer_to_owner")
                 {
                     var tenant = ReceptionistStore.Instance.GetTenant(_tenantId);
                     var transferNum = tenant != null && tenant.Config != null ? tenant.Config.TransferNumber : null;
-                    if (!string.IsNullOrWhiteSpace(transferNum))
+                    if (!string.IsNullOrWhiteSpace(transferNum) && !string.IsNullOrWhiteSpace(_callSid))
                     {
-                        resultObj["ok"] = true;
-                        resultObj["message"] = "Owner transfer requested to " + transferNum + ".";
+                        try
+                        {
+                            var creds = GetTwilioCredentials();
+                            if (string.IsNullOrWhiteSpace(creds.AccountSid) || string.IsNullOrWhiteSpace(creds.AuthToken)) throw new InvalidOperationException("Twilio credentials are not configured.");
+                            TwilioClient.Init(creds.AccountSid, creds.AuthToken);
+                            var safeNumber = System.Security.SecurityElement.Escape(transferNum.Trim());
+                            var twiml = new Twilio.Types.Twiml("<Response><Dial answerOnBridge=\"true\" timeout=\"25\"><Number>" + safeNumber + "</Number></Dial></Response>");
+                            var updatedCall = Twilio.Rest.Api.V2010.Account.CallResource.Update(pathSid: _callSid, twiml: twiml);
+                            resultObj["ok"] = updatedCall != null;
+                            resultObj["message"] = updatedCall != null ? "The call transfer has been initiated." : "The call transfer could not be started; offer a callback.";
+                        }
+                        catch (Exception ex)
+                        {
+                            Log.Warn(ex, "GeminiTwilioBridge: Owner call transfer failed.");
+                            resultObj["ok"] = false;
+                            resultObj["message"] = "The call transfer failed. Offer to record a callback instead.";
+                        }
                     }
                     else
                     {
                         resultObj["ok"] = false;
-                        resultObj["message"] = "Owner transfer number is not configured; offer a callback instead.";
+                        resultObj["message"] = "Owner transfer number or active call identifier is missing; offer a callback instead.";
                     }
                 }
 
@@ -412,38 +444,61 @@ namespace RoyalApps.Areas.api.Receptionist
             }
         }
 
-        private void TrySendSmsConfirmation(string toPhone, string body)
+        private static (string AccountSid, string AuthToken) GetTwilioCredentials()
+        {
+            var sid = Environment.GetEnvironmentVariable("Integrations__Twilio__AccountSid") ?? Environment.GetEnvironmentVariable("TWILIO_ACCOUNT_SID") ?? System.Configuration.ConfigurationManager.AppSettings["TwilioAccountSid"];
+            var token = Environment.GetEnvironmentVariable("Integrations__Twilio__AuthToken") ?? Environment.GetEnvironmentVariable("TWILIO_AUTH_TOKEN") ?? System.Configuration.ConfigurationManager.AppSettings["TwilioAuthToken"];
+            return (sid, token);
+        }
+
+        private bool TrySendSms(string toPhone, string body)
         {
             try
             {
                 var tenant = ReceptionistStore.Instance.GetTenant(_tenantId);
-                if (tenant == null || tenant.Config == null || !tenant.Config.SmsConfirmation) return;
-                if (string.IsNullOrWhiteSpace(toPhone)) return;
-
-                var sid = Environment.GetEnvironmentVariable("Integrations__Twilio__AccountSid");
-                if (string.IsNullOrWhiteSpace(sid)) sid = Environment.GetEnvironmentVariable("TWILIO_ACCOUNT_SID");
-                if (string.IsNullOrWhiteSpace(sid)) sid = System.Configuration.ConfigurationManager.AppSettings["TwilioAccountSid"];
-
-                var token = Environment.GetEnvironmentVariable("Integrations__Twilio__AuthToken");
-                if (string.IsNullOrWhiteSpace(token)) token = Environment.GetEnvironmentVariable("TWILIO_AUTH_TOKEN");
-                if (string.IsNullOrWhiteSpace(token)) token = System.Configuration.ConfigurationManager.AppSettings["TwilioAuthToken"];
-
-                var from = tenant.TwilioNumber ?? ReceptionistStore.DefaultTwilioNumber();
-                if (string.IsNullOrWhiteSpace(sid) || string.IsNullOrWhiteSpace(token) || token.Contains("__TWILIO_AUTH_TOKEN__")) return;
-
-                TwilioClient.Init(sid, token);
-                MessageResource.Create(
+                var fromNumber = ReceptionistStore.DefaultTwilioNumber();
+                if (tenant == null || string.IsNullOrWhiteSpace(toPhone) || string.IsNullOrWhiteSpace(fromNumber)) return false;
+                var creds = GetTwilioCredentials();
+                if (string.IsNullOrWhiteSpace(creds.AccountSid) || string.IsNullOrWhiteSpace(creds.AuthToken) || creds.AuthToken.Contains("__TWILIO_AUTH_TOKEN__")) return false;
+                TwilioClient.Init(creds.AccountSid, creds.AuthToken);
+                var message = MessageResource.Create(
                     to: new PhoneNumber(toPhone),
-                    from: new PhoneNumber(from),
-                    body: body
-                );
+                    from: new PhoneNumber(fromNumber),
+                    body: body,
+                    statusCallback: new Uri("https://api.serviceapp.mobi/api/twilio/status"));
+                if (message == null || string.IsNullOrWhiteSpace(message.Sid)) return false;
+                try
+                {
+                    ReceptionistStore.Instance.SaveOutboundMessage(_tenantId, new ReceptionistMessageStatusDto
+                    {
+                        MessageSid = message.Sid,
+                        ToPhone = toPhone,
+                        FromPhone = fromNumber,
+                        Channel = "sms",
+                        Status = message.Status.ToString()
+                    });
+                }
+                catch (Exception persistEx)
+                {
+                    // The SMS has already been accepted by Twilio; a local audit write failure
+                    // must not incorrectly report the outbound send as failed.
+                    Log.Warn(persistEx, "GeminiTwilioBridge: SMS accepted by Twilio but message status could not be persisted.");
+                }
+                return true;
             }
             catch (Exception ex)
             {
-                Log.Warn(ex, "GeminiTwilioBridge: SMS confirmation failed.");
+                Log.Warn(ex, "GeminiTwilioBridge: SMS send failed.");
+                return false;
             }
         }
 
+        private void TrySendSmsConfirmation(string toPhone, string body)
+        {
+            var tenant = ReceptionistStore.Instance.GetTenant(_tenantId);
+            if (tenant == null || tenant.Config == null || !tenant.Config.SmsConfirmation) return;
+            if (!TrySendSms(toPhone, body)) Log.Warn("GeminiTwilioBridge: SMS confirmation was not accepted by Twilio.");
+        }
         // ---- Pure C# Audio Transcoding (zero native dependencies) ----
 
         private static byte[] MuLawToPcm16(byte[] mulaw)

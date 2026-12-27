@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Configuration;
 using System.IO;
+using System.Linq;
 using System.Net;
 using System.Net.Http;
 using System.Net.WebSockets;
@@ -55,6 +56,16 @@ namespace RoyalApps.Areas.api.Receptionist
             if (lang.StartsWith("de")) return "Guten Tag, vielen Dank für Ihren Anruf. Wie kann ich Ihnen helfen?";
             if (lang.StartsWith("it")) return "Buongiorno, grazie per aver chiamato. Come posso aiutarla?";
             if (lang.StartsWith("nl")) return "Goedendag, bedankt voor uw telefoontje. Waarmee kan ik u helpen?";
+            if (lang.StartsWith("ar")) return "مرحباً، شكراً لاتصالك. كيف يمكنني مساعدتك؟";
+            if (lang.StartsWith("bn")) return "নমস্কার, ফোন করার জন্য ধন্যবাদ। আমি কীভাবে আপনাকে সাহায্য করতে পারি?";
+            if (lang.StartsWith("hi")) return "नमस्ते, कॉल करने के लिए धन्यवाद। मैं आपकी कैसे मदद कर सकता हूँ?";
+            if (lang.StartsWith("ja")) return "お電話ありがとうございます。どのようなご用件でしょうか？";
+            if (lang.StartsWith("ko")) return "전화해 주셔서 감사합니다. 무엇을 도와드릴까요?";
+            if (lang.StartsWith("ru")) return "Здравствуйте, спасибо за звонок. Чем я могу вам помочь?";
+            if (lang.StartsWith("tr")) return "Merhaba, aradığınız için teşekkür ederim. Size nasıl yardımcı olabilirim?";
+            if (lang.StartsWith("ur")) return "السلام علیکم، کال کرنے کا شکریہ۔ میں آپ کی کیا مدد کر سکتا ہوں؟";
+            if (lang.StartsWith("vi")) return "Xin chào, cảm ơn bạn đã gọi. Tôi có thể giúp gì cho bạn?";
+            if (lang.StartsWith("zh")) return "您好，感谢您的来电。请问有什么可以帮您？";
             return "Hello, thank you for calling. How can I help you?";
         }
 
@@ -81,9 +92,16 @@ namespace RoyalApps.Areas.api.Receptionist
             sb.AppendLine("VOICE & DELIVERY RULES:");
             sb.AppendLine("- Speak naturally like a real friendly human receptionist, never robotic or overly formal.");
             sb.AppendLine("- Keep every reply concise (1 to 2 short sentences) so the phone conversation flows smoothly.");
-            sb.AppendLine("- Automatically detect and speak the caller's language. Supported languages include French, Portuguese, Spanish, English, Polish, German, Italian, and Dutch.");
+            var accepted = (cfg.AcceptedLanguages ?? "").Split(new[] { ',', ';' }, StringSplitOptions.RemoveEmptyEntries).Select(x => x.Trim()).Where(x => x.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+            var registeredLocale = string.IsNullOrWhiteSpace(cfg.VoiceLanguage) ? "en-US" : cfg.VoiceLanguage.Trim();
+            var registeredLanguage = registeredLocale.Split('-')[0];
+            sb.AppendLine("- Your business owner's registered/default language is " + registeredLocale + ". Start in this language unless the caller speaks another language.");
+            sb.AppendLine("- Automatically detect the caller's language and respond in that same language whenever it is supported by Gemini Live. Never force the caller to use the owner's language.");
+            sb.AppendLine("- The languages enabled for this receptionist are: " + (accepted.Count == 0 ? registeredLanguage : string.Join(", ", accepted)) + ". The owner can change the default voice language in settings.");
+            sb.AppendLine("- Supported voice locales include Arabic, Bengali, German, English, Spanish, French, Hindi, Italian, Japanese, Korean, Dutch, Polish, Portuguese, Russian, Turkish, Urdu, Vietnamese and Chinese. If a language is not supported, politely offer the owner's registered language or English.");
             sb.AppendLine("- Use natural conversational phrasing, brief acknowledgements (e.g. 'Claro', 'Of course', 'Oczywiście'), and never read out bullet points or markdown.");
             sb.AppendLine("- If the caller interrupts you, stop immediately and respond to what they just said.");
+            sb.AppendLine("- Do not claim that an appointment is booked until the booking tool confirms that it has been saved. Do not claim an SMS or WhatsApp was sent unless the messaging tool confirms success.");
             sb.AppendLine();
             sb.AppendLine("CONVERSATION GOALS:");
             var ownerGreeting = EffectiveGreeting(cfg);

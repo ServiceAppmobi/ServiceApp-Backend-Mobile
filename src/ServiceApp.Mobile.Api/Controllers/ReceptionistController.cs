@@ -1,8 +1,10 @@
 using System.Security.Cryptography;
+using System.Linq;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Newtonsoft.Json.Linq;
 using RoyalApps.Areas.api.Receptionist;
+using Twilio.Security;
 
 namespace RoyalApps.Areas.API;
 
@@ -89,7 +91,7 @@ public class ReceptionistController : ApiControllerBase
 
     private static ReceptionistTenantInfoDto ToTenantInfo(ReceptionistTenantRecord t)
     {
-        var number = string.IsNullOrWhiteSpace(t.TwilioNumber) ? ReceptionistStore.DefaultTwilioNumber() : t.TwilioNumber;
+        var number = ReceptionistStore.DefaultTwilioNumber();
         return new ReceptionistTenantInfoDto
         {
             Id = t.TenantId,
@@ -102,7 +104,7 @@ public class ReceptionistController : ApiControllerBase
                     Id = t.TenantId,
                     PhoneNumber = number,
                     Country = t.Country ?? "US",
-                    Status = "active"
+                    Status = string.IsNullOrWhiteSpace(number) ? "unavailable" : "active"
                 }
             }
         };
@@ -117,26 +119,47 @@ public class ReceptionistController : ApiControllerBase
             ? UserId
             : (!string.IsNullOrWhiteSpace(req.UserId) ? req.UserId.Trim() : Guid.NewGuid().ToString("N"));
 
+        var country = ReceptionistStore.NormalizeCountry(req.Country);
+        if (!string.IsNullOrWhiteSpace(req.Country) && country == null)
+            return BadRequest(new { error = "A valid ISO-3166 alpha-2 or alpha-3 country code is required." });
+
         var existing = ReceptionistStore.Instance.GetTenantByOwner(ownerId);
         if (existing != null)
+        {
+            existing.Country = country ?? existing.Country;
+            existing.Config ??= ReceptionistConfigDto.CreateDefault();
+            if (!string.IsNullOrWhiteSpace(req.Language))
+                existing.Config.VoiceLanguage = ReceptionistStore.DefaultVoiceLocale(country ?? existing.Country, req.Language);
+            else if (string.IsNullOrWhiteSpace(existing.Config.VoiceLanguage))
+                existing.Config.VoiceLanguage = ReceptionistStore.DefaultVoiceLocale(country ?? existing.Country);
+            var existingLanguages = ReceptionistStore.LanguagesForRegion(ReceptionistStore.RegionForCountry(country ?? existing.Country));
+            var selectedLanguage = (existing.Config.VoiceLanguage ?? "en-US").Split('-')[0].ToLowerInvariant();
+            if (!existingLanguages.Contains(selectedLanguage)) existingLanguages.Insert(0, selectedLanguage);
+            existing.Config.AcceptedLanguages = string.Join(",", existingLanguages.Distinct(StringComparer.OrdinalIgnoreCase));
+            ReceptionistStore.Instance.SaveTenant(existing);
             return Ok(ToTenantInfo(existing));
+        }
 
         var cfg = ReceptionistConfigDto.CreateDefault();
-        if (!string.IsNullOrWhiteSpace(req.BusinessName)) cfg.BusinessName = req.BusinessName;
-        if (!string.IsNullOrWhiteSpace(req.OwnerName)) cfg.OwnerName = req.OwnerName;
-        if (!string.IsNullOrWhiteSpace(req.Phone)) cfg.TransferNumber = req.Phone;
-        if (!string.IsNullOrWhiteSpace(req.Language)) cfg.VoiceLanguage = req.Language;
+        if (!string.IsNullOrWhiteSpace(req.BusinessName)) cfg.BusinessName = req.BusinessName.Trim();
+        if (!string.IsNullOrWhiteSpace(req.OwnerName)) cfg.OwnerName = req.OwnerName.Trim();
+        if (!string.IsNullOrWhiteSpace(req.Phone)) cfg.TransferNumber = req.Phone.Trim();
+        cfg.VoiceLanguage = ReceptionistStore.DefaultVoiceLocale(country, req.Language);
+        var availableLanguages = ReceptionistStore.LanguagesForRegion(ReceptionistStore.RegionForCountry(country));
+        var registeredLanguage = cfg.VoiceLanguage.Split('-')[0].ToLowerInvariant();
+        if (!availableLanguages.Contains(registeredLanguage)) availableLanguages.Insert(0, registeredLanguage);
+        cfg.AcceptedLanguages = string.Join(",", availableLanguages.Distinct(StringComparer.OrdinalIgnoreCase));
 
         var tenant = new ReceptionistTenantRecord
         {
             TenantId = Guid.NewGuid().ToString("N"),
             OwnerUserId = ownerId,
             ApiKey = GenerateApiKey(),
-            TwilioNumber = ReceptionistStore.DefaultTwilioNumber(),
+            TwilioNumber = ReceptionistStore.DefaultTwilioNumber(), // Shared AI Agent number; businesses keep and forward from their original phone line.
             PlanId = "free",
             MinutesUsed = 0,
             MinutesLimit = 0,
-            Country = req.Country,
+            Country = country,
             CreatedAtUtc = DateTime.UtcNow,
             Config = cfg
         };
@@ -160,6 +183,29 @@ public class ReceptionistController : ApiControllerBase
         if (config == null) return BadRequest(new { error = "Config is required." });
         var tenant = ReceptionistStore.Instance.GetTenant(tenantId);
         if (tenant == null) return NotFound(new { error = "Tenant not found." });
+        if (!string.IsNullOrWhiteSpace(config.BusinessPhoneNumber))
+        {
+            var businessDigits = ReceptionistStore.NormalizeDigits(config.BusinessPhoneNumber);
+            if (businessDigits.Length < 6 || businessDigits.Length > 15)
+                return BadRequest(new { error = "The existing business phone must be supplied in international format with 6 to 15 digits." });
+            config.BusinessPhoneNumber = "+" + businessDigits;
+        }
+        var previouslyConsented = tenant.Config?.WhatsappConsentGiven ?? false;
+        if (!config.WhatsappConsentGiven)
+        {
+            // Turning consent off immediately disables WhatsApp summaries.
+            config.WhatsappSummaries = false;
+            config.WhatsappConsentAtUtc = null;
+        }
+        else if (!previouslyConsented || tenant.Config?.WhatsappConsentAtUtc == null)
+        {
+            // Record the server-side time of the explicit opt-in.
+            config.WhatsappConsentAtUtc = DateTime.UtcNow;
+        }
+
+        // A delivery preference can never substitute for explicit WhatsApp consent.
+        if (!config.WhatsappConsentGiven) config.WhatsappSummaries = false;
+
         tenant.Config = config;
         ReceptionistStore.Instance.SaveTenant(tenant);
         return Ok(tenant.Config);
@@ -237,7 +283,8 @@ public class ReceptionistController : ApiControllerBase
     {
         var tenant = ReceptionistStore.Instance.GetTenant(tenantId);
         if (tenant == null) return NotFound(new { error = "Tenant not found." });
-        var number = string.IsNullOrWhiteSpace(tenant.TwilioNumber) ? ReceptionistStore.DefaultTwilioNumber() : tenant.TwilioNumber;
+        var number = ReceptionistStore.DefaultTwilioNumber();
+        if (string.IsNullOrWhiteSpace(number)) return StatusCode(StatusCodes.Status503ServiceUnavailable, new { error = "The shared AI Agent forwarding number is not configured." });
         return Ok(new ReceptionistForwardingDto
         {
             ForwardingNumber = number,
@@ -262,7 +309,7 @@ public class ReceptionistController : ApiControllerBase
     [Route("/api/tenants/{tenantId}/calendar/google/url")]
     public IActionResult GetGoogleCalendarUrl([FromRoute] string tenantId)
     {
-        return Ok(new { tenantId, url = string.Empty });
+        return StatusCode(StatusCodes.Status503ServiceUnavailable, new { tenantId, connected = false, error = "Google Calendar OAuth is not configured or completed. Appointment requests must not be treated as confirmed." });
     }
 
     [HttpGet]
@@ -545,17 +592,66 @@ public class ReceptionistController : ApiControllerBase
     [Route("/api/tenants/{tenantId}/billing/checkout")]
     public async Task<IActionResult> CreateCheckout([FromRoute] string tenantId, [FromBody] ReceptionistCheckoutRequest req, CancellationToken ct)
     {
-        var plan = ReceptionistStore.FindPlan(req?.Plan ?? "starter", req?.Country)
-            ?? ReceptionistStore.PlansForCountry(req?.Country).First();
+        var tenant = ReceptionistStore.Instance.GetTenant(tenantId);
+        if (tenant == null) return NotFound(new { error = "Tenant not found." });
+        if (req == null) return BadRequest(new { error = "Checkout details are required." });
+
+        var requestedCountry = !string.IsNullOrWhiteSpace(req.Country) ? req.Country : tenant.Country;
+        var normalizedCountry = ReceptionistStore.NormalizeCountry(requestedCountry);
+        if (!string.IsNullOrWhiteSpace(requestedCountry) && normalizedCountry == null)
+            return BadRequest(new { error = "A valid ISO-3166 country code is required for localized AI Receptionist pricing." });
+
+        var tenantCountry = ReceptionistStore.NormalizeCountry(tenant.Country);
+        if (tenantCountry != null && normalizedCountry != null
+            && !string.Equals(tenantCountry, normalizedCountry, StringComparison.OrdinalIgnoreCase))
+            return BadRequest(new { error = "The checkout country must match the registered tenant country." });
+
+        var plan = ReceptionistStore.FindPlan(req.Plan ?? "starter", normalizedCountry);
+        if (plan == null || string.IsNullOrWhiteSpace(plan.StripePriceId))
+            return BadRequest(new { error = "The selected monthly Stripe price is not configured for this country." });
+
         var client = CreateStripeClient();
+        Stripe.Price stripePrice;
+        try
+        {
+            stripePrice = await new Stripe.PriceService(client).GetAsync(plan.StripePriceId, cancellationToken: ct);
+        }
+        catch (Stripe.StripeException)
+        {
+            return StatusCode(StatusCodes.Status503ServiceUnavailable, new
+            {
+                error = "The configured country price is not available in the ServiceApp S.L. Stripe account.",
+                country = normalizedCountry,
+                planId = plan.Id
+            });
+        }
+
+        if (!stripePrice.Active
+            || stripePrice.Recurring == null
+            || !string.Equals(stripePrice.Recurring.Interval, "month", StringComparison.OrdinalIgnoreCase)
+            || stripePrice.UnitAmount != plan.AmountMinor
+            || !string.Equals(stripePrice.Currency, plan.Currency, StringComparison.OrdinalIgnoreCase))
+            return Conflict(new { error = "The configured Stripe Price does not match the active monthly country catalogue.", country = normalizedCountry, planId = plan.Id });
+
+        Stripe.Product stripeProduct;
+        try
+        {
+            stripeProduct = await new Stripe.ProductService(client).GetAsync(stripePrice.ProductId, cancellationToken: ct);
+        }
+        catch (Stripe.StripeException)
+        {
+            return StatusCode(StatusCodes.Status503ServiceUnavailable, new { error = "The configured Stripe product is not available in the ServiceApp S.L. account.", country = normalizedCountry, planId = plan.Id });
+        }
+        if (!stripeProduct.Active)
+            return Conflict(new { error = "The configured Stripe product is inactive and cannot be used for new subscriptions.", country = normalizedCountry, planId = plan.Id });
 
         var sessionService = new Stripe.Checkout.SessionService(client);
         var session = await sessionService.CreateAsync(new Stripe.Checkout.SessionCreateOptions
         {
             Mode = "subscription",
-            CustomerEmail = string.IsNullOrWhiteSpace(req?.Email) ? null : req.Email.Trim(),
-            SuccessUrl = "https://api-mobile-eu.propertiesplatform.com/health?checkout=success",
-            CancelUrl = "https://api-mobile-eu.propertiesplatform.com/health?checkout=cancel",
+            CustomerEmail = string.IsNullOrWhiteSpace(req.Email) ? null : req.Email.Trim(),
+            SuccessUrl = "https://api.serviceapp.mobi/health?checkout=success",
+            CancelUrl = "https://api.serviceapp.mobi/health?checkout=cancel",
             LineItems = new List<Stripe.Checkout.SessionLineItemOptions>
             {
                 new()
@@ -567,7 +663,17 @@ public class ReceptionistController : ApiControllerBase
             Metadata = new Dictionary<string, string>
             {
                 ["tenant_id"] = tenantId,
-                ["plan_id"] = plan.Id
+                ["plan_id"] = plan.Id,
+                ["country"] = normalizedCountry ?? string.Empty
+            },
+            SubscriptionData = new Stripe.Checkout.SessionSubscriptionDataOptions
+            {
+                Metadata = new Dictionary<string, string>
+                {
+                    ["tenant_id"] = tenantId,
+                    ["plan_id"] = plan.Id,
+                    ["country"] = normalizedCountry ?? string.Empty
+                }
             }
         }, cancellationToken: ct);
 
@@ -737,22 +843,64 @@ public class ReceptionistController : ApiControllerBase
         return Ok(new { received = true });
     }
 
+    private bool IsValidTwilioWebhook()
+    {
+        var cfg = HttpContext.RequestServices.GetRequiredService<IConfiguration>();
+        var token = cfg["Integrations:Twilio:AuthToken"] ?? Environment.GetEnvironmentVariable("Integrations__Twilio__AuthToken") ?? Environment.GetEnvironmentVariable("TWILIO_AUTH_TOKEN") ?? cfg["TwilioAuthToken"];
+        var signature = Request.Headers["X-Twilio-Signature"].ToString();
+        if (string.IsNullOrWhiteSpace(token) || string.IsNullOrWhiteSpace(signature) || !Request.HasFormContentType) return false;
+        var url = Request.Scheme + "://" + Request.Host + Request.Path + Request.QueryString;
+        var parameters = Request.Form.ToDictionary(x => x.Key, x => x.Value.ToString());
+        return new RequestValidator(token).Validate(url, parameters, signature);
+    }
+
     [HttpPost]
     [Route("/api/twilio/voice")]
     [Route("/api/twilio/voice/{tenantId}")]
     public IActionResult TwilioVoiceWebhook([FromRoute] string tenantId = null)
     {
-        var host = Request.Host.Value;
-        var wsUrl = $"wss://{host}/Areas/api/Receptionist/TwilioMediaStreamHandler.ashx" +
-            (string.IsNullOrWhiteSpace(tenantId) ? string.Empty : $"?tenantId={Uri.EscapeDataString(tenantId)}");
-        var twiml = $"<?xml version=\"1.0\" encoding=\"UTF-8\"?><Response><Connect><Stream url=\"{wsUrl}\" /></Connect></Response>";
+        if (!IsValidTwilioWebhook()) return StatusCode(StatusCodes.Status403Forbidden, new { error = "Invalid Twilio webhook signature or missing Twilio credentials." });
+        var callerPhone = Request.Form["From"].ToString();
+        var toPhone = Request.Form["To"].ToString();
+        var expectedAiNumber = ReceptionistStore.DefaultTwilioNumber();
+        if (string.IsNullOrWhiteSpace(expectedAiNumber)
+            || ReceptionistStore.NormalizeDigits(toPhone) != ReceptionistStore.NormalizeDigits(expectedAiNumber))
+            return StatusCode(StatusCodes.Status403Forbidden, new { error = "The call was not forwarded to the configured shared AI Agent number." });
+        // ForwardedFrom is the business phone originally dialled by the customer.
+        // From remains the caller's original number; To is the shared AI Agent number.
+        var forwardedBusinessPhone = Request.Form["ForwardedFrom"].ToString();
+        if (string.IsNullOrWhiteSpace(callerPhone) || string.IsNullOrWhiteSpace(forwardedBusinessPhone))
+            return StatusCode(StatusCodes.Status400BadRequest, new { error = "Twilio must provide both the original caller number and ForwardedFrom business number." });
+        var matchedTenant = ReceptionistStore.Instance.FindTenantByBusinessPhoneNumber(forwardedBusinessPhone);
+        if (matchedTenant == null) return StatusCode(StatusCodes.Status503ServiceUnavailable, new { error = "The forwarded business number is not registered uniquely to an AI Receptionist tenant." });
+        if (!string.IsNullOrWhiteSpace(tenantId) && !string.Equals(tenantId, matchedTenant.TenantId, StringComparison.Ordinal)) return StatusCode(StatusCodes.Status403Forbidden, new { error = "The route tenant does not match the originally dialled business number." });
+        tenantId = matchedTenant.TenantId;
+        var wsUrl = "wss://" + Request.Host.Value + "/Areas/api/Receptionist/TwilioMediaStreamHandler.ashx";
+        var safeTenant = System.Security.SecurityElement.Escape(tenantId);
+        var safeCaller = System.Security.SecurityElement.Escape(callerPhone ?? string.Empty);
+        var parameters = "<Parameter name=\"tenantId\" value=\"" + safeTenant + "\" /><Parameter name=\"callerPhone\" value=\"" + safeCaller + "\" />";
+        var twiml = "<?xml version=\"1.0\" encoding=\"UTF-8\"?><Response><Connect><Stream url=\"" + wsUrl + "\">" + parameters + "</Stream></Connect></Response>";
         return Content(twiml, "application/xml");
     }
-
     [HttpPost]
     [Route("/api/twilio/status")]
     public IActionResult TwilioStatusWebhook()
     {
-        return Ok(new { received = true });
+        if (!IsValidTwilioWebhook())
+            return StatusCode(StatusCodes.Status403Forbidden, new { error = "Invalid Twilio status callback signature or missing Twilio credentials." });
+        var messageSid = Request.Form["MessageSid"].ToString();
+        var messageStatus = Request.Form["MessageStatus"].ToString();
+        if (string.IsNullOrWhiteSpace(messageStatus))
+            messageStatus = Request.Form["SmsStatus"].ToString();
+        if (string.IsNullOrWhiteSpace(messageSid) || ReceptionistStore.NormalizeTwilioMessageStatus(messageStatus) == null)
+            return BadRequest(new { error = "A valid Twilio MessageSid and MessageStatus are required." });
+
+        var updated = ReceptionistStore.Instance.UpdateOutboundMessageStatus(
+            messageSid,
+            messageStatus,
+            Request.Form["ErrorCode"].ToString(),
+            Request.Form["To"].ToString(),
+            Request.Form["From"].ToString());
+        return Ok(new { received = true, updated });
     }
 }
