@@ -431,6 +431,11 @@ public class ReceptionistController : ApiControllerBase
                 },
                 ProrationBehavior = "always_invoice",
                 PaymentBehavior = "pending_if_incomplete",
+                PaymentSettings = new Stripe.SubscriptionPaymentSettingsOptions
+                {
+                    PaymentMethodTypes = new List<string> { "card" },
+                    SaveDefaultPaymentMethod = "on_subscription"
+                },
                 Metadata = new Dictionary<string, string>
                 {
                     ["tenant_id"] = tenantId,
@@ -480,6 +485,7 @@ public class ReceptionistController : ApiControllerBase
                 PaymentBehavior = "default_incomplete",
                 PaymentSettings = new Stripe.SubscriptionPaymentSettingsOptions
                 {
+                    PaymentMethodTypes = new List<string> { "card" },
                     SaveDefaultPaymentMethod = "on_subscription"
                 },
                 Metadata = new Dictionary<string, string>
@@ -553,6 +559,8 @@ public class ReceptionistController : ApiControllerBase
         var session = await sessionService.CreateAsync(new Stripe.Checkout.SessionCreateOptions
         {
             Mode = "subscription",
+            // AI Receptionist is a recurring monthly Stripe subscription; never PIX.
+            PaymentMethodTypes = new List<string> { "card" },
             CustomerEmail = string.IsNullOrWhiteSpace(req?.Email) ? null : req.Email.Trim(),
             SuccessUrl = "https://api-mobile-eu.propertiesplatform.com/health?checkout=success",
             CancelUrl = "https://api-mobile-eu.propertiesplatform.com/health?checkout=cancel",
@@ -572,13 +580,6 @@ public class ReceptionistController : ApiControllerBase
         }, cancellationToken: ct);
 
         return Ok(new { tenantId, planId = plan.Id, sessionId = session.Id, url = session.Url });
-    }
-
-    [HttpPost]
-    [Route("/api/tenants/{tenantId}/billing/pix")]
-    public IActionResult CreatePix([FromRoute] string tenantId, [FromBody] ReceptionistPixRequest req)
-    {
-        return Ok(new { tenantId, plan = req?.Plan });
     }
 
     [HttpPost]
@@ -622,34 +623,7 @@ public class ReceptionistController : ApiControllerBase
             return Ok(new { tenantId, verified = false, status = subscription.Status, plan = tenant.PlanId });
         }
 
-        if (!string.IsNullOrWhiteSpace(req.PaymentIntentId))
-        {
-            var intent = await new Stripe.PaymentIntentService(client).GetAsync(req.PaymentIntentId, cancellationToken: ct);
-            var intentTenantId = intent.Metadata != null && intent.Metadata.TryGetValue("tenant_id", out var owner)
-                ? owner : null;
-            var intentPlanId = intent.Metadata != null && intent.Metadata.TryGetValue("plan_id", out var planId)
-                ? planId : null;
-            if (!string.Equals(intentTenantId, tenantId, StringComparison.Ordinal)
-                || !string.Equals(intentPlanId, plan.Id, StringComparison.Ordinal))
-                return Forbid();
-            if (!string.Equals(intent.Status, "succeeded", StringComparison.OrdinalIgnoreCase))
-                return Ok(new { tenantId, verified = false, status = intent.Status, plan = tenant.PlanId });
-            if (intent.Amount != plan.AmountMinor
-                || !string.Equals(intent.Currency, plan.Currency, StringComparison.OrdinalIgnoreCase))
-                return Conflict(new { tenantId, verified = false, status = "amount_or_currency_mismatch" });
-
-            tenant.PlanId = plan.Id;
-            tenant.MinutesLimit = plan.Minutes;
-            tenant.SubscriptionStatus = "active";
-            tenant.PaymentFailed = false;
-            tenant.PaidUntilUtc = DateTime.UtcNow.AddMonths(1);
-            tenant.Country = plan.Country ?? tenant.Country;
-            tenant.Region = plan.Region ?? tenant.Region;
-            ReceptionistStore.Instance.SaveTenant(tenant);
-            return Ok(new { tenantId, verified = true, status = "active", plan = plan.Id });
-        }
-
-        return BadRequest(new { error = "A Stripe subscription ID or payment intent ID is required." });
+        return BadRequest(new { error = "A Stripe monthly subscription ID is required for AI Receptionist billing." });
     }
 
     [HttpPost]

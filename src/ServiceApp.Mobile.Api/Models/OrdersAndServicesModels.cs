@@ -42,6 +42,8 @@ public class OrderSummaryModel
 public class OrderRequestBase
 {
     public Guid OrderId { get; set; }
+    // Legacy mobile clients serialize the same identifier as "id".
+    public Guid Id { get; set; }
     public string PromoCode { get; set; }
 }
 
@@ -226,13 +228,21 @@ public class ServiceGroupModel
 
 public class AcceptanceVerifyRequest
 {
+    // Keep the current mobile DTO and legacy iOS/Android payload names compatible.
     public Guid OrderId { get; set; }
+    public Guid Id { get; set; }
     public string SessionId { get; set; }
+    public string AcceptanceId { get; set; }
+    public string PaymentIntentId { get; set; }
 }
 
 public class AcceptancePixRequest
 {
     public Guid OrderId { get; set; }
+    public Guid Id { get; set; }
+    public string AcceptanceId { get; set; }
+    public string PayerName { get; set; }
+    public string PayerEmail { get; set; }
     public string TaxId { get; set; }
 }
 
