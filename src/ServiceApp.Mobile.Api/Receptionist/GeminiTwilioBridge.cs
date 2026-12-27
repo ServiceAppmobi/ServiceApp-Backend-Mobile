@@ -114,8 +114,22 @@ namespace RoyalApps.Areas.api.Receptionist
                         _callerPhone = (string)custom["callerPhone"];
                     }
 
+                    // Never guess a tenant or fall back to another customer's config.
+                    // TwiML must supply tenantId as a Stream Parameter.
+                    if (string.IsNullOrWhiteSpace(_tenantId))
+                    {
+                        Log.Error("GeminiTwilioBridge: Twilio stream started without tenantId; refusing unscoped call.");
+                        cts.Cancel();
+                        break;
+                    }
                     var tenant = ReceptionistStore.Instance.GetTenant(_tenantId);
-                    var cfg = tenant != null ? tenant.Config : ReceptionistConfigDto.CreateDefault();
+                    if (tenant == null)
+                    {
+                        Log.Error("GeminiTwilioBridge: Unknown tenant {0}; refusing call.", _tenantId);
+                        cts.Cancel();
+                        break;
+                    }
+                    var cfg = tenant.Config ?? ReceptionistConfigDto.CreateDefault();
 
                     if (!setupSent)
                     {
