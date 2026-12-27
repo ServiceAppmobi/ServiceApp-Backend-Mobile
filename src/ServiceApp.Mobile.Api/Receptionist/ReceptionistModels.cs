@@ -36,6 +36,11 @@ namespace RoyalApps.Areas.api.Receptionist
         [JsonProperty("transfer_number")]
         public string TransferNumber { get; set; }
 
+        // The business's existing public phone number that forwards calls to the shared AI Agent number.
+        // Stored inside ConfigJson; it is not a Twilio DID and is never replaced by the AI number.
+        [JsonProperty("business_phone_number")]
+        public string BusinessPhoneNumber { get; set; }
+
         [JsonProperty("booking_enabled")]
         public bool BookingEnabled { get; set; }
 
