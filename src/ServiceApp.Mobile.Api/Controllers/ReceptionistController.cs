@@ -183,6 +183,13 @@ public class ReceptionistController : ApiControllerBase
         if (config == null) return BadRequest(new { error = "Config is required." });
         var tenant = ReceptionistStore.Instance.GetTenant(tenantId);
         if (tenant == null) return NotFound(new { error = "Tenant not found." });
+        if (!string.IsNullOrWhiteSpace(config.BusinessPhoneNumber))
+        {
+            var businessDigits = ReceptionistStore.NormalizeDigits(config.BusinessPhoneNumber);
+            if (businessDigits.Length < 6 || businessDigits.Length > 15)
+                return BadRequest(new { error = "The existing business phone must be supplied in international format with 6 to 15 digits." });
+            config.BusinessPhoneNumber = "+" + businessDigits;
+        }
         tenant.Config = config;
         ReceptionistStore.Instance.SaveTenant(tenant);
         return Ok(tenant.Config);
@@ -779,6 +786,11 @@ public class ReceptionistController : ApiControllerBase
     {
         if (!IsValidTwilioWebhook()) return StatusCode(StatusCodes.Status403Forbidden, new { error = "Invalid Twilio webhook signature or missing Twilio credentials." });
         var callerPhone = Request.Form["From"].ToString();
+        var toPhone = Request.Form["To"].ToString();
+        var expectedAiNumber = ReceptionistStore.DefaultTwilioNumber();
+        if (string.IsNullOrWhiteSpace(expectedAiNumber)
+            || ReceptionistStore.NormalizeDigits(toPhone) != ReceptionistStore.NormalizeDigits(expectedAiNumber))
+            return StatusCode(StatusCodes.Status403Forbidden, new { error = "The call was not forwarded to the configured shared AI Agent number." });
         // ForwardedFrom is the business phone originally dialled by the customer.
         // From remains the caller's original number; To is the shared AI Agent number.
         var forwardedBusinessPhone = Request.Form["ForwardedFrom"].ToString();
