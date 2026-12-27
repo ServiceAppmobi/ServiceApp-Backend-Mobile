@@ -590,8 +590,9 @@ END";
 
             if (!_sqlAvailable)
             {
-                return _memTenants.Values.FirstOrDefault(t =>
-                    NormalizeDigits(t.TwilioNumber) == normalized);
+                var matches = _memTenants.Values.Where(t => !string.IsNullOrWhiteSpace(t.TwilioNumber)
+                    && NormalizeDigits(t.TwilioNumber) == normalized).Take(2).ToList();
+                return matches.Count == 1 ? matches[0] : null;
             }
 
             using (var conn = new SqlConnection(GetConnectionStringWithTimeout()))
@@ -601,13 +602,20 @@ END";
                 if (!string.IsNullOrEmpty(raw))
                 {
                     using (var cmd = new SqlCommand(
-                        "SELECT TOP 1 * FROM dbo.ReceptionistTenants WHERE TwilioNumber = @raw OR TwilioNumber = @plus ORDER BY UpdatedAtUtc DESC", conn))
+                        "SELECT TOP 2 * FROM dbo.ReceptionistTenants WHERE TwilioNumber = @raw OR TwilioNumber = @plus", conn))
                     {
                         cmd.Parameters.AddWithValue("@raw", raw);
                         cmd.Parameters.AddWithValue("@plus", "+" + normalized);
                         using (var r = cmd.ExecuteReader())
                         {
-                            if (r.Read()) return ReadTenant(r);
+                            if (!r.Read()) return null;
+                            var match = ReadTenant(r);
+                            if (r.Read())
+                            {
+                                Log.Warn("ReceptionistStore: inbound Twilio number {0} is assigned to multiple tenants; refusing ambiguous routing.", raw);
+                                return null;
+                            }
+                            return match;
                         }
                     }
                 }
