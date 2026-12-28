@@ -25,7 +25,20 @@ public class UserProfileExtend
     public string StripeCustomerId { get; set; }
     public string PhotoBase64 { get; set; }
     public bool AiReceptionist { get; set; }
+    public string CompanyName { get; set; }
+    public string Nip { get; set; }
+    public string CompanyDescription { get; set; }
+    public string CompanyBusinessAreaId { get; set; }
+    public string CompanyBusinessArea { get; set; }
+    public string PriceList { get; set; }
+    public List<ProvidedServiceModel> ProvidedServices { get; set; } = new();
     public List<object> Apartments { get; set; } = new();
+}
+
+public class ProvidedServiceModel
+{
+    public string serviceId { get; set; }
+    public string name { get; set; }
 }
 
 public class ChangePasswordRequest
