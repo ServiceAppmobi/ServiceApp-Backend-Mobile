@@ -14,15 +14,18 @@ public class PaymentController : ApiControllerBase
     private readonly IPaymentRepository _paymentRepository;
     private readonly IAccountRepository _accountRepository;
     private readonly IUserDetailsRepository _userDetailsRepository;
+    private readonly ICampaignNotificationsRepository _campaignNotificationsRepository;
 
     public PaymentController(
         IPaymentRepository paymentRepository,
         IAccountRepository accountRepository,
-        IUserDetailsRepository userDetailsRepository)
+        IUserDetailsRepository userDetailsRepository,
+        ICampaignNotificationsRepository campaignNotificationsRepository)
     {
         _paymentRepository = paymentRepository;
         _accountRepository = accountRepository;
         _userDetailsRepository = userDetailsRepository;
+        _campaignNotificationsRepository = campaignNotificationsRepository;
     }
 
     private string GetStripeCustomerId()
@@ -113,7 +116,7 @@ public class PaymentController : ApiControllerBase
         {
             enabled = true,
             minRadiusKm = 1,
-            maxRadiusKm = 50,
+            maxRadiusKm = 20015.1,
             defaultRadiusKm = 10,
             currency = "EUR"
         });
@@ -124,11 +127,22 @@ public class PaymentController : ApiControllerBase
     [Route("/api/Payment/promotion-audience")]
     public IActionResult GetPromotionAudience([FromQuery] double radius = 10, [FromQuery] double? latitude = null, [FromQuery] double? longitude = null)
     {
+        if (!double.IsFinite(radius) || radius < 1d || radius > 20015.1d)
+            return BadRequest(new { error = "radius must be between 1 and 20015.1 km." });
+
+        var details = _userDetailsRepository.GetByUserId(UserId);
+        if (details == null || !Guid.TryParse(details.UserIdCrm, out var contactId))
+            return Unauthorized();
+
+        var recipients = _campaignNotificationsRepository.CountPromotionRecipients(contactId, radius);
+        var density = recipients >= 500 ? "high" : recipients >= 100 ? "medium" : "low";
         return Ok(new
         {
-            recipients = 0,
+            recipients,
+            recipientCount = recipients,
+            eligibleCustomers = recipients,
             radiusKm = radius,
-            density = "low",
+            density,
             available = true
         });
     }
