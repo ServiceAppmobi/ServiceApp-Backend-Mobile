@@ -12,11 +12,13 @@ public class ServiceController : ApiControllerBase
 {
     private readonly IServiceRepository _serviceRepository;
     private readonly IUserDetailsRepository _userDetailsRepository;
+    private readonly ICampaignNotificationsRepository _campaignNotificationsRepository;
 
-    public ServiceController(IServiceRepository serviceRepository, IUserDetailsRepository userDetailsRepository)
+    public ServiceController(IServiceRepository serviceRepository, IUserDetailsRepository userDetailsRepository, ICampaignNotificationsRepository campaignNotificationsRepository)
     {
         _serviceRepository = serviceRepository;
         _userDetailsRepository = userDetailsRepository;
+        _campaignNotificationsRepository = campaignNotificationsRepository;
     }
 
     [HttpGet]
@@ -92,6 +94,15 @@ public class ServiceController : ApiControllerBase
     [Route("/GetPromotionRecipients")]
     public IActionResult GetPromotionRecipients([FromQuery] double radius = 10, [FromQuery] int? maxRecipients = null)
     {
-        return Ok(new { radius, maxRecipients, recipients = Array.Empty<object>() });
+        if (!double.IsFinite(radius) || radius < 1d || radius > 20015.1d)
+            return BadRequest(new { error = "radius must be between 1 and 20015.1 km." });
+
+        var details = _userDetailsRepository.GetByUserId(UserId);
+        if (details == null || !Guid.TryParse(details.UserIdCrm, out var contactId))
+            return Unauthorized();
+
+        var recipientCount = _campaignNotificationsRepository.CountPromotionRecipients(contactId, radius);
+        if (maxRecipients.HasValue) recipientCount = Math.Min(recipientCount, Math.Max(0, maxRecipients.Value));
+        return Ok(new { radius, maxRecipients, recipients = recipientCount, recipientCount, available = true });
     }
 }
