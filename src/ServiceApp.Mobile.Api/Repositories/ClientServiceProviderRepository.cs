@@ -994,11 +994,10 @@ public class ProviderOrderRepository : IProviderOrderRepository
         dispatch.Columns = new ColumnSet(false);
         dispatch.LinkCriteria.AddCondition("new_informacjawysanado", ConditionOperator.Equal, accountId);
         dispatch.LinkCriteria.AddCondition("statuscode", ConditionOperator.Equal, 1);
-        var confirmation = dispatch.LinkCriteria.AddFilter(LogicalOperator.Or);
-        confirmation.AddCondition("new_potwierdzenieprzyjecia", ConditionOperator.Equal, false);
-        var started = confirmation.AddFilter(LogicalOperator.And);
-        started.AddCondition("new_potwierdzenieprzyjecia", ConditionOperator.Equal, true);
-        started.AddCondition("new_rozpoczeta_platnosc", ConditionOperator.Equal, true);
+        // new_rozpoczeta_platnosc belongs to the parent new_zlecenieuslugi
+        // entity, not the new_z dispatch entity. Pending provider offers are
+        // dispatch records that have not yet been accepted.
+        dispatch.LinkCriteria.AddCondition("new_potwierdzenieprzyjecia", ConditionOperator.Equal, false);
 
         query.AddOrder("new_datarozpoczeciazlecenia", OrderType.Descending);
         var account = service.Retrieve("account", accountId, new ColumnSet("primarycontactid"));
