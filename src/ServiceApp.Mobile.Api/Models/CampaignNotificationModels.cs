@@ -27,6 +27,8 @@ public sealed class CreateNotificationCampaignRequest
     // When supplied, campaign dispatch uses the same geographic audience resolver as the promotion preview.
     public Guid? PromotionProviderContactId { get; set; }
     public double? PromotionRadiusKm { get; set; }
+    // Caps the promotion audience to the nearest N resolved contacts (paid quantity).
+    public int? PromotionMaxRecipients { get; set; }
 
     // all | Android | iOS
     public string Platform { get; set; } = "all";

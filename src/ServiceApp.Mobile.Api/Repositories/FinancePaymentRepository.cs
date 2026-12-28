@@ -20,6 +20,19 @@ public interface IPaymentRepository
     Task<object> CreatePaymentIntentAsync(string stripeCustomerId, BeginPaymentRequest request, CancellationToken ct = default);
     Task<object> ConfirmPaymentIntentAsync(string paymentIntentId, CancellationToken ct = default);
     Task<object> ListPaymentMethodsAsync(string stripeCustomerId, CancellationToken ct = default);
+    Task<PromotionPriceInfo> FindPromotionPriceAsync(string countryCode, CancellationToken ct = default);
+    Task<Stripe.PaymentIntent> CreatePromotionPaymentIntentAsync(string stripeCustomerId, long amountMinor, string currency, string description, IDictionary<string, string> metadata, CancellationToken ct = default);
+    Task<Stripe.PaymentIntent> GetPaymentIntentAsync(string paymentIntentId, CancellationToken ct = default);
+    Task UpdatePaymentIntentMetadataAsync(string paymentIntentId, IDictionary<string, string> metadata, CancellationToken ct = default);
+    Task<string> CreateEphemeralKeyAsync(string stripeCustomerId, CancellationToken ct = default);
+}
+
+public sealed class PromotionPriceInfo
+{
+    public string ProductId { get; set; }
+    public string PriceId { get; set; }
+    public long UnitAmountMinor { get; set; }
+    public string Currency { get; set; }
 }
 
 public interface ICheckoutRepository
@@ -133,6 +146,86 @@ public class PaymentRepository : IPaymentRepository
             expMonth = pm.Card?.ExpMonth,
             expYear = pm.Card?.ExpYear
         }).ToList();
+    }
+
+    // Per-country "Promote my services" catalog: products carry
+    // metadata product_family=promotion + country_code (alpha-2) + unit=one_notification.
+    public async Task<PromotionPriceInfo> FindPromotionPriceAsync(string countryCode, CancellationToken ct = default)
+    {
+        if (string.IsNullOrWhiteSpace(countryCode)) return null;
+        var client = CreateStripeClient();
+
+        var search = await new ProductService(client).SearchAsync(new ProductSearchOptions
+        {
+            Query = $"metadata['country_code']:'{countryCode.ToUpperInvariant()}' AND metadata['product_family']:'promotion'",
+            Limit = 10
+        }, cancellationToken: ct);
+
+        var product = search.Data.FirstOrDefault(p =>
+            p.Active == true
+            && p.Metadata != null
+            && p.Metadata.TryGetValue("product_family", out var pf)
+            && string.Equals(pf, "promotion", StringComparison.OrdinalIgnoreCase));
+        if (product == null) return null;
+
+        var prices = await new PriceService(client).ListAsync(new PriceListOptions
+        {
+            Product = product.Id,
+            Active = true,
+            Limit = 1
+        }, cancellationToken: ct);
+        var price = prices.Data.FirstOrDefault();
+        if (price == null || !price.UnitAmount.HasValue) return null;
+
+        return new PromotionPriceInfo
+        {
+            ProductId = product.Id,
+            PriceId = price.Id,
+            UnitAmountMinor = price.UnitAmount.Value,
+            Currency = (price.Currency ?? "usd").ToLowerInvariant()
+        };
+    }
+
+    public async Task<Stripe.PaymentIntent> CreatePromotionPaymentIntentAsync(string stripeCustomerId, long amountMinor, string currency, string description, IDictionary<string, string> metadata, CancellationToken ct = default)
+    {
+        var service = new PaymentIntentService(CreateStripeClient());
+        return await service.CreateAsync(new PaymentIntentCreateOptions
+        {
+            Amount = amountMinor,
+            Currency = currency,
+            Customer = string.IsNullOrWhiteSpace(stripeCustomerId) ? null : stripeCustomerId,
+            Description = description,
+            Metadata = metadata != null ? new Dictionary<string, string>(metadata) : null,
+            AutomaticPaymentMethods = new PaymentIntentAutomaticPaymentMethodsOptions { Enabled = true }
+        }, cancellationToken: ct);
+    }
+
+    public async Task<Stripe.PaymentIntent> GetPaymentIntentAsync(string paymentIntentId, CancellationToken ct = default)
+    {
+        var service = new PaymentIntentService(CreateStripeClient());
+        return await service.GetAsync(paymentIntentId, cancellationToken: ct);
+    }
+
+    public async Task UpdatePaymentIntentMetadataAsync(string paymentIntentId, IDictionary<string, string> metadata, CancellationToken ct = default)
+    {
+        var service = new PaymentIntentService(CreateStripeClient());
+        var intent = await service.GetAsync(paymentIntentId, cancellationToken: ct);
+        var merged = intent.Metadata != null
+            ? new Dictionary<string, string>(intent.Metadata)
+            : new Dictionary<string, string>();
+        foreach (var kv in metadata) merged[kv.Key] = kv.Value;
+        await service.UpdateAsync(paymentIntentId, new PaymentIntentUpdateOptions { Metadata = merged }, cancellationToken: ct);
+    }
+
+    public async Task<string> CreateEphemeralKeyAsync(string stripeCustomerId, CancellationToken ct = default)
+    {
+        if (string.IsNullOrWhiteSpace(stripeCustomerId)) return string.Empty;
+        var key = await new EphemeralKeyService(CreateStripeClient()).CreateAsync(new EphemeralKeyCreateOptions
+        {
+            Customer = stripeCustomerId,
+            StripeVersion = "2024-06-20"
+        }, cancellationToken: ct);
+        return key.Secret ?? string.Empty;
     }
 }
 

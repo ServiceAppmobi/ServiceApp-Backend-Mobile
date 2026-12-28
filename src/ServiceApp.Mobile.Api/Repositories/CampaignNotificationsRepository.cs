@@ -1,3 +1,4 @@
+using System.Globalization;
 using Microsoft.Xrm.Sdk;
 using Microsoft.Xrm.Sdk.Query;
 using RoyalApps.Areas.api.Models.NotificationsModel;
@@ -11,6 +12,8 @@ public interface ICampaignNotificationsRepository
     NotificationInboxResponse GetInbox(Guid contactId, int page, int pageSize);
     bool MarkRead(Guid notificationId, Guid contactId);
     int CountPromotionRecipients(Guid providerContactId, double radiusKm);
+    List<Guid> ResolvePromotionRecipients(Guid providerContactId, double radiusKm);
+    Task<NotificationCampaignResult> DispatchPromotionAsync(Guid providerContactId, Guid? serviceId, string description, double radiusKm, int? maxRecipients, Guid campaignId, CultureInfo culture, CancellationToken cancellationToken = default);
     Task<NotificationCampaignResult> CreateCampaignAsync(CreateNotificationCampaignRequest request, CancellationToken cancellationToken = default);
 }
 
@@ -226,7 +229,9 @@ public sealed class CampaignNotificationsRepository : ICampaignNotificationsRepo
         contactsQuery.Criteria.AddCondition("new_latgeo", ConditionOperator.NotNull);
         contactsQuery.Criteria.AddCondition("new_lnggeo", ConditionOperator.NotNull);
 
-        var eligibleContacts = new HashSet<Guid>();
+        // Distances are kept so callers can take the nearest N (paid promotion
+        // quantity) instead of an arbitrary subset.
+        var eligibleContacts = new Dictionary<Guid, double>();
         var originLatitude = originLat!.Value;
         var originLongitude = originLng!.Value;
         while (true)
@@ -234,7 +239,7 @@ public sealed class CampaignNotificationsRepository : ICampaignNotificationsRepo
             var page = service.RetrieveMultiple(contactsQuery);
             foreach (var contact in page.Entities)
             {
-                if (contact.Id == providerContactId || eligibleContacts.Contains(contact.Id))
+                if (contact.Id == providerContactId || eligibleContacts.ContainsKey(contact.Id))
                     continue;
 
                 var latitude = ReadCoordinate(contact, "new_latgeo");
@@ -242,7 +247,7 @@ public sealed class CampaignNotificationsRepository : ICampaignNotificationsRepo
                 if (!IsValidCoordinate(latitude, longitude)) continue;
 
                 var distance = DistanceKm(originLatitude, originLongitude, latitude!.Value, longitude!.Value);
-                if (distance <= radiusKm) eligibleContacts.Add(contact.Id);
+                if (distance <= radiusKm) eligibleContacts[contact.Id] = distance;
             }
 
             if (!page.MoreRecords) break;
@@ -250,7 +255,61 @@ public sealed class CampaignNotificationsRepository : ICampaignNotificationsRepo
             contactsQuery.PageInfo.PagingCookie = page.PagingCookie;
         }
 
-        return eligibleContacts.ToList();
+        return eligibleContacts
+            .OrderBy(kv => kv.Value)
+            .Select(kv => kv.Key)
+            .ToList();
+    }
+
+    public async Task<NotificationCampaignResult> DispatchPromotionAsync(
+        Guid providerContactId, Guid? serviceId, string description, double radiusKm,
+        int? maxRecipients, Guid campaignId, CultureInfo culture, CancellationToken cancellationToken = default)
+    {
+        var service = _crmFactory.CreateOrganizationService();
+
+        var provider = service.Retrieve("contact", providerContactId, new ColumnSet("firstname", "lastname"));
+        var providerName = string.Join(" ", new[]
+        {
+            provider.GetAttributeValue<string>("firstname"),
+            provider.GetAttributeValue<string>("lastname")
+        }.Where(x => !string.IsNullOrWhiteSpace(x)));
+
+        string serviceName = null;
+        if (serviceId.HasValue)
+        {
+            try
+            {
+                var subject = service.Retrieve("subject", serviceId.Value, new ColumnSet("title"));
+                serviceName = subject.GetAttributeValue<string>("title");
+                var translations = DictionariesRepository.GetSubjectTranslations(
+                    service, DictionariesRepository.GetLanguageOptionValue(culture));
+                if (translations.TryGetValue(serviceId.Value, out var translated) && !string.IsNullOrWhiteSpace(translated))
+                    serviceName = translated;
+            }
+            catch { /* service name is cosmetic; fall back to generic title */ }
+        }
+        if (string.IsNullOrWhiteSpace(serviceName)) serviceName = "Usługa";
+        if (string.IsNullOrWhiteSpace(providerName)) providerName = "ServiceApp";
+
+        var detail = (description ?? string.Empty).Trim();
+        var title = serviceName.Length > 120 ? serviceName[..120] : serviceName;
+        var message = string.IsNullOrEmpty(detail)
+            ? $"{providerName}: {serviceName}."
+            : $"{providerName}: {serviceName}. {detail}";
+        if (message.Length > 4000) message = message[..4000];
+
+        return await CreateCampaignAsync(new CreateNotificationCampaignRequest
+        {
+            CampaignId = campaignId,
+            Audience = "all",
+            Platform = "all",
+            Title = title,
+            Message = message,
+            Language = "all",
+            PromotionProviderContactId = providerContactId,
+            PromotionRadiusKm = radiusKm,
+            PromotionMaxRecipients = maxRecipients
+        }, cancellationToken);
     }
 
     private static double? ReadCoordinate(Entity entity, string attributeName)
@@ -311,6 +370,8 @@ public sealed class CampaignNotificationsRepository : ICampaignNotificationsRepo
             if (!request.Audience.Equals("all", StringComparison.OrdinalIgnoreCase))
                 throw new ArgumentException("Promotion campaigns must use Audience='all'; the radius resolver defines the complete audience.");
             requested = ResolvePromotionRecipients(request.PromotionProviderContactId.Value, request.PromotionRadiusKm.Value);
+            if (request.PromotionMaxRecipients.HasValue)
+                requested = requested.Take(Math.Max(1, request.PromotionMaxRecipients.Value));
         }
         else if (request.Audience.Equals("contact", StringComparison.OrdinalIgnoreCase))
         {
