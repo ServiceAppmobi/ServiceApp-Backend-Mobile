@@ -10,6 +10,7 @@ public interface ICampaignNotificationsRepository
 {
     NotificationInboxResponse GetInbox(Guid contactId, int page, int pageSize);
     bool MarkRead(Guid notificationId, Guid contactId);
+    int CountPromotionRecipients(Guid providerContactId, double radiusKm);
     Task<NotificationCampaignResult> CreateCampaignAsync(CreateNotificationCampaignRequest request, CancellationToken cancellationToken = default);
 }
 
@@ -183,6 +184,119 @@ public sealed class CampaignNotificationsRepository : ICampaignNotificationsRepo
             PushAccepted = pushAccepted,
             PushFailed = pushFailed
         };
+    }
+
+    public int CountPromotionRecipients(Guid providerContactId, double radiusKm)
+    {
+        if (providerContactId == Guid.Empty || !double.IsFinite(radiusKm) || radiusKm < 1d || radiusKm > 20015.1d)
+            throw new ArgumentOutOfRangeException(nameof(radiusKm), "Promotion radius must be between 1 and 20015.1 km.");
+
+        var service = _crmFactory.CreateOrganizationService();
+        Entity provider;
+        try
+        {
+            provider = service.Retrieve("contact", providerContactId, new ColumnSet("new_latgeo", "new_lnggeo"));
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Unable to load promotion provider location for contact {ContactId}", providerContactId);
+            return 0;
+        }
+
+        var originLat = ReadCoordinate(provider, "new_latgeo");
+        var originLng = ReadCoordinate(provider, "new_lnggeo");
+        if (!IsValidCoordinate(originLat, originLng)) return 0;
+
+        // Count only real ServiceApp accounts with an active registered mobile
+        // device and usable CRM coordinates. This excludes unregistered CRM leads.
+        // Query all pages: Dataverse's default first page is not the full audience.
+        var devicesQuery = new QueryExpression("new_urzadzenia")
+        {
+            ColumnSet = new ColumnSet("new_kontakt", "new_handle"),
+            PageInfo = new PagingInfo { PageNumber = 1, Count = 5000, ReturnTotalRecordCount = false },
+            Criteria = new FilterExpression(LogicalOperator.And)
+        };
+        devicesQuery.Criteria.AddCondition("statuscode", ConditionOperator.Equal, ActiveDeviceStatus);
+        devicesQuery.Criteria.AddCondition("new_handle", ConditionOperator.NotNull);
+        var contactLink = devicesQuery.AddLink("contact", "new_kontakt", "contactid", JoinOperator.Inner);
+        contactLink.EntityAlias = "audienceContact";
+        contactLink.Columns = new ColumnSet("new_latgeo", "new_lnggeo");
+        contactLink.LinkCriteria.AddCondition("new_latgeo", ConditionOperator.NotNull);
+        contactLink.LinkCriteria.AddCondition("new_lnggeo", ConditionOperator.NotNull);
+
+        var eligibleContacts = new HashSet<Guid>();
+        var originLatitude = originLat!.Value;
+        var originLongitude = originLng!.Value;
+        while (true)
+        {
+            var page = service.RetrieveMultiple(devicesQuery);
+            foreach (var device in page.Entities)
+            {
+                var contactId = device.GetAttributeValue<EntityReference>("new_kontakt")?.Id ?? Guid.Empty;
+                if (contactId == Guid.Empty || contactId == providerContactId || eligibleContacts.Contains(contactId))
+                    continue;
+
+                var latitude = ReadAliasedCoordinate(device, "audienceContact.new_latgeo");
+                var longitude = ReadAliasedCoordinate(device, "audienceContact.new_lnggeo");
+                if (!IsValidCoordinate(latitude, longitude)) continue;
+
+                var distance = DistanceKm(originLatitude, originLongitude, latitude!.Value, longitude!.Value);
+                if (distance <= radiusKm) eligibleContacts.Add(contactId);
+            }
+
+            if (!page.MoreRecords) break;
+            devicesQuery.PageInfo.PageNumber++;
+            devicesQuery.PageInfo.PagingCookie = page.PagingCookie;
+        }
+
+        return eligibleContacts.Count;
+    }
+
+    private static double? ReadCoordinate(Entity entity, string attributeName)
+    {
+        if (!entity.Attributes.TryGetValue(attributeName, out var raw) || raw == null) return null;
+        if (raw is double d) return d;
+        if (raw is decimal m) return (double)m;
+        if (raw is int i) return i;
+        if (raw is long l) return l;
+        var text = Convert.ToString(raw, System.Globalization.CultureInfo.InvariantCulture)?.Trim();
+        if (string.IsNullOrWhiteSpace(text)) return null;
+        text = text.Replace(',', '.');
+        return double.TryParse(text, System.Globalization.NumberStyles.Float,
+            System.Globalization.CultureInfo.InvariantCulture, out var value) ? value : null;
+    }
+
+    private static double? ReadAliasedCoordinate(Entity entity, string attributeName)
+    {
+        var value = entity.GetAttributeValue<AliasedValue>(attributeName)?.Value;
+        if (value == null) return null;
+        if (value is double d) return d;
+        if (value is decimal m) return (double)m;
+        if (value is int i) return i;
+        if (value is long l) return l;
+        var text = Convert.ToString(value, System.Globalization.CultureInfo.InvariantCulture)?.Trim();
+        if (string.IsNullOrWhiteSpace(text)) return null;
+        text = text.Replace(',', '.');
+        return double.TryParse(text, System.Globalization.NumberStyles.Float,
+            System.Globalization.CultureInfo.InvariantCulture, out var parsed) ? parsed : null;
+    }
+
+    private static bool IsValidCoordinate(double? latitude, double? longitude) =>
+        latitude.HasValue && longitude.HasValue
+        && double.IsFinite(latitude.Value) && double.IsFinite(longitude.Value)
+        && latitude.Value >= -90d && latitude.Value <= 90d
+        && longitude.Value >= -180d && longitude.Value <= 180d;
+
+    private static double DistanceKm(double latitude1, double longitude1, double latitude2, double longitude2)
+    {
+        const double earthRadiusKm = 6371.0088d;
+        var lat1 = latitude1 * Math.PI / 180d;
+        var lat2 = latitude2 * Math.PI / 180d;
+        var deltaLat = (latitude2 - latitude1) * Math.PI / 180d;
+        var deltaLng = (longitude2 - longitude1) * Math.PI / 180d;
+        var a = Math.Pow(Math.Sin(deltaLat / 2d), 2d)
+            + Math.Cos(lat1) * Math.Cos(lat2) * Math.Pow(Math.Sin(deltaLng / 2d), 2d);
+        return earthRadiusKm * 2d * Math.Atan2(Math.Sqrt(a), Math.Sqrt(1d - a));
     }
 
     private List<Guid> ResolveTargets(IOrganizationService service, CreateNotificationCampaignRequest request)
