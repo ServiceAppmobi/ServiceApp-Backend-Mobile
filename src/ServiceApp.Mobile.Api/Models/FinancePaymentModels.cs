@@ -35,6 +35,19 @@ public class SendServicePromotionRequest
     public string Currency { get; set; } = "eur";
 }
 
+public class PromotionQuoteRequest
+{
+    public int? RecipientCount { get; set; }
+    public double? RadiusKm { get; set; }
+    public Guid? ServiceTypeId { get; set; }
+}
+
+public class PromotionPaymentVerifyRequest
+{
+    public string PromotionId { get; set; }
+    public string PaymentIntentId { get; set; }
+}
+
 public class BraintreePaymentRequest
 {
     public string Nonce { get; set; }
