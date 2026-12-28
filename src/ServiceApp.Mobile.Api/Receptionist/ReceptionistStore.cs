@@ -3,6 +3,7 @@ using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Configuration;
 using System.Data;
+using System.IO;
 using Microsoft.Data.SqlClient;
 using System.Linq;
 using Newtonsoft.Json;
@@ -44,121 +45,236 @@ namespace RoyalApps.Areas.api.Receptionist
         private readonly ConcurrentDictionary<string, List<ReceptionistBookingDto>> _memBookings =
             new ConcurrentDictionary<string, List<ReceptionistBookingDto>>(StringComparer.OrdinalIgnoreCase);
 
-        // Authoritative catalog: the 42 EXISTING live Stripe monthly Prices
-        // (14 regions x starter/pro/scale, 100/300/800 minutes), embedded as
-        // constants. Price IDs are not secret. App plan Id "business" is the
-        // Stripe "Scale" tier. LATAM_USD prices are the Stripe products named
-        // "Central America & Caribbean" and are also used, in USD, for the
-        // South-American countries without their own price (AR BO EC PY VE).
-        private static ReceptionistPlanDto Plan(string region, string tier, string name, int minutes,
-            string priceId, string currency, long amountMinor, decimal amount)
+        // Authoritative catalog: per-country Stripe monthly Prices embedded
+        // as a JSON resource (Receptionist/receptionist-plans.json). The
+        // catalog was regenerated from the live Stripe account after the
+        // regional products (EU_WEST/EU_EAST/WORLD_MID/...) were replaced by
+        // per-country products: every supported country has its own
+        // starter/pro/scale prices (100/300/800 minutes). Price IDs are not
+        // secret. App plan Id "business" is the Stripe "scale" tier.
+        private const string CatalogFallbackCountry = "US";
+
+        private static readonly List<ReceptionistPlanDto> Catalog = LoadCatalog();
+
+        private static readonly Dictionary<string, List<ReceptionistPlanDto>> PlansByCountry =
+            Catalog.GroupBy(p => p.Country ?? string.Empty, StringComparer.OrdinalIgnoreCase)
+                   .ToDictionary(g => g.Key, g => g.ToList(), StringComparer.OrdinalIgnoreCase);
+
+        public static readonly List<ReceptionistPlanDto> Plans = Catalog;
+
+        private static List<ReceptionistPlanDto> LoadCatalog()
         {
-            return new ReceptionistPlanDto
+            var asm = typeof(ReceptionistStore).Assembly;
+            var resourceName = asm.GetManifestResourceNames()
+                .FirstOrDefault(n => n.EndsWith("receptionist-plans.json", StringComparison.OrdinalIgnoreCase));
+            if (resourceName == null)
+                throw new InvalidOperationException("Embedded receptionist-plans.json resource is missing.");
+            using (var stream = asm.GetManifestResourceStream(resourceName))
+            using (var reader = new StreamReader(stream))
             {
-                Id = tier == "scale" ? "business" : tier,
-                Name = name,
-                Tier = tier,
-                // Legacy field: only meaningful for BR; 0 elsewhere so old
-                // clients never display a foreign amount as BRL.
-                PriceBrl = region == "BR" ? (int)amount : 0,
-                Minutes = minutes,
-                StripePriceId = priceId,
-                Interval = "month",
-                Country = region.Length == 2 ? region : null,
-                Region = region,
-                Currency = currency,
-                Amount = amount,
-                AmountMinor = amountMinor,
-                Languages = LanguagesForRegion(region)
-            };
+                return JsonConvert.DeserializeObject<List<ReceptionistPlanDto>>(reader.ReadToEnd())
+                       ?? new List<ReceptionistPlanDto>();
+            }
         }
 
-        public static readonly List<ReceptionistPlanDto> Plans = new List<ReceptionistPlanDto>
-        {
-            Plan("BR", "starter", "Starter", 100, "price_1UjolIJfsGTuLiItSPrghggm", "brl", 9700L, 97m),
-            Plan("BR", "pro", "Pro", 300, "price_1UjolJJfsGTuLiItEd0EgcGK", "brl", 19700L, 197m),
-            Plan("BR", "scale", "Business", 800, "price_1UjolKJfsGTuLiIttHNspO5l", "brl", 39700L, 397m),
-            Plan("CA", "starter", "Starter", 100, "price_1UkZ2oJfsGTuLiItgpsbOJz7", "cad", 6900L, 69m),
-            Plan("CA", "pro", "Pro", 300, "price_1UkZ2oJfsGTuLiIthLoWMpGZ", "cad", 13900L, 139m),
-            Plan("CA", "scale", "Business", 800, "price_1UkZ2pJfsGTuLiItj40hWWd2", "cad", 26900L, 269m),
-            Plan("CL", "starter", "Starter", 100, "price_1UkZ3zJfsGTuLiIt1PTBfohc", "clp", 24900L, 24900m),
-            Plan("CL", "pro", "Pro", 300, "price_1UkZ40JfsGTuLiItaluliUAX", "clp", 49900L, 49900m),
-            Plan("CL", "scale", "Business", 800, "price_1UkZ41JfsGTuLiIttD5GBJgn", "clp", 99900L, 99900m),
-            Plan("CO", "starter", "Starter", 100, "price_1UkZ43JfsGTuLiIth2wsmYJ1", "cop", 7990000L, 79900m),
-            Plan("CO", "pro", "Pro", 300, "price_1UkZ44JfsGTuLiIt28x1ct1p", "cop", 15990000L, 159900m),
-            Plan("CO", "scale", "Business", 800, "price_1UkZ44JfsGTuLiItpmXY1z55", "cop", 31990000L, 319900m),
-            Plan("EU_EAST", "starter", "Starter", 100, "price_1UkZ5JJfsGTuLiItOtKbWgN9", "eur", 1900L, 19m),
-            Plan("EU_EAST", "pro", "Pro", 300, "price_1UkZ5JJfsGTuLiItcjmbBH5a", "eur", 3900L, 39m),
-            Plan("EU_EAST", "scale", "Business", 800, "price_1UkZ5KJfsGTuLiIt1JBNzYQr", "eur", 7900L, 79m),
-            Plan("EU_WEST", "starter", "Starter", 100, "price_1UkZ49JfsGTuLiItALDaj4cb", "eur", 2900L, 29m),
-            Plan("EU_WEST", "pro", "Pro", 300, "price_1UkZ49JfsGTuLiItPqBupzPD", "eur", 5900L, 59m),
-            Plan("EU_WEST", "scale", "Business", 800, "price_1UkZ4AJfsGTuLiItH1VWzToV", "eur", 11900L, 119m),
-            Plan("GB", "starter", "Starter", 100, "price_1UkZ4BJfsGTuLiIt2E6Evhkk", "gbp", 2900L, 29m),
-            Plan("GB", "pro", "Pro", 300, "price_1UkZ5IJfsGTuLiIt8uUYlRoy", "gbp", 5900L, 59m),
-            Plan("GB", "scale", "Business", 800, "price_1UkZ5IJfsGTuLiItwtte07WJ", "gbp", 11900L, 119m),
-            Plan("LATAM_USD", "starter", "Starter", 100, "price_1UkZ3xJfsGTuLiItE77sT8xt", "usd", 2900L, 29m),
-            Plan("LATAM_USD", "pro", "Pro", 300, "price_1UkZ3yJfsGTuLiItEaAopHnH", "usd", 5900L, 59m),
-            Plan("LATAM_USD", "scale", "Business", 800, "price_1UkZ3zJfsGTuLiItm0yKapEH", "usd", 11900L, 119m),
-            Plan("MX", "starter", "Starter", 100, "price_1UkZ2qJfsGTuLiIt5bsiMhIf", "mxn", 49900L, 499m),
-            Plan("MX", "pro", "Pro", 300, "price_1UkZ2qJfsGTuLiItBDb5C9l6", "mxn", 99900L, 999m),
-            Plan("MX", "scale", "Business", 800, "price_1UkZ2rJfsGTuLiItaApuCbSu", "mxn", 199900L, 1999m),
-            Plan("PE", "starter", "Starter", 100, "price_1UkZ45JfsGTuLiItXM47jxxy", "pen", 6900L, 69m),
-            Plan("PE", "pro", "Pro", 300, "price_1UkZ46JfsGTuLiItDjrNuJuK", "pen", 13900L, 139m),
-            Plan("PE", "scale", "Business", 800, "price_1UkZ46JfsGTuLiIt15yhx5qJ", "pen", 27900L, 279m),
-            Plan("PL", "starter", "Starter", 100, "price_1UkZ47JfsGTuLiItYql4CUPf", "pln", 9900L, 99m),
-            Plan("PL", "pro", "Pro", 300, "price_1UkZ47JfsGTuLiIttMi1QE8v", "pln", 19900L, 199m),
-            Plan("PL", "scale", "Business", 800, "price_1UkZ48JfsGTuLiItiGQ5vgmV", "pln", 39900L, 399m),
-            Plan("US", "starter", "Starter", 100, "price_1UkZ2mJfsGTuLiItq3K5gvPy", "usd", 4900L, 49m),
-            Plan("US", "pro", "Pro", 300, "price_1UkZ2nJfsGTuLiIts1Kmhckk", "usd", 9900L, 99m),
-            Plan("US", "scale", "Business", 800, "price_1UkZ2nJfsGTuLiIt5FNNmgv0", "usd", 19900L, 199m),
-            Plan("UY", "starter", "Starter", 100, "price_1UkZ41JfsGTuLiItlZXI54zz", "uyu", 99000L, 990m),
-            Plan("UY", "pro", "Pro", 300, "price_1UkZ42JfsGTuLiIt6WVUCb3L", "uyu", 199000L, 1990m),
-            Plan("UY", "scale", "Business", 800, "price_1UkZ42JfsGTuLiItMetJWPCw", "uyu", 399000L, 3990m),
-            Plan("WORLD_MID", "starter", "Starter", 100, "price_1UkZ5LJfsGTuLiItvh7ju48M", "usd", 1900L, 19m),
-            Plan("WORLD_MID", "pro", "Pro", 300, "price_1UkZ5LJfsGTuLiItY5a808az", "usd", 3900L, 39m),
-            Plan("WORLD_MID", "scale", "Business", 800, "price_1UkZ5MJfsGTuLiItb6CwaL9o", "usd", 7900L, 79m),
-        };
-
-        // Country -> pricing region. Specific-country regions: BR CA CL CO GB
-        // MX PE PL US UY. PL is specific and therefore NOT in EU_EAST.
-        // LATAM_USD: Central America & Caribbean (BZ CR CU DO GT HN HT JM NI
-        // PA PR SV TT BS BB) plus AR BO EC PY VE, billed in USD because they
-        // have no own-currency Stripe price. WORLD_MID is the fallback for
-        // every other ISO country.
-        private static readonly HashSet<string> SpecificRegions = new HashSet<string>
-            { "BR", "CA", "CL", "CO", "GB", "MX", "PE", "PL", "US", "UY" };
-        private static readonly HashSet<string> EuWestCountries = new HashSet<string>
-            { "AT", "BE", "DE", "ES", "FI", "FR", "GR", "IE", "IT", "LU", "MT", "NL", "PT", "CY" };
-        private static readonly HashSet<string> EuEastCountries = new HashSet<string>
-            { "AL", "BA", "BG", "BY", "CZ", "EE", "HR", "HU", "LT", "LV", "MD", "ME", "MK", "RO", "RS", "SI", "SK", "UA" };
-        private static readonly HashSet<string> LatamUsdCountries = new HashSet<string>
-            { "BZ", "CR", "CU", "DO", "GT", "HN", "HT", "JM", "NI", "PA", "PR", "SV", "TT", "BS", "BB",
-              "AR", "BO", "EC", "PY", "VE" };
-
-        // ISO 3166-1 alpha-3 -> alpha-2 for every country that maps to a
-        // specific/regional price list, so e.g. country=BRA prices as BR
-        // instead of falling through to WORLD_MID labelled as BR.
+        // ISO 3166-1 alpha-3 -> alpha-2 for every country in the catalog, so
+        // e.g. country=BRA prices as BR instead of silently falling back.
         private static readonly Dictionary<string, string> Alpha3ToAlpha2 =
             new Dictionary<string, string>
             {
-                { "BRA", "BR" }, { "CAN", "CA" }, { "CHL", "CL" }, { "COL", "CO" },
-                { "GBR", "GB" }, { "MEX", "MX" }, { "PER", "PE" }, { "POL", "PL" },
-                { "USA", "US" }, { "URY", "UY" },
-                { "AUT", "AT" }, { "BEL", "BE" }, { "DEU", "DE" }, { "ESP", "ES" },
-                { "FIN", "FI" }, { "FRA", "FR" }, { "GRC", "GR" }, { "IRL", "IE" },
-                { "ITA", "IT" }, { "LUX", "LU" }, { "MLT", "MT" }, { "NLD", "NL" },
-                { "PRT", "PT" }, { "CYP", "CY" },
-                { "ALB", "AL" }, { "BIH", "BA" }, { "BGR", "BG" }, { "BLR", "BY" },
-                { "CZE", "CZ" }, { "EST", "EE" }, { "HRV", "HR" }, { "HUN", "HU" },
-                { "LTU", "LT" }, { "LVA", "LV" }, { "MDA", "MD" }, { "MNE", "ME" },
-                { "MKD", "MK" }, { "ROU", "RO" }, { "SRB", "RS" }, { "SVN", "SI" },
-                { "SVK", "SK" }, { "UKR", "UA" },
-                { "BLZ", "BZ" }, { "CRI", "CR" }, { "CUB", "CU" }, { "DOM", "DO" },
-                { "GTM", "GT" }, { "HND", "HN" }, { "HTI", "HT" }, { "JAM", "JM" },
-                { "NIC", "NI" }, { "PAN", "PA" }, { "PRI", "PR" }, { "SLV", "SV" },
-                { "TTO", "TT" }, { "BHS", "BS" }, { "BRB", "BB" },
-                { "ARG", "AR" }, { "BOL", "BO" }, { "ECU", "EC" }, { "PRY", "PY" },
+                { "AND", "AD" },
+                { "ARE", "AE" },
+                { "AFG", "AF" },
+                { "ATG", "AG" },
+                { "ALB", "AL" },
+                { "ARM", "AM" },
+                { "AGO", "AO" },
+                { "ARG", "AR" },
+                { "AUT", "AT" },
+                { "AUS", "AU" },
+                { "AZE", "AZ" },
+                { "BIH", "BA" },
+                { "BRB", "BB" },
+                { "BGD", "BD" },
+                { "BEL", "BE" },
+                { "BFA", "BF" },
+                { "BGR", "BG" },
+                { "BHR", "BH" },
+                { "BDI", "BI" },
+                { "BEN", "BJ" },
+                { "BRN", "BN" },
+                { "BOL", "BO" },
+                { "BRA", "BR" },
+                { "BHS", "BS" },
+                { "BTN", "BT" },
+                { "BWA", "BW" },
+                { "BLR", "BY" },
+                { "BLZ", "BZ" },
+                { "CAN", "CA" },
+                { "COD", "CD" },
+                { "CAF", "CF" },
+                { "COG", "CG" },
+                { "CHE", "CH" },
+                { "CIV", "CI" },
+                { "CHL", "CL" },
+                { "CMR", "CM" },
+                { "CHN", "CN" },
+                { "COL", "CO" },
+                { "CRI", "CR" },
+                { "CPV", "CV" },
+                { "CYP", "CY" },
+                { "CZE", "CZ" },
+                { "DEU", "DE" },
+                { "DJI", "DJ" },
+                { "DNK", "DK" },
+                { "DMA", "DM" },
+                { "DOM", "DO" },
+                { "DZA", "DZ" },
+                { "ECU", "EC" },
+                { "EST", "EE" },
+                { "EGY", "EG" },
+                { "ERI", "ER" },
+                { "ESP", "ES" },
+                { "ETH", "ET" },
+                { "FIN", "FI" },
+                { "FJI", "FJ" },
+                { "FSM", "FM" },
+                { "FRA", "FR" },
+                { "GAB", "GA" },
+                { "GBR", "GB" },
+                { "GRD", "GD" },
+                { "GEO", "GE" },
+                { "GHA", "GH" },
+                { "GMB", "GM" },
+                { "GIN", "GN" },
+                { "GNQ", "GQ" },
+                { "GRC", "GR" },
+                { "GTM", "GT" },
+                { "GNB", "GW" },
+                { "GUY", "GY" },
+                { "HND", "HN" },
+                { "HRV", "HR" },
+                { "HTI", "HT" },
+                { "HUN", "HU" },
+                { "IDN", "ID" },
+                { "IRL", "IE" },
+                { "ISR", "IL" },
+                { "IND", "IN" },
+                { "IRQ", "IQ" },
+                { "ISL", "IS" },
+                { "ITA", "IT" },
+                { "JAM", "JM" },
+                { "JOR", "JO" },
+                { "JPN", "JP" },
+                { "KEN", "KE" },
+                { "KGZ", "KG" },
+                { "KHM", "KH" },
+                { "KIR", "KI" },
+                { "COM", "KM" },
+                { "KNA", "KN" },
+                { "KOR", "KR" },
+                { "KWT", "KW" },
+                { "KAZ", "KZ" },
+                { "LAO", "LA" },
+                { "LBN", "LB" },
+                { "LCA", "LC" },
+                { "LIE", "LI" },
+                { "LKA", "LK" },
+                { "LBR", "LR" },
+                { "LSO", "LS" },
+                { "LTU", "LT" },
+                { "LUX", "LU" },
+                { "LVA", "LV" },
+                { "LBY", "LY" },
+                { "MAR", "MA" },
+                { "MCO", "MC" },
+                { "MDA", "MD" },
+                { "MNE", "ME" },
+                { "MDG", "MG" },
+                { "MHL", "MH" },
+                { "MKD", "MK" },
+                { "MLI", "ML" },
+                { "MMR", "MM" },
+                { "MNG", "MN" },
+                { "MRT", "MR" },
+                { "MLT", "MT" },
+                { "MUS", "MU" },
+                { "MDV", "MV" },
+                { "MWI", "MW" },
+                { "MEX", "MX" },
+                { "MYS", "MY" },
+                { "MOZ", "MZ" },
+                { "NAM", "NA" },
+                { "NER", "NE" },
+                { "NGA", "NG" },
+                { "NIC", "NI" },
+                { "NLD", "NL" },
+                { "NOR", "NO" },
+                { "NPL", "NP" },
+                { "NRU", "NR" },
+                { "NZL", "NZ" },
+                { "OMN", "OM" },
+                { "PAN", "PA" },
+                { "PER", "PE" },
+                { "PNG", "PG" },
+                { "PHL", "PH" },
+                { "PAK", "PK" },
+                { "POL", "PL" },
+                { "PSE", "PS" },
+                { "PRT", "PT" },
+                { "PLW", "PW" },
+                { "PRY", "PY" },
+                { "QAT", "QA" },
+                { "ROU", "RO" },
+                { "SRB", "RS" },
+                { "RUS", "RU" },
+                { "RWA", "RW" },
+                { "SAU", "SA" },
+                { "SLB", "SB" },
+                { "SYC", "SC" },
+                { "SDN", "SD" },
+                { "SWE", "SE" },
+                { "SGP", "SG" },
+                { "SVN", "SI" },
+                { "SVK", "SK" },
+                { "SLE", "SL" },
+                { "SMR", "SM" },
+                { "SEN", "SN" },
+                { "SOM", "SO" },
+                { "SUR", "SR" },
+                { "SSD", "SS" },
+                { "STP", "ST" },
+                { "SLV", "SV" },
+                { "SYR", "SY" },
+                { "SWZ", "SZ" },
+                { "TCD", "TD" },
+                { "TGO", "TG" },
+                { "THA", "TH" },
+                { "TJK", "TJ" },
+                { "TLS", "TL" },
+                { "TKM", "TM" },
+                { "TUN", "TN" },
+                { "TUR", "TR" },
+                { "TTO", "TT" },
+                { "TUV", "TV" },
+                { "TWN", "TW" },
+                { "TZA", "TZ" },
+                { "UKR", "UA" },
+                { "UGA", "UG" },
+                { "USA", "US" },
+                { "URY", "UY" },
+                { "UZB", "UZ" },
+                { "VAT", "VA" },
+                { "VCT", "VC" },
                 { "VEN", "VE" },
+                { "VNM", "VN" },
+                { "VUT", "VU" },
+                { "WSM", "WS" },
+                { "XKX", "XK" },
+                { "YEM", "YE" },
+                { "ZAF", "ZA" },
+                { "ZMB", "ZM" },
+                { "ZWE", "ZW" },
             };
 
         public static string NormalizeCountry(string country)
@@ -171,64 +287,31 @@ namespace RoyalApps.Areas.api.Receptionist
             return null;
         }
 
-        public static string RegionForCountry(string country)
-        {
-            // No country supplied: BR, for back-compat with existing clients.
-            if (string.IsNullOrWhiteSpace(country)) return "BR";
-            var c = NormalizeCountry(country);
-            if (c == null) return "WORLD_MID";
-            if (SpecificRegions.Contains(c)) return c;
-            if (EuWestCountries.Contains(c)) return "EU_WEST";
-            if (EuEastCountries.Contains(c)) return "EU_EAST";
-            if (LatamUsdCountries.Contains(c)) return "LATAM_USD";
-            return "WORLD_MID";
-        }
-
-        public static List<string> LanguagesForRegion(string region)
-        {
-            switch ((region ?? "").ToUpperInvariant())
-            {
-                case "BR": return new List<string> { "pt" };
-                case "CA": return new List<string> { "en", "fr" };
-                case "CL":
-                case "CO":
-                case "MX":
-                case "PE":
-                case "UY":
-                case "LATAM_USD": return new List<string> { "es" };
-                case "PL": return new List<string> { "pl" };
-                case "GB": return new List<string> { "en" };
-                case "US": return new List<string> { "en", "es" };
-                case "EU_WEST": return new List<string> { "en", "de", "fr", "es", "it", "nl", "pt" };
-                case "EU_EAST": return new List<string> { "en", "pl", "de" };
-                default: return new List<string> { "en" }; // WORLD_MID
-            }
-        }
-
-        private static ReceptionistPlanDto CloneForCountry(ReceptionistPlanDto p, string country)
+        private static ReceptionistPlanDto CloneForCountry(ReceptionistPlanDto p, string country, string region)
         {
             return new ReceptionistPlanDto
             {
                 Id = p.Id, Name = p.Name, Tier = p.Tier, PriceBrl = p.PriceBrl,
                 Minutes = p.Minutes, StripePriceId = p.StripePriceId, Interval = p.Interval,
-                Country = country, Region = p.Region, Currency = p.Currency,
+                Country = country, Region = region, Currency = p.Currency,
                 Amount = p.Amount, AmountMinor = p.AmountMinor,
-                Languages = new List<string>(p.Languages)
+                Languages = p.Languages == null ? new List<string> { "en" } : new List<string>(p.Languages)
             };
         }
 
-        // Plans for a country (default BR for back-compat). Returns clones so
-        // per-request Country never mutates the shared catalog.
+        // Plans for a country (default BR for back-compat). Countries without
+        // their own Stripe prices fall back to the US catalog. Returns clones
+        // so per-request Country never mutates the shared catalog.
         public static List<ReceptionistPlanDto> PlansForCountry(string country)
         {
-            var region = RegionForCountry(country);
-            // Label with the normalized country; only default to BR when no
-            // country was supplied at all (back-compat), never for an
-            // unrecognized supplied country.
-            var c = NormalizeCountry(country)
-                ?? (string.IsNullOrWhiteSpace(country) ? "BR" : country.Trim().ToUpperInvariant());
-            return Plans.Where(p => p.Region == region)
-                        .Select(p => CloneForCountry(p, c)).ToList();
+            var c = NormalizeCountry(country);
+            var catalogCountry = string.IsNullOrWhiteSpace(country) ? "BR"
+                : c != null && PlansByCountry.ContainsKey(c) ? c : CatalogFallbackCountry;
+            var label = c ?? (string.IsNullOrWhiteSpace(country) ? "BR" : country.Trim().ToUpperInvariant());
+            var plans = PlansByCountry.TryGetValue(catalogCountry, out var list) && list.Count > 0
+                ? list
+                : PlansByCountry[CatalogFallbackCountry];
+            return plans.Select(p => CloneForCountry(p, label, catalogCountry)).ToList();
         }
 
         public static ReceptionistPlanDto FindPlan(string planId, string country)
@@ -242,8 +325,7 @@ namespace RoyalApps.Areas.api.Receptionist
         public static ReceptionistPlanDto FindPlanByPriceId(string priceId)
         {
             if (string.IsNullOrWhiteSpace(priceId)) return null;
-            var plan = Plans.FirstOrDefault(p => string.Equals(p.StripePriceId, priceId, StringComparison.Ordinal));
-            return plan == null ? null : CloneForCountry(plan, plan.Country);
+            return Plans.FirstOrDefault(p => string.Equals(p.StripePriceId, priceId, StringComparison.Ordinal));
         }
 
         public static readonly List<ReceptionistVoiceOptionDto> CuratedVoices = new List<ReceptionistVoiceOptionDto>

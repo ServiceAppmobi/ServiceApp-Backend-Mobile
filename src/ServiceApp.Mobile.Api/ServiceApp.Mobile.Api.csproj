@@ -11,6 +11,10 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <EmbeddedResource Include="Receptionist\receptionist-plans.json" />
+  </ItemGroup>
+
+  <ItemGroup>
     <PackageReference Include="AutoMapper" Version="13.0.1" />
     <PackageReference Include="Braintree" Version="5.30.0" />
     <PackageReference Include="Dapper" Version="2.1.66" />
