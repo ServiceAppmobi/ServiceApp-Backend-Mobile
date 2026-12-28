@@ -26,9 +26,21 @@ public class ReceptionistController : ApiControllerBase
     private string GetStripePublishableKey()
     {
         var cfg = HttpContext.RequestServices.GetRequiredService<IConfiguration>();
-        return cfg["AppSettings:StripePublishableKey"]
-            ?? Environment.GetEnvironmentVariable("AppSettings__StripePublishableKey")
-            ?? Environment.GetEnvironmentVariable("STRIPE_PUBLISHABLE_KEY")
+        // Accept the same established key names used by the mobile Presupuesto payment flow.
+        // Prefer the configured ServiceApp account key; never fall back to an app-bundled key.
+        var candidates = new[]
+        {
+            cfg["AppSettings:Stripe_Publishable_Key"],
+            cfg["AppSettings:StripePublishableKey"],
+            cfg["Stripe_Publishable_Key"],
+            cfg["StripePublishableKey"],
+            Environment.GetEnvironmentVariable("AppSettings__Stripe_Publishable_Key"),
+            Environment.GetEnvironmentVariable("AppSettings__StripePublishableKey"),
+            Environment.GetEnvironmentVariable("Stripe_Publishable_Key"),
+            Environment.GetEnvironmentVariable("StripePublishableKey"),
+            Environment.GetEnvironmentVariable("STRIPE_PUBLISHABLE_KEY")
+        };
+        return candidates.FirstOrDefault(value => !string.IsNullOrWhiteSpace(value))?.Trim()
             ?? string.Empty;
     }
 
