@@ -212,43 +212,42 @@ public sealed class CampaignNotificationsRepository : ICampaignNotificationsRepo
         var originLng = ReadCoordinate(provider, "new_lnggeo");
         if (!IsValidCoordinate(originLat, originLng)) return new List<Guid>();
 
-        var devicesQuery = new QueryExpression("new_urzadzenia")
+        // Legacy parity (ServiceApiRepository.GetPromotionRecipients): the audience is
+        // every registered contact with a known location inside the radius — including
+        // users who uninstalled the app. Campaign dispatch already creates an inbox
+        // record for every target and marks device-less contacts as "NoDevices" so the
+        // SMS fallback flow can reach them.
+        var contactsQuery = new QueryExpression("contact")
         {
-            ColumnSet = new ColumnSet("new_kontakt", "new_handle"),
+            ColumnSet = new ColumnSet("new_latgeo", "new_lnggeo"),
             PageInfo = new PagingInfo { PageNumber = 1, Count = 5000, ReturnTotalRecordCount = false },
             Criteria = new FilterExpression(LogicalOperator.And)
         };
-        devicesQuery.Criteria.AddCondition("statuscode", ConditionOperator.Equal, ActiveDeviceStatus);
-        devicesQuery.Criteria.AddCondition("new_handle", ConditionOperator.NotNull);
-        var contactLink = devicesQuery.AddLink("contact", "new_kontakt", "contactid", JoinOperator.Inner);
-        contactLink.EntityAlias = "audienceContact";
-        contactLink.Columns = new ColumnSet("new_latgeo", "new_lnggeo");
-        contactLink.LinkCriteria.AddCondition("new_latgeo", ConditionOperator.NotNull);
-        contactLink.LinkCriteria.AddCondition("new_lnggeo", ConditionOperator.NotNull);
+        contactsQuery.Criteria.AddCondition("new_latgeo", ConditionOperator.NotNull);
+        contactsQuery.Criteria.AddCondition("new_lnggeo", ConditionOperator.NotNull);
 
         var eligibleContacts = new HashSet<Guid>();
         var originLatitude = originLat!.Value;
         var originLongitude = originLng!.Value;
         while (true)
         {
-            var page = service.RetrieveMultiple(devicesQuery);
-            foreach (var device in page.Entities)
+            var page = service.RetrieveMultiple(contactsQuery);
+            foreach (var contact in page.Entities)
             {
-                var contactId = device.GetAttributeValue<EntityReference>("new_kontakt")?.Id ?? Guid.Empty;
-                if (contactId == Guid.Empty || contactId == providerContactId || eligibleContacts.Contains(contactId))
+                if (contact.Id == providerContactId || eligibleContacts.Contains(contact.Id))
                     continue;
 
-                var latitude = ReadAliasedCoordinate(device, "audienceContact.new_latgeo");
-                var longitude = ReadAliasedCoordinate(device, "audienceContact.new_lnggeo");
+                var latitude = ReadCoordinate(contact, "new_latgeo");
+                var longitude = ReadCoordinate(contact, "new_lnggeo");
                 if (!IsValidCoordinate(latitude, longitude)) continue;
 
                 var distance = DistanceKm(originLatitude, originLongitude, latitude!.Value, longitude!.Value);
-                if (distance <= radiusKm) eligibleContacts.Add(contactId);
+                if (distance <= radiusKm) eligibleContacts.Add(contact.Id);
             }
 
             if (!page.MoreRecords) break;
-            devicesQuery.PageInfo.PageNumber++;
-            devicesQuery.PageInfo.PagingCookie = page.PagingCookie;
+            contactsQuery.PageInfo.PageNumber++;
+            contactsQuery.PageInfo.PagingCookie = page.PagingCookie;
         }
 
         return eligibleContacts.ToList();
