@@ -1,6 +1,8 @@
 using System.Globalization;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Xrm.Sdk;
+using Microsoft.Xrm.Sdk.Messages;
+using Microsoft.Xrm.Sdk.Metadata;
 using Microsoft.Xrm.Sdk.Query;
 using RoyalApps.Areas.api.Models.AccountModel;
 using RoyalApps.Areas.api.Models.NotificationsModel;
@@ -62,7 +64,124 @@ public class AccountRepository : IAccountRepository
                 profile.AiReceptionist = false;
             }
         }
+
+        // Legacy parity: provider company profile and offered services
+        // (new_swiadczona_usuga -> subject, with topic translations). The
+        // Promote My Service wizard step 1 lists these providedServices.
+        var account = FindAccountByPrimaryContact(service, contactId);
+        if (account != null)
+        {
+            profile.CompanyName = account.GetAttributeValue<string>("name");
+            profile.Nip = account.GetAttributeValue<string>("new_nip");
+            profile.CompanyDescription = account.GetAttributeValue<string>("description");
+
+            var areaValue = account.GetAttributeValue<OptionSetValue>("new_obszardzialalnosci")?.Value;
+            if (areaValue.HasValue)
+            {
+                profile.CompanyBusinessAreaId = areaValue.Value.ToString();
+                profile.CompanyBusinessArea = GetOptionLabel(service, "account", "new_obszardzialalnosci", areaValue.Value);
+            }
+
+            var priceListRef = account.GetAttributeValue<EntityReference>("new_cennik");
+            if (priceListRef != null)
+            {
+                try
+                {
+                    profile.PriceList = service.Retrieve("pricelevel", priceListRef.Id, new ColumnSet("name"))
+                        .GetAttributeValue<string>("name");
+                }
+                catch { /* price list is optional display data */ }
+            }
+
+            profile.ProvidedServices = GetProvidedServices(service, account.Id, culture);
+        }
         return profile;
+    }
+
+    private static Entity FindAccountByPrimaryContact(IOrganizationService service, Guid contactId)
+    {
+        var query = new QueryExpression("account")
+        {
+            ColumnSet = new ColumnSet("name", "new_nip", "description", "new_obszardzialalnosci", "new_cennik"),
+            TopCount = 1,
+            Criteria = new FilterExpression
+            {
+                Conditions = { new ConditionExpression("primarycontactid", ConditionOperator.Equal, contactId) }
+            }
+        };
+        return service.RetrieveMultiple(query).Entities.FirstOrDefault();
+    }
+
+    private static string GetOptionLabel(IOrganizationService service, string entityName, string attributeName, int value)
+    {
+        try
+        {
+            var request = new RetrieveAttributeRequest
+            {
+                EntityLogicalName = entityName,
+                LogicalName = attributeName,
+                RetrieveAsIfPublished = true
+            };
+            var response = (RetrieveAttributeResponse)service.Execute(request);
+            var optionSet = ((EnumAttributeMetadata)response.AttributeMetadata).OptionSet;
+            return optionSet?.Options
+                .FirstOrDefault(o => o.Value == value)
+                ?.Label?.LocalizedLabels?.FirstOrDefault()?.Label;
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    private static List<ProvidedServiceModel> GetProvidedServices(IOrganizationService service, Guid accountId, CultureInfo culture)
+    {
+        var links = service.RetrieveMultiple(new QueryExpression("new_swiadczona_usuga")
+        {
+            ColumnSet = new ColumnSet("new_swiadczona_usluga"),
+            Criteria = new FilterExpression
+            {
+                Conditions = { new ConditionExpression("new_klient", ConditionOperator.Equal, accountId) }
+            },
+            TopCount = 1000
+        }).Entities;
+
+        var serviceIds = links
+            .Select(x => x.GetAttributeValue<EntityReference>("new_swiadczona_usluga")?.Id)
+            .Where(id => id.HasValue)
+            .Select(id => id.Value)
+            .Distinct()
+            .ToList();
+        if (serviceIds.Count == 0) return new List<ProvidedServiceModel>();
+
+        var subjects = service.RetrieveMultiple(new QueryExpression("subject")
+        {
+            ColumnSet = new ColumnSet("subjectid", "title"),
+            Criteria = new FilterExpression
+            {
+                Conditions =
+                {
+                    new ConditionExpression("subjectid", ConditionOperator.In,
+                        serviceIds.Cast<object>().ToArray())
+                }
+            }
+        }).Entities;
+
+        var titles = subjects.ToDictionary(s => s.Id, s => s.GetAttributeValue<string>("title") ?? string.Empty);
+        var translations = DictionariesRepository.GetSubjectTranslations(
+            service, DictionariesRepository.GetLanguageOptionValue(culture));
+
+        return serviceIds
+            .Where(titles.ContainsKey)
+            .Select(id => new ProvidedServiceModel
+            {
+                serviceId = id.ToString(),
+                name = translations.TryGetValue(id, out var translated) && !string.IsNullOrWhiteSpace(translated)
+                    ? translated
+                    : titles[id]
+            })
+            .OrderBy(x => x.name)
+            .ToList();
     }
 
     public UserProfileExtend GetUserDataByPhone(string phoneNumber)

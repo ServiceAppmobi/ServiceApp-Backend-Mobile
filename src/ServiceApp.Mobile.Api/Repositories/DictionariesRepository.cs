@@ -123,7 +123,7 @@ public class DictionariesRepository : IDictionariesRepository
         }).OrderBy(x => x.Name).ToList();
     }
 
-    private static Dictionary<Guid, string> GetSubjectTranslations(IOrganizationService service, int langCode)
+    internal static Dictionary<Guid, string> GetSubjectTranslations(IOrganizationService service, int langCode)
     {
         var query = new QueryExpression("new_tematy_tlumaczenia")
         {
