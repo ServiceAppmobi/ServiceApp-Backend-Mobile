@@ -316,6 +316,24 @@ public class ReceptionistController : ApiControllerBase
     [Route("/api/tenants/{tenantId}/billing/subscribe-native")]
     public async Task<IActionResult> SubscribeNative([FromRoute] string tenantId, [FromBody] ReceptionistCheckoutRequest req, CancellationToken ct)
     {
+        try
+        {
+            return await SubscribeNativeCore(tenantId, req, ct);
+        }
+        catch (Stripe.StripeException ex)
+        {
+            // Stripe errors (idempotency conflicts, declined params, API
+            // outages) must surface as a handled 502, never an HTTP 500.
+            return StatusCode(StatusCodes.Status502BadGateway, new
+            {
+                error = ex.StripeError?.Message ?? "Stripe request failed.",
+                code = ex.StripeError?.Code
+            });
+        }
+    }
+
+    private async Task<IActionResult> SubscribeNativeCore([FromRoute] string tenantId, [FromBody] ReceptionistCheckoutRequest req, CancellationToken ct)
+    {
         var tenant = ReceptionistStore.Instance.GetTenant(tenantId);
         if (tenant == null) return NotFound(new { error = "Tenant not found." });
 
@@ -424,10 +442,16 @@ public class ReceptionistController : ApiControllerBase
                         Expand = new List<string> { "latest_invoice.payment_intent", "items.data.price" }
                     }, cancellationToken: ct);
             }
-            catch (Stripe.StripeException)
+            catch (Stripe.StripeException ex) when (
+                string.Equals(ex.StripeError?.Code, "resource_missing", StringComparison.OrdinalIgnoreCase))
             {
-                // A stale local Stripe ID must not prevent a new valid subscription.
+                // The stored subscription ID does not exist in this Stripe
+                // account (legacy/cross-account record). Drop it so the
+                // create below starts clean instead of reusing a dead ID in
+                // every idempotency key and accumulating orphan subscriptions.
                 subscription = null;
+                tenant.StripeSubscriptionId = null;
+                ReceptionistStore.Instance.SaveTenant(tenant);
             }
         }
 
@@ -477,7 +501,7 @@ public class ReceptionistController : ApiControllerBase
                 Expand = new List<string> { "latest_invoice.payment_intent", "items.data.price" }
             }, new Stripe.RequestOptions
             {
-                IdempotencyKey = $"receptionist-plan-change:{tenantId}:{subscription.Id}:{plan.Id}"
+                IdempotencyKey = $"receptionist-plan-change:{tenantId}:{subscription.Id}:{plan.Id}:{plan.StripePriceId}"
             }, ct);
         }
         else if (subscription != null
@@ -529,7 +553,11 @@ public class ReceptionistController : ApiControllerBase
             };
             subscription = await subscriptionService.CreateAsync(createOptions, new Stripe.RequestOptions
             {
-                IdempotencyKey = $"receptionist-subscription:{tenantId}:{plan.Id}:{tenant.StripeSubscriptionId ?? "initial"}"
+                // The price ID is part of the key: tenants with a stale
+                // StripeSubscriptionId retry creates with different country
+                // prices, and reusing the old key made Stripe reject the
+                // request as an idempotency-parameter conflict (HTTP 500).
+                IdempotencyKey = $"receptionist-subscription:{tenantId}:{plan.Id}:{plan.StripePriceId}:{tenant.StripeSubscriptionId ?? "initial"}"
             }, ct);
         }
 
