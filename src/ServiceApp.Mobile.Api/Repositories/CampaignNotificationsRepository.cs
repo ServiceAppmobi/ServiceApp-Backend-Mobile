@@ -186,7 +186,12 @@ public sealed class CampaignNotificationsRepository : ICampaignNotificationsRepo
         };
     }
 
-    public int CountPromotionRecipients(Guid providerContactId, double radiusKm)
+    public int CountPromotionRecipients(Guid providerContactId, double radiusKm) =>
+        ResolvePromotionRecipients(providerContactId, radiusKm).Count;
+
+    // Single source of truth for Promote My Services audience selection.
+    // Both the preview count and the actual campaign dispatch call this resolver.
+    public List<Guid> ResolvePromotionRecipients(Guid providerContactId, double radiusKm)
     {
         if (providerContactId == Guid.Empty || !double.IsFinite(radiusKm) || radiusKm < 1d || radiusKm > 20015.1d)
             throw new ArgumentOutOfRangeException(nameof(radiusKm), "Promotion radius must be between 1 and 20015.1 km.");
@@ -200,16 +205,13 @@ public sealed class CampaignNotificationsRepository : ICampaignNotificationsRepo
         catch (Exception ex)
         {
             _logger.LogWarning(ex, "Unable to load promotion provider location for contact {ContactId}", providerContactId);
-            return 0;
+            return new List<Guid>();
         }
 
         var originLat = ReadCoordinate(provider, "new_latgeo");
         var originLng = ReadCoordinate(provider, "new_lnggeo");
-        if (!IsValidCoordinate(originLat, originLng)) return 0;
+        if (!IsValidCoordinate(originLat, originLng)) return new List<Guid>();
 
-        // Count only real ServiceApp accounts with an active registered mobile
-        // device and usable CRM coordinates. This excludes unregistered CRM leads.
-        // Query all pages: Dataverse's default first page is not the full audience.
         var devicesQuery = new QueryExpression("new_urzadzenia")
         {
             ColumnSet = new ColumnSet("new_kontakt", "new_handle"),
@@ -249,7 +251,7 @@ public sealed class CampaignNotificationsRepository : ICampaignNotificationsRepo
             devicesQuery.PageInfo.PagingCookie = page.PagingCookie;
         }
 
-        return eligibleContacts.Count;
+        return eligibleContacts.ToList();
     }
 
     private static double? ReadCoordinate(Entity entity, string attributeName)
@@ -302,7 +304,16 @@ public sealed class CampaignNotificationsRepository : ICampaignNotificationsRepo
     private List<Guid> ResolveTargets(IOrganizationService service, CreateNotificationCampaignRequest request)
     {
         IEnumerable<Guid> requested;
-        if (request.Audience.Equals("contact", StringComparison.OrdinalIgnoreCase))
+        var isPromotionAudience = request.PromotionProviderContactId.HasValue || request.PromotionRadiusKm.HasValue;
+        if (isPromotionAudience)
+        {
+            if (!request.PromotionProviderContactId.HasValue || !request.PromotionRadiusKm.HasValue)
+                throw new ArgumentException("PromotionProviderContactId and PromotionRadiusKm must be supplied together.");
+            if (!request.Audience.Equals("all", StringComparison.OrdinalIgnoreCase))
+                throw new ArgumentException("Promotion campaigns must use Audience='all'; the radius resolver defines the complete audience.");
+            requested = ResolvePromotionRecipients(request.PromotionProviderContactId.Value, request.PromotionRadiusKm.Value);
+        }
+        else if (request.Audience.Equals("contact", StringComparison.OrdinalIgnoreCase))
         {
             requested = new[] { request.ContactId!.Value };
         }
