@@ -24,6 +24,10 @@ public sealed class CreateNotificationCampaignRequest
     public Guid? ContactId { get; set; }
     public List<Guid> ContactIds { get; set; } = new();
 
+    // When supplied, campaign dispatch uses the same geographic audience resolver as the promotion preview.
+    public Guid? PromotionProviderContactId { get; set; }
+    public double? PromotionRadiusKm { get; set; }
+
     // all | Android | iOS
     public string Platform { get; set; } = "all";
 
