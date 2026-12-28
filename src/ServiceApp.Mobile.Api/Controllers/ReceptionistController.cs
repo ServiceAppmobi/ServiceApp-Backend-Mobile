@@ -369,6 +369,31 @@ public class ReceptionistController : ApiControllerBase
                 expectedAmountMinor = plan.AmountMinor
             });
         }
+        // Tenant records can outlive Stripe customer records or contain an ID
+        // created under a different Stripe account. Validate the reference against
+        // the currently configured ServiceApp S.L. account before using it.
+        if (!string.IsNullOrWhiteSpace(customerId))
+        {
+            try
+            {
+                await new Stripe.CustomerService(client).GetAsync(customerId, cancellationToken: ct);
+            }
+            catch (Stripe.StripeException ex) when (
+                string.Equals(ex.StripeError?.Code, "resource_missing", StringComparison.OrdinalIgnoreCase))
+            {
+                // Do not carry a customer/subscription reference that cannot exist
+                // in this Stripe account into the subscription create/update calls.
+                tenant.StripeCustomerId = null;
+                tenant.StripeSubscriptionId = null;
+                tenant.SubscriptionStatus = "inactive";
+                tenant.PaymentFailed = false;
+                tenant.PlanId = "free";
+                tenant.MinutesLimit = 0;
+                customerId = null;
+                ReceptionistStore.Instance.SaveTenant(tenant);
+            }
+        }
+
         if (string.IsNullOrWhiteSpace(customerId))
         {
             var customerService = new Stripe.CustomerService(client);
