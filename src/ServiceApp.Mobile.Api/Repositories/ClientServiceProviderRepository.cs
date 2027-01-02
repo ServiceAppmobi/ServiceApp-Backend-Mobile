@@ -4,6 +4,8 @@ using System.Text.Json;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Xrm.Sdk;
 using Microsoft.Xrm.Sdk.Query;
+using Microsoft.Xrm.Sdk.Messages;
+using Microsoft.Xrm.Sdk.Metadata;
 using RoyalApps.Areas.api.Models.NotificationsModel;
 using RoyalApps.Areas.API.Models;
 using RoyalApps.Infrastructure.Crm;
@@ -236,8 +238,16 @@ public class ClientOrderRepository : IClientOrderRepository
     public BaseOperationResult SetDatesAndIssueDescription(Guid contactId, OrderRealizationDateRequest request)
     {
         var service = _crmFactory.CreateOrganizationService();
+        var existing = service.Retrieve("new_zlecenieuslugi", request.OrderId,
+            new ColumnSet("new_uslugazleconaprzez", "statuscode", "new_potwierdzenieprzyjeciazlecenia"));
+        if (existing.GetAttributeValue<EntityReference>("new_uslugazleconaprzez")?.Id != contactId ||
+            existing.GetAttributeValue<OptionSetValue>("statuscode")?.Value != 1 ||
+            existing.GetAttributeValue<bool?>("new_potwierdzenieprzyjeciazlecenia") == true)
+            return new BaseOperationResult(false, new ErrorMessage { Code = "039", Message = "Order is not available for re-request." });
+
         var entity = new Entity("new_zlecenieuslugi", request.OrderId);
         if (request.RealizationDate.HasValue) entity["new_datarozpoczeciazlecenia"] = request.RealizationDate.Value;
+        if (request.EndDateTime.HasValue) entity["new_datazakonczeniazlecenia"] = request.EndDateTime.Value;
         service.Update(entity);
 
         if (!string.IsNullOrWhiteSpace(request.Description))
@@ -678,35 +688,50 @@ public class ServiceRepository : IServiceRepository
                 "accountid", "name", "description", "telephone1", "emailaddress1",
                 "address1_line1", "address1_line2", "address1_city", "new_ulica",
                 "new_kodpocztowy", "new_pastwo", "primarycontactid",
-                "new_obszardzialalnosci", "customertypecode"),
+                "new_obszardzialalnosci", "businesstypecode"),
             Criteria = new FilterExpression(LogicalOperator.And)
         };
 
         // Only registered service-provider accounts that explicitly provide
         // the selected Dynamics subject are eligible.
-        query.Criteria.AddCondition("customertypecode", ConditionOperator.Equal, 100000001);
+        query.Criteria.AddCondition("businesstypecode", ConditionOperator.Equal, 100000001);
         var providedService = query.AddLink(
             "new_swiadczona_usuga", "accountid", "new_klient", JoinOperator.Inner);
         providedService.LinkCriteria.AddCondition(
             "new_swiadczona_usluga", ConditionOperator.Equal, request.ServiceTypeId.Value);
         query.Distinct = true;
 
-        var radiusByOption = new Dictionary<int, double>
+        var radiusByOption = new Dictionary<int, double>();
+
+        // CRM option IDs need not be sequential or encode a radius. Read the
+        // actual option labels, as the legacy service did, rather than assuming values.
+        var metadata = (RetrieveAttributeResponse)service.Execute(new RetrieveAttributeRequest
         {
-            [100000000] = 1d,
-            [100000001] = 2d,
-            [100000002] = 5d,
-            [100000003] = 10d,
-            [100000004] = 20d,
-            [100000005] = 50d,
-            [100000006] = 100d,
-            [100000007] = 200d,
-            [100000008] = 500d,
-            [100000009] = 1000d,
-            [100000010] = 2000d,
-            [100000011] = 5000d,
-            [100000012] = 10000d
-        };
+            EntityLogicalName = "account",
+            LogicalName = "new_obszardzialalnosci",
+            RetrieveAsIfPublished = true
+        });
+        foreach (var option in ((EnumAttributeMetadata)metadata.AttributeMetadata).OptionSet.Options)
+        {
+            if (!option.Value.HasValue) continue;
+            foreach (var label in option.Label.LocalizedLabels)
+            {
+                var match = System.Text.RegularExpressions.Regex.Match(label.Label ?? "",
+                    @"^\s*([\d\s.,\u00A0\u202F]+)\s*km\s*$",
+                    System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+                if (!match.Success) continue;
+                var number = System.Text.RegularExpressions.Regex.Replace(match.Groups[1].Value, @"\s", "");
+                // Radius options are whole kilometres or fractional kilometres.
+                if (System.Text.RegularExpressions.Regex.IsMatch(number, @"^\d{1,3}([.,]\d{3})+$"))
+                    number = number.Replace(",", "").Replace(".", "");
+                else number = number.Replace(',', '.');
+                if (double.TryParse(number, NumberStyles.Float, CultureInfo.InvariantCulture, out var km) && km > 0)
+                {
+                    radiusByOption[option.Value.Value] = km;
+                    break;
+                }
+            }
+        }
 
         var originLat = request.Latitude.Value;
         var originLng = request.Longitude.Value;
