@@ -46,24 +46,14 @@ public class ProviderController : ApiControllerBase
         return Ok(_providerRepository.GetOrderDetails(request.OrderId));
     }
 
+    // Legacy endpoints cannot confirm a paid order from a client assertion.
     [HttpPost]
-    public IActionResult AcceptOrder([FromBody] OrderRequestBase request)
-    {
-        if (request == null || request.OrderId == Guid.Empty) return ErrorResponse(CommonConsts.E502, HttpStatusCode.BadRequest);
-        var accountId = GetAccountId();
-        if (!accountId.HasValue) return ErrorResponse(CommonConsts.E501, HttpStatusCode.Unauthorized);
-
-        var result = _providerRepository.AcceptOrder(accountId.Value, request.OrderId);
-        return result.IsSuccess ? NoContent() : BadRequest(result.ErrorMessage);
-    }
+    public IActionResult AcceptOrder([FromBody] OrderRequestBase request) =>
+        StatusCode(409, new { message = "Use AcceptanceCheckout and VerifyAcceptance to accept an order." });
 
     [HttpPost]
-    public IActionResult MarkOrderAsPaid([FromBody] OrderRequestBase request)
-    {
-        if (request == null || request.OrderId == Guid.Empty) return ErrorResponse(CommonConsts.E502, HttpStatusCode.BadRequest);
-        var result = _providerRepository.MarkOrderAsPaid(request.OrderId);
-        return result.IsSuccess ? NoContent() : BadRequest(result.ErrorMessage);
-    }
+    public IActionResult MarkOrderAsPaid([FromBody] OrderRequestBase request) =>
+        StatusCode(409, new { message = "Only a verified Stripe payment can mark an order as paid." });
 
     [HttpPost]
     public IActionResult RejectOrder([FromBody] OrderRequestBase request)
@@ -114,3 +104,4 @@ public class ProviderController : ApiControllerBase
         return Ok(_providerRepository.GetOrderAcceptCost(accountId.Value));
     }
 }
+

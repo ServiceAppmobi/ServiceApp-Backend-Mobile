@@ -1035,64 +1035,16 @@ public class ProviderOrderRepository : IProviderOrderRepository
         return ClientOrderRepository.HydrateOrderDetails(service, new[] { entity }).FirstOrDefault();
     }
 
-    public BaseOperationResult AcceptOrder(Guid accountId, Guid orderId)
-    {
-        var service = _crmFactory.CreateOrganizationService();
-        accountId = ResolveProviderAccountId(service, accountId);
-        var dispatchQuery = new QueryExpression("new_z")
-        {
-            ColumnSet = new ColumnSet("new_potwierdzenieprzyjecia", "statuscode"),
-            TopCount = 1,
-            Criteria = new FilterExpression(LogicalOperator.And)
-        };
-        dispatchQuery.Criteria.AddCondition("new_informacjawysanado", ConditionOperator.Equal, accountId);
-        dispatchQuery.Criteria.AddCondition("new_informacjawysanadofirmid", ConditionOperator.Equal, orderId);
-        var dispatch = service.RetrieveMultiple(dispatchQuery).Entities.FirstOrDefault();
-        if (dispatch == null || dispatch.GetAttributeValue<OptionSetValue>("statuscode")?.Value == 100000000)
-            return new BaseOperationResult(false);
-
-        var order = service.Retrieve("new_zlecenieuslugi", orderId,
-            new ColumnSet("statuscode", "new_potwierdzenieprzyjeciazlecenia"));
-        var orderStatus = order.GetAttributeValue<OptionSetValue>("statuscode")?.Value;
-        if (orderStatus == 100000000 || orderStatus == 100000001
-            || order.GetAttributeValue<bool?>("new_potwierdzenieprzyjeciazlecenia") == true
-            || dispatch.GetAttributeValue<bool?>("new_potwierdzenieprzyjecia") == true)
-            return new BaseOperationResult(false);
-
-        // Mirror the legacy WebService acceptance transaction: mark the
-        // provider dispatch as accepted and flag the order as awaiting payment.
-        dispatch["new_potwierdzenieprzyjecia"] = true;
-        service.Update(dispatch);
-        var accepted = new Entity("new_zlecenieuslugi", orderId)
-        {
-            ["new_firmaprzyjmujacazlecenie"] = new EntityReference("account", accountId),
-            ["new_rozpoczeta_platnosc"] = true,
-            ["new_potwierdzenieprzyjeciazlecenia"] = true,
-            ["statuscode"] = new OptionSetValue(1)
-        };
-        service.Update(accepted);
-
-        var otherOffers = new QueryExpression("new_z")
-        {
-            ColumnSet = new ColumnSet(false),
-            Criteria = new FilterExpression(LogicalOperator.And)
-        };
-        otherOffers.Criteria.AddCondition("new_informacjawysanadofirmid", ConditionOperator.Equal, orderId);
-        var notConfirmed = otherOffers.Criteria.AddFilter(LogicalOperator.Or);
-        notConfirmed.AddCondition("new_potwierdzenieprzyjecia", ConditionOperator.Null);
-        notConfirmed.AddCondition("new_potwierdzenieprzyjecia", ConditionOperator.Equal, false);
-        foreach (var offer in service.RetrieveMultiple(otherOffers).Entities)
-        {
-            offer["statuscode"] = new OptionSetValue(100000000);
-            service.Update(offer);
-        }
-        return new BaseOperationResult(true);
-    }
+    // Acceptance is performed solely by AcceptancePayments after server verification.
+    public BaseOperationResult AcceptOrder(Guid accountId, Guid orderId) => new(false);
 
     public BaseOperationResult RejectOrder(Guid accountId, Guid orderId)
     {
         var service = _crmFactory.CreateOrganizationService();
         accountId = ResolveProviderAccountId(service, accountId);
+        var parent = service.Retrieve("new_zlecenieuslugi", orderId, new ColumnSet("new_firmaprzyjmujacazlecenie", "new_rozpoczeta_platnosc", "new_potwierdzenieprzyjeciazlecenia"));
+        if (parent.GetAttributeValue<EntityReference>("new_firmaprzyjmujacazlecenie")?.Id == accountId &&
+            (parent.GetAttributeValue<bool?>("new_rozpoczeta_platnosc") == true || parent.GetAttributeValue<bool?>("new_potwierdzenieprzyjeciazlecenia") == true)) return new BaseOperationResult(false);
         var dispatchQuery = new QueryExpression("new_z")
         {
             ColumnSet = new ColumnSet("statuscode"),
@@ -1127,17 +1079,7 @@ public class ProviderOrderRepository : IProviderOrderRepository
         return new BaseOperationResult(true);
     }
 
-    public BaseOperationResult MarkOrderAsPaid(Guid orderId)
-    {
-        var service = _crmFactory.CreateOrganizationService();
-        var entity = new Entity("new_zlecenieuslugi", orderId)
-        {
-            ["new_oplacone"] = true,
-            ["new_potwierdzenieprzyjeciazlecenia"] = true
-        };
-        service.Update(entity);
-        return new BaseOperationResult(true);
-    }
+    public BaseOperationResult MarkOrderAsPaid(Guid orderId) => new(false);
 
     public OrderAcceptCostModel GetOrderAcceptCost(Guid accountId)
     {
@@ -1179,3 +1121,4 @@ public class ProviderOrderRepository : IProviderOrderRepository
         };
     }
 }
+
