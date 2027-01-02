@@ -1,6 +1,8 @@
 using System.Globalization;
 using Microsoft.Xrm.Sdk;
 using Microsoft.Xrm.Sdk.Query;
+using Microsoft.Xrm.Sdk.Messages;
+using System.Security.Cryptography;
 using RoyalApps.Areas.api.Models.NotificationsModel;
 using RoyalApps.Infrastructure.Crm;
 using RoyalApps.Infrastructure.Notifications;
@@ -95,6 +97,7 @@ public sealed class CampaignNotificationsRepository : ICampaignNotificationsRepo
         var targets = ResolveTargets(service, request);
         var campaignId = request.CampaignId ?? Guid.NewGuid();
         var created = 0;
+        var isPromotion = request.PromotionProviderContactId.HasValue;
 
         var existingQuery = new QueryExpression("new_serviceappnotification")
         {
@@ -107,12 +110,21 @@ public sealed class CampaignNotificationsRepository : ICampaignNotificationsRepo
             .GroupBy(e => e.GetAttributeValue<EntityReference>("new_contact").Id)
             .ToDictionary(g => g.Key, g => g.First());
 
+        // Re-use earlier recipient records and never expand a previously
+        // paid campaign above its purchased quantity on a normal retry.
+        if (isPromotion && request.PromotionMaxRecipients.HasValue)
+        {
+            var remaining = Math.Max(0, request.PromotionMaxRecipients.Value - existingByContact.Count);
+            targets = targets.Where(existingByContact.ContainsKey)
+                .Concat(targets.Where(id => !existingByContact.ContainsKey(id)).Take(remaining)).ToList();
+        }
+
         foreach (var contactId in targets)
         {
             existingByContact.TryGetValue(contactId, out var existing);
             var pushStatus = existing?.GetAttributeValue<string>("new_pushstatus");
             if (string.Equals(pushStatus, "Accepted", StringComparison.OrdinalIgnoreCase)
-                || string.Equals(pushStatus, "NoDevices", StringComparison.OrdinalIgnoreCase))
+                || (!isPromotion && string.Equals(pushStatus, "NoDevices", StringComparison.OrdinalIgnoreCase)))
                 continue;
 
             var notificationId = existing?.Id ?? Guid.Empty;
@@ -133,10 +145,26 @@ public sealed class CampaignNotificationsRepository : ICampaignNotificationsRepo
                     ["new_pushacceptedcount"] = 0,
                     ["new_pushfailedcount"] = 0
                 };
-                notificationId = service.Create(notification);
-                created++;
+                if (isPromotion)
+                {
+                    notification.Id = PromotionNotificationId(campaignId, contactId);
+                    try { notificationId = service.Create(notification); created++; }
+                    catch
+                    {
+                        // A concurrent retry may have created exactly this
+                        // recipient record. Reuse it instead of duplicating.
+                        var check = new QueryExpression("new_serviceappnotification") { ColumnSet = new ColumnSet("new_campaignid", "new_contact"), TopCount = 1 };
+                        check.Criteria.AddCondition("new_serviceappnotificationid", ConditionOperator.Equal, notification.Id);
+                        var prior = service.RetrieveMultiple(check).Entities.FirstOrDefault();
+                        if (prior == null || prior.GetAttributeValue<string>("new_campaignid") != campaignId.ToString("D") ||
+                            prior.GetAttributeValue<EntityReference>("new_contact")?.Id != contactId) throw;
+                        notificationId = prior.Id;
+                    }
+                }
+                else { notificationId = service.Create(notification); created++; }
             }
 
+            if (isPromotion && !TryClaimPromotionPush(service, notificationId)) continue;
             var devices = GetActiveDevices(service, contactId, request.Platform);
             if (devices.Count == 0)
             {
@@ -171,8 +199,45 @@ public sealed class CampaignNotificationsRepository : ICampaignNotificationsRepo
         }
 
         var result = GetCampaignResult(campaignId);
-        result.InboxRecordsCreated = created;
+        if (!isPromotion) result.InboxRecordsCreated = created;
         return result;
+    }
+
+    private static Guid PromotionNotificationId(Guid campaignId, Guid contactId)
+    {
+        var key = System.Text.Encoding.UTF8.GetBytes($"serviceapp-promotion:{campaignId:D}:{contactId:D}");
+        return new Guid(SHA256.HashData(key).AsSpan(0, 16));
+    }
+
+    private static bool TryClaimPromotionPush(IOrganizationService service, Guid notificationId)
+    {
+        // Optimistic Dataverse concurrency prevents two API tasks from
+        // sending the same promotion at once. A stale claim can be retried.
+        var record = service.Retrieve("new_serviceappnotification", notificationId,
+            new ColumnSet("new_pushstatus", "new_pushattemptedutc", "versionnumber"));
+        var status = record.GetAttributeValue<string>("new_pushstatus");
+        if (status == "Accepted") return false;
+        if (status == "Sending" && record.GetAttributeValue<DateTime?>("new_pushattemptedutc") > DateTime.UtcNow.AddMinutes(-15))
+            return false;
+        var version = record.RowVersion ?? record.GetAttributeValue<long?>("versionnumber")?.ToString(CultureInfo.InvariantCulture);
+        if (string.IsNullOrWhiteSpace(version)) throw new InvalidOperationException("Promotion notification concurrency version is missing.");
+        var update = new Entity("new_serviceappnotification", notificationId)
+        {
+            RowVersion = version,
+            ["new_pushstatus"] = "Sending",
+            ["new_pushattemptedutc"] = DateTime.UtcNow
+        };
+        try
+        {
+            service.Execute(new UpdateRequest { Target = update, ConcurrencyBehavior = ConcurrencyBehavior.IfRowVersionMatches });
+            return true;
+        }
+        catch (System.ServiceModel.FaultException<OrganizationServiceFault>)
+        {
+            var latest = service.Retrieve("new_serviceappnotification", notificationId, new ColumnSet("new_pushstatus"));
+            if (latest.GetAttributeValue<string>("new_pushstatus") is "Accepted" or "Sending") return false;
+            throw;
+        }
     }
 
     public NotificationCampaignResult GetCampaignResult(Guid campaignId)
