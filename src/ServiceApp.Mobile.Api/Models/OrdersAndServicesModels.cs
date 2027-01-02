@@ -69,6 +69,8 @@ public class OrderRealizationDateRequest
 public class OrderOpinionRequest
 {
     public Guid OrderId { get; set; }
+    [JsonProperty("id")]
+    public Guid LegacyId { set { if (OrderId == Guid.Empty) OrderId = value; } }
     public int Rating { get; set; }
     public string Opinion { get; set; }
 }
@@ -76,11 +78,15 @@ public class OrderOpinionRequest
 public class CloseOrderRequest
 {
     public Guid OrderId { get; set; }
+    [JsonProperty("id")]
+    public Guid LegacyId { set { if (OrderId == Guid.Empty) OrderId = value; } }
 }
 
 public class DeleteOrderRequest
 {
     public Guid OrderId { get; set; }
+    [JsonProperty("id")]
+    public Guid LegacyId { set { if (OrderId == Guid.Empty) OrderId = value; } }
 }
 
 public class RegisterServiceModel
