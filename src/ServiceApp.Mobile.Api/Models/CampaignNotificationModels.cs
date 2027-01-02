@@ -55,10 +55,45 @@ public sealed class NotificationCampaignResult
     public int InboxRecordsCreated { get; set; }
     public int PushAccepted { get; set; }
     public int PushFailed { get; set; }
+    public int AcceptedContacts { get; set; }
+    public int FailedContacts { get; set; }
+    public int NoDeviceContacts { get; set; }
 }
 
 public sealed class NotificationInboxResponse
 {
     public int UnreadCount { get; set; }
     public List<NotificationInboxItem> Items { get; set; } = new();
+}
+
+public sealed class PromotionOrderRequest
+{
+    public Guid NotificationId { get; set; }
+    public DateTimeOffset StartDateTime { get; set; }
+    public DateTimeOffset EndDateTime { get; set; }
+    public string Description { get; set; } = string.Empty;
+}
+
+// Stored in the recipient's CRM notification. The server trusts only its
+// persisted copy, never provider/service/expiry values supplied by the app.
+public static class PromotionLink
+{
+    public static string Create(Guid providerId, Guid serviceId, DateTimeOffset expiresUtc) =>
+        $"serviceapp://promotion/{providerId:D}/{serviceId:D}/{expiresUtc.ToUnixTimeSeconds()}";
+
+    public static bool TryParse(string value, out Guid providerId, out Guid serviceId, out DateTimeOffset expiresUtc)
+    {
+        providerId = Guid.Empty;
+        serviceId = Guid.Empty;
+        expiresUtc = default;
+        if (!Uri.TryCreate(value, UriKind.Absolute, out var uri) ||
+            uri.Scheme != "serviceapp" || uri.Host != "promotion" ||
+            !string.IsNullOrEmpty(uri.Query) || !string.IsNullOrEmpty(uri.Fragment)) return false;
+        var parts = uri.AbsolutePath.Trim('/').Split('/');
+        if (parts.Length != 3 || !Guid.TryParse(parts[0], out providerId) || providerId == Guid.Empty ||
+            !Guid.TryParse(parts[1], out serviceId) || serviceId == Guid.Empty ||
+            !long.TryParse(parts[2], out var seconds) || seconds < 0 || seconds > 253402300799L) return false;
+        expiresUtc = DateTimeOffset.FromUnixTimeSeconds(seconds);
+        return true;
+    }
 }
