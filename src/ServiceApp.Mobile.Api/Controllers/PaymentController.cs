@@ -364,6 +364,7 @@ public class PaymentController : ApiControllerBase
         // This signing secret belongs specifically to /api/Payment/webhook.
         // Never reuse the AI Receptionist endpoint's signing secret.
         var secret = configuration["AppSettings:StripeMobileWebhookSecret"]
+            ?? configuration["PromotionWebhookSigningSecretLive"]
             ?? Environment.GetEnvironmentVariable("STRIPE_MOBILE_WEBHOOK_SECRET");
         if (string.IsNullOrWhiteSpace(secret))
             return StatusCode(503, new { error = "Mobile webhook signing secret is not configured." });
