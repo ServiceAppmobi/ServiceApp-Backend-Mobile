@@ -3,6 +3,7 @@ using System.Net.Http;
 using System.Text.Json;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Xrm.Sdk;
+using Microsoft.Xrm.Sdk.Messages;
 using Microsoft.Xrm.Sdk.Query;
 using RoyalApps.Areas.api.Models.NotificationsModel;
 using RoyalApps.Areas.API.Models;
@@ -495,29 +496,33 @@ public class ServiceRepository : IServiceRepository
         if (DateTime.TryParse(request.EndDateTime, CultureInfo.InvariantCulture, DateTimeStyles.AssumeLocal, out var end))
             order["new_datazakonczeniazlecenia"] = end;
 
-        var orderId = service.Create(order);
+        // Commit the order, its attachments and provider dispatch records together.
+        // A failed CRM write must not leave an order without its notifications.
+        var orderId = Guid.NewGuid();
+        order.Id = orderId;
+        var writes = new OrganizationRequestCollection { new CreateRequest { Target = order } };
 
         if (!string.IsNullOrWhiteSpace(request.Description))
         {
-            service.Create(new Entity("annotation")
+            writes.Add(new CreateRequest { Target = new Entity("annotation")
             {
                 ["objectid"] = new EntityReference("new_zlecenieuslugi", orderId),
                 ["subject"] = "Opis problemu",
                 ["notetext"] = request.Description
-            });
+            } });
         }
 
         if (request.Photos != null)
         {
             foreach (var photo in request.Photos.Where(x => !string.IsNullOrWhiteSpace(x)))
             {
-                service.Create(new Entity("annotation")
+                writes.Add(new CreateRequest { Target = new Entity("annotation")
                 {
                     ["objectid"] = new EntityReference("new_zlecenieuslugi", orderId),
                     ["documentbody"] = photo,
                     ["filename"] = Guid.NewGuid().ToString("N") + ".jpg",
                     ["mimetype"] = "image/jpeg"
-                });
+                } });
             }
         }
 
@@ -525,10 +530,11 @@ public class ServiceRepository : IServiceRepository
         // supply this exact subject. The legacy mobile apps send provider
         // contact IDs; account IDs are also accepted for compatibility.
         var providerIds = (request.ProviderIds ?? new List<Guid>()).Distinct().ToList();
+        var dispatchedAccounts = new HashSet<Guid>();
         foreach (var providerId in providerIds)
         {
             var providerAccountId = ResolveAccountOrPrimaryContact(service, providerId);
-            if (!providerAccountId.HasValue) continue;
+            if (!providerAccountId.HasValue || !dispatchedAccounts.Add(providerAccountId.Value)) continue;
 
             var accountQuery = new QueryExpression("account")
             {
@@ -542,7 +548,7 @@ public class ServiceRepository : IServiceRepository
             serviceLink.LinkCriteria.AddCondition("new_swiadczona_usluga", ConditionOperator.Equal, request.ServiceTypeId);
             if (!service.RetrieveMultiple(accountQuery).Entities.Any()) continue;
 
-            service.Create(new Entity("new_z")
+            writes.Add(new CreateRequest { Target = new Entity("new_z")
             {
                 ["new_name"] = "Informacja o zgłoszeniu",
                 ["new_osobazglaszajaca"] = new EntityReference("contact", contactId),
@@ -550,9 +556,12 @@ public class ServiceRepository : IServiceRepository
                 ["statuscode"] = new OptionSetValue(1),
                 ["new_potwierdzenieprzyjecia"] = false,
                 ["new_informacjawysanado"] = new EntityReference("account", providerAccountId.Value)
-            });
+            } });
         }
 
+        if (writes.Count > 1000)
+            throw new ArgumentException("Too many attachments or recipients for a single service request.", nameof(request));
+        service.Execute(new ExecuteTransactionRequest { Requests = writes, ReturnResponses = false });
         return orderId;
     }
 
