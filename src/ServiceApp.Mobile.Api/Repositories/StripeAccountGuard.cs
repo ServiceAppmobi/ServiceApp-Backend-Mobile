@@ -18,9 +18,8 @@ public static class StripeAccountGuard
             || string.IsNullOrWhiteSpace(secret) || string.IsNullOrWhiteSpace(publishable))
             throw new InvalidOperationException("ServiceApp Stripe account or keys are not configured.");
         var live = secret.StartsWith("sk_live_", StringComparison.Ordinal) || secret.StartsWith("rk_live_", StringComparison.Ordinal);
-        var test = secret.StartsWith("sk_test_", StringComparison.Ordinal) || secret.StartsWith("rk_test_", StringComparison.Ordinal);
-        if ((!live && !test) || !(live ? publishable.StartsWith("pk_live_", StringComparison.Ordinal) : publishable.StartsWith("pk_test_", StringComparison.Ordinal)))
-            throw new InvalidOperationException("Stripe secret and publishable key modes do not match.");
+        if (!live || !publishable.StartsWith("pk_live_", StringComparison.Ordinal))
+            throw new InvalidOperationException("ServiceApp mobile payments require matching live Stripe keys.");
         var account = await new AccountService(new StripeClient(secret)).GetSelfAsync(cancellationToken: ct);
         if (!string.Equals(account.Id, expected.Trim(), StringComparison.Ordinal))
             throw new InvalidOperationException("Configured Stripe key does not belong to the verified ServiceApp account.");
