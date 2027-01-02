@@ -12,7 +12,26 @@ using RoyalApps.Infrastructure.Notifications;
 using RoyalApps.Infrastructure.SharePoint;
 using RoyalApps.Repositories;
 
-var builder = WebApplication.CreateBuilder(args);
+// An isolated ECS task can validate the actual live Stripe identity before deployment.
+// Do not start hosted services, open listeners, mutate Stripe/CRM or print credentials.
+var verifyStripeOnly = args.Length == 1 && args[0] == "--verify-mobile-stripe";
+var builder = WebApplication.CreateBuilder(verifyStripeOnly ? Array.Empty<string>() : args);
+if (verifyStripeOnly)
+{
+    using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+    try
+    {
+        await StripeAccountGuard.ValidateAsync(builder.Configuration, timeout.Token);
+        Console.WriteLine("MOBILE_STRIPE_LIVE_ACCOUNT_VERIFIED");
+        Environment.ExitCode = 0;
+    }
+    catch (Exception ex)
+    {
+        Console.Error.WriteLine($"MOBILE_STRIPE_LIVE_ACCOUNT_VERIFICATION_FAILED ({ex.GetType().Name})");
+        Environment.ExitCode = 1;
+    }
+    return;
+}
 
 // Core services
 builder.Services.AddHttpContextAccessor();
