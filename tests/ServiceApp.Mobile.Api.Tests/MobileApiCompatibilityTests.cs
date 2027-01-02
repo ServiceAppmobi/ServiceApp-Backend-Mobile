@@ -8,6 +8,8 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Newtonsoft.Json.Linq;
 using RoyalApps.Areas.API.Models;
+using RoyalApps.Areas.api.Models.NotificationsModel;
+using Newtonsoft.Json;
 using RoyalApps.Infrastructure.Identity;
 using RoyalApps.Repositories;
 
@@ -20,6 +22,31 @@ public class MobileApiCompatibilityTests : IClassFixture<MobileApiCompatibilityT
     public MobileApiCompatibilityTests(TestWebAppFactory factory)
     {
         _factory = factory;
+    }
+
+    [Fact]
+    public void PromotionLink_RoundTripsProviderServiceAndExpiry()
+    {
+        var provider = Guid.NewGuid();
+        var service = Guid.NewGuid();
+        var expiry = DateTimeOffset.FromUnixTimeSeconds(1900000000);
+        var link = PromotionLink.Create(provider, service, expiry);
+        Assert.True(PromotionLink.TryParse(link, out var actualProvider, out var actualService, out var actualExpiry));
+        Assert.Equal(provider, actualProvider);
+        Assert.Equal(service, actualService);
+        Assert.Equal(expiry, actualExpiry);
+        Assert.False(PromotionLink.TryParse(link + "?provider=other", out _, out _, out _));
+        Assert.False(PromotionLink.TryParse("https://promotion/" + provider + "/" + service + "/1900000000", out _, out _, out _));
+    }
+
+    [Fact]
+    public void LegacyOrderIdAliases_AreDeserialized()
+    {
+        var id = Guid.NewGuid();
+        var body = "{\"id\":\"" + id + "\"}";
+        Assert.Equal(id, JsonConvert.DeserializeObject<DeleteOrderRequest>(body)!.OrderId);
+        Assert.Equal(id, JsonConvert.DeserializeObject<CloseOrderRequest>(body)!.OrderId);
+        Assert.Equal(id, JsonConvert.DeserializeObject<OrderOpinionRequest>(body)!.OrderId);
     }
 
     [Fact]
