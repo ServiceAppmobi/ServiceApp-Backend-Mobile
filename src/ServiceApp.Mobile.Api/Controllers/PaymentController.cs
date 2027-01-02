@@ -28,11 +28,13 @@ public class PaymentController : ApiControllerBase
         _campaignNotificationsRepository = campaignNotificationsRepository;
     }
 
-    private string GetStripeCustomerId()
+    private async Task<string> GetStripeCustomerIdAsync(CancellationToken ct)
     {
         var details = _userDetailsRepository.GetByUserId(UserId);
-        if (details == null || !Guid.TryParse(details.UserIdCrm, out var contactId)) return null;
-        return _accountRepository.GetUserData(contactId, Culture)?.StripeCustomerId;
+        if (details == null || !Guid.TryParse(details.UserIdCrm, out var contactId) || contactId == Guid.Empty)
+            return null;
+
+        return await _accountRepository.AddUserToStripeAsync(contactId, ct);
     }
 
     [HttpPost]
@@ -43,7 +45,7 @@ public class PaymentController : ApiControllerBase
         if (request == null || request.Amount <= 0)
             return ErrorResponse(CommonConsts.E502, HttpStatusCode.BadRequest);
 
-        var customerId = GetStripeCustomerId();
+        var customerId = GetStripeCustomerIdAsync(ct);
         var result = await _paymentRepository.CreatePaymentIntentAsync(customerId, request, ct);
         return Ok(result);
     }
@@ -180,7 +182,7 @@ public class PaymentController : ApiControllerBase
 
         var amountMinor = price.UnitAmountMinor * billableCount;
         var currency = price.Currency;
-        var customerId = GetStripeCustomerId();
+        var customerId = GetStripeCustomerIdAsync(ct);
         var promotionId = Guid.NewGuid();
         var validUntil = DateTime.UtcNow.AddDays(5);
         var description = (request.Message ?? string.Empty).Trim();
@@ -333,7 +335,7 @@ public class PaymentController : ApiControllerBase
     [Route("/api/Payment/list-payment-methods")]
     public async Task<IActionResult> GetListPaymentMethods(CancellationToken ct)
     {
-        var customerId = GetStripeCustomerId();
+        var customerId = GetStripeCustomerIdAsync(ct);
         if (string.IsNullOrWhiteSpace(customerId))
             return Ok(Array.Empty<object>());
 
