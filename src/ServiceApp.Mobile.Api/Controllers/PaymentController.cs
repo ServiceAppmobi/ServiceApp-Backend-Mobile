@@ -204,8 +204,14 @@ public class PaymentController : ApiControllerBase
             return StatusCode(503, new { error = "Stripe payment account key is not configured." });
         var customerId = await GetStripeCustomerIdAsync(ct);
         if (string.IsNullOrWhiteSpace(customerId)) return StatusCode(503, new { error = "Stripe customer is not configured." });
-        var promotionId = Guid.NewGuid();
-        var validUntil = DateTime.UtcNow.AddDays(5);
+        var cfg = HttpContext.RequestServices.GetRequiredService<IConfiguration>();
+        await using var checkoutGate = await PaymentOperationLock.AcquireAsync(cfg, "promotion-checkout:" + contactId.ToString("D"), ct);
+        var seed = request.IdempotencyKey.GetValueOrDefault();
+        var promotionId = seed == Guid.Empty ? Guid.NewGuid() : new Guid(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes($"{contactId:D}:{seed:D}")).AsSpan(0,16));
+        if ((request.ExpectedTotalAmountMinor.HasValue && request.ExpectedTotalAmountMinor != amountMinor)
+            || (!string.IsNullOrWhiteSpace(request.ExpectedCurrency) && !string.Equals(request.ExpectedCurrency,currency,StringComparison.OrdinalIgnoreCase))
+            || (!string.IsNullOrWhiteSpace(request.ExpectedPriceId) && request.ExpectedPriceId != price.PriceId))
+            return Conflict(new { error = "The promotion price or audience changed. Refresh the quote before paying." });
         var description = (request.Message ?? string.Empty).Trim();
         if (description.Length > 500) description = description[..500];
 
@@ -221,16 +227,33 @@ public class PaymentController : ApiControllerBase
             ["service_id"] = request.ServiceTypeId.Value.ToString("D"),
             ["description"] = description,
             ["radius_km"] = request.RadiusKm.ToString(System.Globalization.CultureInfo.InvariantCulture),
-            ["max_recipients"] = billableCount.ToString(),
-            ["valid_until"] = validUntil.ToString("O", System.Globalization.CultureInfo.InvariantCulture)
+            ["max_recipients"] = billableCount.ToString(CultureInfo.InvariantCulture)
         };
 
         Stripe.StripeException stripeError = null;
         Stripe.PaymentIntent intent = null;
         try
         {
-            intent = await _paymentRepository.CreatePromotionPaymentIntentAsync(
-                customerId, amountMinor, currency, "ServiceApp Promotion", metadata, ct);
+            // Recover an unresolved campaign across process/app restarts instead
+            // of allowing another payment for it. Stripe is the source of truth.
+            var client = new Stripe.StripeClient(cfg["AppSettings:StripeSecretKey"] ?? cfg["Stripe:SecretKey"]);
+            var unresolved = new List<Stripe.PaymentIntent>();
+            await foreach (var existing in new Stripe.PaymentIntentService(client).ListAutoPagingAsync(new Stripe.PaymentIntentListOptions { Customer = customerId, Limit = 100 }, cancellationToken: ct))
+            {
+                var m = existing.Metadata;
+                if (m?.GetValueOrDefault("purpose") == "service_promotion" && m.GetValueOrDefault("provider_id") == contactId.ToString("D") && existing.Status != "canceled" && string.IsNullOrWhiteSpace(m.GetValueOrDefault("promotion_dispatched_utc"))) unresolved.Add(existing);
+            }
+            if (unresolved.Count > 1) return Conflict(new { error = "Multiple unsettled promotion payments require reconciliation." });
+            if (unresolved.Count == 1)
+            {
+                intent = unresolved[0];
+                if (!Guid.TryParse(intent.Metadata.GetValueOrDefault("promotion_id"), out promotionId)) return Conflict(new { error = "Existing promotion payment requires reconciliation." });
+                if (intent.Status != "succeeded" && (intent.Amount != amountMinor || !string.Equals(intent.Currency,currency,StringComparison.OrdinalIgnoreCase)
+                    || intent.Metadata.GetValueOrDefault("service_id") != metadata["service_id"] || intent.Metadata.GetValueOrDefault("max_recipients") != metadata["max_recipients"]
+                    || intent.Metadata.GetValueOrDefault("radius_km") != metadata["radius_km"] || intent.Metadata.GetValueOrDefault("description") != metadata["description"]))
+                    return Conflict(new { error = "An earlier promotion is still payable. Cancel it or finish it before starting a new campaign.", promotionId, paymentIntentId = intent.Id });
+            }
+            else intent = await _paymentRepository.CreatePromotionPaymentIntentAsync(customerId, amountMinor, currency, "ServiceApp Promotion", metadata, ct);
         }
         catch (Stripe.StripeException ex)
         {
@@ -266,12 +289,33 @@ public class PaymentController : ApiControllerBase
             billableRecipients = billableCount,
             priceId = price.PriceId,
             productId = price.ProductId,
-            validUntil = validUntil,
+            validUntil = intent.Created.AddDays(5),
+            paymentRequired = intent.Status != "succeeded",
             customer = string.IsNullOrWhiteSpace(customerId)
                 ? null
                 : new { id = customerId, ephemeralKeySecret },
             publishableKey = GetStripePublishableKey()
         });
+    }
+
+    [HttpPost]
+    [ApiAuthorize(AccountType.ServiceProvider)]
+    [Route("/api/Payment/cancel-promotion-payment")]
+    public async Task<IActionResult> CancelPromotionPayment([FromBody] PromotionPaymentVerifyRequest request, CancellationToken ct)
+    {
+        if (request == null || !Guid.TryParse(request.PromotionId, out var promotionId) || string.IsNullOrWhiteSpace(request.PaymentIntentId)) return BadRequest();
+        if (!Guid.TryParse(_userDetailsRepository.GetByUserId(UserId)?.UserIdCrm, out var contactId)) return Unauthorized();
+        var cfg = HttpContext.RequestServices.GetRequiredService<IConfiguration>();
+        await StripeAccountGuard.ValidateAsync(cfg, ct);
+        await using var gate = await PaymentOperationLock.AcquireAsync(cfg, "promotion:" + promotionId.ToString("D"), ct);
+        var customer = await _accountRepository.AddUserToStripeAsync(contactId, ct);
+        var service = new Stripe.PaymentIntentService(new Stripe.StripeClient(cfg["AppSettings:StripeSecretKey"] ?? cfg["Stripe:SecretKey"]));
+        var intent = await service.GetAsync(request.PaymentIntentId, cancellationToken: ct);
+        if (string.IsNullOrWhiteSpace(customer) || intent.CustomerId != customer || intent.Metadata?.GetValueOrDefault("purpose") != "service_promotion"
+            || intent.Metadata.GetValueOrDefault("promotion_id") != promotionId.ToString("D") || intent.Metadata.GetValueOrDefault("provider_id") != contactId.ToString("D")) return Forbid();
+        if (intent.Status == "succeeded") return Conflict(new { status = "payment_succeeded", canceled = false, paid = true });
+        if (intent.Status != "canceled") intent = await service.CancelAsync(intent.Id, cancellationToken: ct);
+        return Ok(new { status = intent.Status, canceled = intent.Status == "canceled", paid = false });
     }
 
     [HttpPost]

@@ -198,7 +198,7 @@ public class PaymentRepository : IPaymentRepository
             Description = description,
             Metadata = metadata != null ? new Dictionary<string, string>(metadata) : null,
             AutomaticPaymentMethods = new PaymentIntentAutomaticPaymentMethodsOptions { Enabled = true }
-        }, cancellationToken: ct);
+        }, new RequestOptions { IdempotencyKey = metadata != null && metadata.TryGetValue("promotion_id", out var campaign) ? "mobile-promotion:" + campaign : null }, ct);
     }
 
     public async Task<Stripe.PaymentIntent> GetPaymentIntentAsync(string paymentIntentId, CancellationToken ct = default)

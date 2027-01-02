@@ -28,6 +28,10 @@ public class BeginPaymentRequest
 public class SendServicePromotionRequest
 {
     public Guid? ServiceTypeId { get; set; }
+    public Guid? IdempotencyKey { get; set; }
+    public long? ExpectedTotalAmountMinor { get; set; }
+    public string ExpectedCurrency { get; set; }
+    public string ExpectedPriceId { get; set; }
     public double RadiusKm { get; set; } = 10;
     public int? MaxRecipients { get; set; }
     public string Message { get; set; }
@@ -56,3 +60,4 @@ public class BraintreePaymentRequest
     public Guid? OrderId { get; set; }
     public string Description { get; set; }
 }
+
