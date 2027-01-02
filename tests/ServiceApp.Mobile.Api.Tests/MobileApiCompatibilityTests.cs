@@ -147,6 +147,68 @@ public class MobileApiCompatibilityTests : IClassFixture<MobileApiCompatibilityT
         Assert.Equal(HttpStatusCode.NoContent, authResponse.StatusCode);
     }
 
+    [Fact]
+    public void ReRequest_AcceptsExistingIosContract()
+    {
+        var orderId = Guid.NewGuid();
+        var payload = new JObject
+        {
+            ["id"] = orderId.ToString(),
+            ["startDateTime"] = "2027-01-03 10:00",
+            ["endDateTime"] = "2027-01-03 11:00",
+            ["issueDescription"] = "Test request"
+        };
+        var request = payload.ToObject<OrderRealizationDateRequest>();
+        Assert.NotNull(request);
+        Assert.Equal(orderId, request.OrderId);
+        Assert.Equal(new DateTime(2027, 1, 3, 10, 0, 0), request.RealizationDate);
+        Assert.Equal(new DateTime(2027, 1, 3, 11, 0, 0), request.EndDateTime);
+        Assert.Equal("Test request", request.Description);
+    }
+
+    [Fact]
+    public void ReRequest_PreservesCurrentOrderIdAndRealizationDateContract()
+    {
+        var orderId = Guid.NewGuid();
+        var payload = new JObject
+        {
+            ["orderId"] = orderId.ToString(),
+            ["realizationDate"] = "2027-01-03T10:00:00",
+            ["description"] = "Test request"
+        };
+        var request = payload.ToObject<OrderRealizationDateRequest>();
+        Assert.NotNull(request);
+        Assert.Equal(orderId, request.OrderId);
+        Assert.Equal(new DateTime(2027, 1, 3, 10, 0, 0), request.RealizationDate);
+        Assert.Equal("Test request", request.Description);
+    }
+
+    [Theory]
+    [InlineData("imageString")]
+    [InlineData("imageBase64")]
+    public void ProfilePhoto_AcceptsBothMobileContracts(string propertyName)
+    {
+        var request = new JObject { [propertyName] = "dGVzdA==" }
+            .ToObject<RoyalApps.Areas.api.Models.AccountModel.UploadUserPhoto>();
+        Assert.NotNull(request);
+        Assert.Equal("dGVzdA==", request.ImageBase64);
+    }
+
+    [Fact]
+    public void ProviderProfile_AcceptsNumericAreaAndSelectedServiceIds()
+    {
+        var serviceId = Guid.NewGuid().ToString();
+        var payload = new JObject
+        {
+            ["companyBusinessAreaId"] = 100000012,
+            ["providedServices"] = new JArray(new JObject { ["serviceId"] = serviceId })
+        };
+        var profile = payload.ToObject<RoyalApps.Areas.api.Models.AccountModel.UserProfileExtend>();
+        Assert.NotNull(profile);
+        Assert.Equal("100000012", profile.CompanyBusinessAreaId);
+        Assert.Equal(serviceId, Assert.Single(profile.ProvidedServices).serviceId);
+    }
+
     public class TestWebAppFactory : WebApplicationFactory<Program>
     {
         protected override void ConfigureWebHost(IWebHostBuilder builder)
