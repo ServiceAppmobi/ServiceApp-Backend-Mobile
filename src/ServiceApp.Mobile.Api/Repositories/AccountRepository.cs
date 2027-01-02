@@ -281,11 +281,34 @@ public class AccountRepository : IAccountRepository
 
         var client = new StripeClient(stripeKey);
         var customerService = new CustomerService(client);
+        var contactKey = contactId.ToString("D");
+
+        // AspNetUserDetails has no verified StripeCustomerId schema in every
+        // deployment. Keep the CRM contact association in Stripe metadata so
+        // retries and later requests resolve the same customer without relying
+        // on an unverified SQL column.
+        var existing = await customerService.SearchAsync(new CustomerSearchOptions
+        {
+            Query = $"metadata['serviceapp_contact_id']:'{contactKey}'",
+            Limit = 1
+        }, cancellationToken: ct);
+        var match = existing?.Data?.FirstOrDefault();
+        if (match != null)
+            return match.Id;
+
         var customer = await customerService.CreateAsync(new CustomerCreateOptions
         {
             Email = profile.Email,
             Name = $"{profile.Name} {profile.LastName}".Trim(),
-            Phone = profile.Phone
+            Phone = profile.Phone,
+            Metadata = new Dictionary<string, string>
+            {
+                ["serviceapp_contact_id"] = contactKey,
+                ["service"] = "ServiceApp Mobile"
+            }
+        }, new RequestOptions
+        {
+            IdempotencyKey = $"serviceapp-mobile-customer-{contactKey}"
         }, cancellationToken: ct);
 
         return customer.Id;
