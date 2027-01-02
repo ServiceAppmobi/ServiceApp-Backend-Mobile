@@ -25,6 +25,17 @@ public class MobileApiCompatibilityTests : IClassFixture<MobileApiCompatibilityT
     }
 
     [Fact]
+    public async Task MobilePromotionWebhook_RejectsUnsignedEvent()
+    {
+        using var factory = _factory.WithWebHostBuilder(builder => builder.ConfigureAppConfiguration((_, cfg) =>
+            cfg.AddInMemoryCollection(new Dictionary<string, string?> { ["AppSettings:StripeMobileWebhookSecret"] = "whsec_local_test_only" })));
+        using var client = factory.CreateClient();
+        using var body = new StringContent("{\"type\":\"payment_intent.succeeded\"}", System.Text.Encoding.UTF8, "application/json");
+        var response = await client.PostAsync("/api/Payment/webhook", body);
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+    }
+
+    [Fact]
     public void PromotionLink_RoundTripsProviderServiceAndExpiry()
     {
         var provider = Guid.NewGuid();
