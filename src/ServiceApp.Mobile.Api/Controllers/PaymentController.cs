@@ -288,7 +288,7 @@ public class PaymentController : ApiControllerBase
         }
 
         if (metadata.TryGetValue("promotion_dispatched_utc", out var dispatchedAt) && !string.IsNullOrWhiteSpace(dispatchedAt))
-            return Ok(new { paid = true, status = "sent", notificationsSent = 0 });
+            return PromotionDispatchResponse(_campaignNotificationsRepository.GetCampaignResult(promotionId));
 
         Guid? serviceId = null;
         if (metadata.TryGetValue("service_id", out var sid) && Guid.TryParse(sid, out var parsedSid))
@@ -298,9 +298,13 @@ public class PaymentController : ApiControllerBase
         int? maxRecipients = int.TryParse(metadata.GetValueOrDefault("max_recipients"), out var mr) ? mr : null;
         var description = metadata.GetValueOrDefault("description") ?? string.Empty;
 
+        DateTimeOffset? expiresUtc = DateTimeOffset.TryParse(metadata.GetValueOrDefault("valid_until"), out var expires) ? expires : null;
+        if (expiresUtc.HasValue && expiresUtc.Value <= DateTimeOffset.UtcNow)
+            return Ok(new { paid = true, status = "expired", notificationsSent = 0 });
         var result = await _campaignNotificationsRepository.DispatchPromotionAsync(
-            contactId, serviceId, description, radiusKm, maxRecipients, promotionId, Culture, ct);
+            contactId, serviceId, description, radiusKm, maxRecipients, promotionId, Culture, ct, expiresUtc);
 
+        if (result.TargetedContacts > 0 && result.AcceptedContacts == result.TargetedContacts)
         try
         {
             await _paymentRepository.UpdatePaymentIntentMetadataAsync(intent.Id, new Dictionary<string, string>
@@ -311,14 +315,20 @@ public class PaymentController : ApiControllerBase
         }
         catch (Stripe.StripeException) { /* dispatch already happened; metadata flag is best-effort */ }
 
-        return Ok(new
-        {
-            paid = true,
-            status = "sent",
-            notificationsSent = result.TargetedContacts,
-            campaignId = result.CampaignId.ToString("D")
-        });
+        return PromotionDispatchResponse(result);
     }
+
+    private IActionResult PromotionDispatchResponse(RoyalApps.Areas.api.Models.NotificationsModel.NotificationCampaignResult result) => Ok(new
+    {
+        paid = true,
+        status = result.AcceptedContacts == 0 ? "delivery_failed" : result.AcceptedContacts == result.TargetedContacts ? "sent" : "partial",
+        notificationsSent = result.AcceptedContacts,
+        notificationsTargeted = result.TargetedContacts,
+        notificationsFailed = result.FailedContacts,
+        notificationsNoDevice = result.NoDeviceContacts,
+        inboxCount = result.InboxRecordsCreated,
+        campaignId = result.CampaignId.ToString("D")
+    });
 
     [HttpPost]
     [AllowAnonymous]
