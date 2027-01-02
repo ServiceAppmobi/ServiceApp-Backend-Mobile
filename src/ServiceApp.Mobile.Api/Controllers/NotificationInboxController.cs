@@ -19,17 +19,19 @@ public sealed class NotificationInboxController : ApiControllerBase
     private readonly IConfiguration _configuration;
     private readonly ICrmClientFactory _crmFactory;
     private readonly IServiceRepository _services;
+    private readonly IAccountRepository _accounts;
 
     public NotificationInboxController(
         ICampaignNotificationsRepository notifications,
         IUserDetailsRepository userDetails,
-        IConfiguration configuration, ICrmClientFactory crmFactory, IServiceRepository services)
+        IConfiguration configuration, ICrmClientFactory crmFactory, IServiceRepository services, IAccountRepository accounts)
     {
         _notifications = notifications;
         _userDetails = userDetails;
         _configuration = configuration;
         _crmFactory = crmFactory;
         _services = services;
+        _accounts = accounts;
     }
 
     [HttpGet]
@@ -78,12 +80,13 @@ public sealed class NotificationInboxController : ApiControllerBase
         if (record == null || !PromotionLink.TryParse(record.GetAttributeValue<string>("new_deeplink") ?? "", out var provider, out var service, out var expires))
             return NotFound();
         if (expires <= DateTimeOffset.UtcNow) return StatusCode(410, new { error = "Promotion expired." });
-        if (SavedAddress(contactId) == null) return BadRequest(new { error = "Complete your saved profile address first." });
+        var profile = _accounts.GetUserData(contactId, Culture);
+        if (FormatSavedAddress(profile) == null) return BadRequest(new { error = "Complete your saved profile address first." });
         try
         {
             var orderId = _services.RegisterPromotionRequest(contactId, request.NotificationId, new RegisterServiceModel
             {
-                ServiceTypeId = service, ProviderIds = new() { provider }, PlaceType = "100000001",
+                ServiceTypeId = service, ProviderIds = new() { provider }, PlaceType = "100000001", Number = profile.Number, CountryId = profile.CountryId,
                 StartDateTime = request.StartDateTime.UtcDateTime.ToString("O", CultureInfo.InvariantCulture),
                 EndDateTime = request.EndDateTime.UtcDateTime.ToString("O", CultureInfo.InvariantCulture),
                 Description = request.Description ?? string.Empty
@@ -108,16 +111,13 @@ public sealed class NotificationInboxController : ApiControllerBase
         return _crmFactory.CreateOrganizationService().RetrieveMultiple(query).Entities.FirstOrDefault();
     }
 
-    private string? SavedAddress(Guid contactId)
+    private string? SavedAddress(Guid contactId) => FormatSavedAddress(_accounts.GetUserData(contactId, Culture));
+
+    private static string? FormatSavedAddress(RoyalApps.Areas.api.Models.AccountModel.UserProfileExtend profile)
     {
-        var contact = _crmFactory.CreateOrganizationService().Retrieve("contact", contactId,
-            new ColumnSet("new_ulica", "new_miejscowosc", "new_kraj", "new_kodpocztowy", "address1_line2"));
-        var street = contact.GetAttributeValue<EntityReference>("new_ulica")?.Name;
-        var city = contact.GetAttributeValue<EntityReference>("new_miejscowosc")?.Name;
-        var number = contact.GetAttributeValue<string>("address1_line2");
-        if (string.IsNullOrWhiteSpace(street) || string.IsNullOrWhiteSpace(city) || string.IsNullOrWhiteSpace(number) ||
-            contact.GetAttributeValue<EntityReference>("new_kraj") == null) return null;
-        return string.Join(", ", new[] { street + " " + number, contact.GetAttributeValue<EntityReference>("new_kodpocztowy")?.Name, city }.Where(x => !string.IsNullOrWhiteSpace(x)));
+        if (profile == null || string.IsNullOrWhiteSpace(profile.Street) || string.IsNullOrWhiteSpace(profile.City) ||
+            string.IsNullOrWhiteSpace(profile.Number) || string.IsNullOrWhiteSpace(profile.CountryId)) return null;
+        return string.Join(", ", new[] { profile.Street + " " + profile.Number, profile.PostalCode, profile.City }.Where(x => !string.IsNullOrWhiteSpace(x)));
     }
 
     // Intended for a server-side Dataverse/Power Automate flow. Store the key in a
