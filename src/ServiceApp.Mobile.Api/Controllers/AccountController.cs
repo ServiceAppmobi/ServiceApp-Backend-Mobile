@@ -1,4 +1,11 @@
 using System.Net;
+using System.Globalization;
+using Microsoft.Xrm.Sdk;
+using Microsoft.Xrm.Sdk.Query;
+using Microsoft.Xrm.Sdk.Messages;
+using Microsoft.Xrm.Sdk.Metadata;
+using Newtonsoft.Json.Linq;
+using RoyalApps.Infrastructure.Crm;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using RoyalApps.Areas.api.Consts;
@@ -96,6 +103,55 @@ public class AccountController : ApiControllerBase
 
         var result = _accountRepository.UpdateUserData(contactId, userProfile, Culture);
         return result.IsSuccess ? NoContent() : BadRequest(result.ErrorMessage);
+    }
+
+    [HttpPut]
+    [ApiAuthorize]
+    [Route("/api/Account/service-area")]
+    public IActionResult SetServiceArea([FromBody] JObject request, [FromServices] ICrmClientFactory crmFactory)
+    {
+        var user = _userDetailsRepository.GetByUserId(UserId);
+        if (user == null || !Guid.TryParse(user.UserIdCrm, out var contactId))
+            return Unauthorized();
+        if (request == null) return BadRequest(new { message = "Service area is required." });
+        var service = crmFactory.CreateOrganizationService();
+        var query = new QueryExpression("account") { ColumnSet = new ColumnSet("accountid"), TopCount = 1 };
+        query.Criteria.AddCondition("primarycontactid", ConditionOperator.Equal, contactId);
+        query.Criteria.AddCondition("businesstypecode", ConditionOperator.Equal, 100000001);
+        var account = service.RetrieveMultiple(query).Entities.FirstOrDefault();
+        if (account == null) return NotFound(new { message = "Provider account not found." });
+        var metadata = (RetrieveAttributeResponse)service.Execute(new RetrieveAttributeRequest
+        {
+            EntityLogicalName = "account", LogicalName = "new_obszardzialalnosci", RetrieveAsIfPublished = true
+        });
+        var options = ((EnumAttributeMetadata)metadata.AttributeMetadata).OptionSet.Options;
+        var idText = request["companyBusinessAreaId"]?.ToString();
+        int? optionId = null;
+        if (int.TryParse(idText, out var id) && options.Any(o => o.Value == id)) optionId = id;
+        else if (!string.IsNullOrWhiteSpace(idText)) return BadRequest(new { message = "Invalid service area." });
+        else if (double.TryParse((request["radiusKm"] ?? request["distance"])?.ToString(), NumberStyles.Float, CultureInfo.InvariantCulture, out var distance)
+            && double.IsFinite(distance) && distance > 0)
+        {
+            foreach (var option in options)
+            {
+                foreach (var label in option.Label.LocalizedLabels)
+                {
+                    var match = System.Text.RegularExpressions.Regex.Match(label.Label ?? "",
+                        @"^\s*([\d\s.,\u00A0\u202F]+)\s*km\s*$", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+                    if (!match.Success) continue;
+                    var number = System.Text.RegularExpressions.Regex.Replace(match.Groups[1].Value, @"\s", "");
+                    if (System.Text.RegularExpressions.Regex.IsMatch(number, @"^\d{1,3}([.,]\d{3})+$"))
+                        number = number.Replace(",", "").Replace(".", "");
+                    else number = number.Replace(',', '.');
+                    if (double.TryParse(number, NumberStyles.Float, CultureInfo.InvariantCulture, out var km) && Math.Abs(km - distance) < 0.0001)
+                    { optionId = option.Value; break; }
+                }
+                if (optionId.HasValue) break;
+            }
+        }
+        if (!optionId.HasValue) return BadRequest(new { message = "Select a service area supported by your provider profile." });
+        service.Update(new Entity("account", account.Id) { ["new_obszardzialalnosci"] = new OptionSetValue(optionId.Value) });
+        return Ok(new { companyBusinessAreaId = optionId.Value.ToString(CultureInfo.InvariantCulture) });
     }
 
     [HttpPut]
