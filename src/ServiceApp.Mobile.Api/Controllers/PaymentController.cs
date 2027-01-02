@@ -287,15 +287,15 @@ public class PaymentController : ApiControllerBase
             return Ok(new { paid = false, status = pendingStatus });
         }
 
+        int? maxRecipients = int.TryParse(metadata.GetValueOrDefault("max_recipients"), out var mr) && mr > 0 ? mr : null;
         if (metadata.TryGetValue("promotion_dispatched_utc", out var dispatchedAt) && !string.IsNullOrWhiteSpace(dispatchedAt))
-            return PromotionDispatchResponse(_campaignNotificationsRepository.GetCampaignResult(promotionId));
+            return PromotionDispatchResponse(_campaignNotificationsRepository.GetCampaignResult(promotionId), maxRecipients);
 
         Guid? serviceId = null;
         if (metadata.TryGetValue("service_id", out var sid) && Guid.TryParse(sid, out var parsedSid))
             serviceId = parsedSid;
         double radiusKm = double.TryParse(metadata.GetValueOrDefault("radius_km"),
             System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var r) ? r : 10d;
-        int? maxRecipients = int.TryParse(metadata.GetValueOrDefault("max_recipients"), out var mr) ? mr : null;
         var description = metadata.GetValueOrDefault("description") ?? string.Empty;
 
         DateTimeOffset? expiresUtc = DateTimeOffset.TryParse(metadata.GetValueOrDefault("valid_until"), out var expires) ? expires : null;
@@ -304,7 +304,7 @@ public class PaymentController : ApiControllerBase
         var result = await _campaignNotificationsRepository.DispatchPromotionAsync(
             contactId, serviceId, description, radiusKm, maxRecipients, promotionId, Culture, ct, expiresUtc);
 
-        if (result.TargetedContacts > 0 && result.AcceptedContacts == result.TargetedContacts)
+        if (result.TargetedContacts > 0 && result.AcceptedContacts == (maxRecipients ?? result.TargetedContacts))
         try
         {
             await _paymentRepository.UpdatePaymentIntentMetadataAsync(intent.Id, new Dictionary<string, string>
@@ -315,15 +315,16 @@ public class PaymentController : ApiControllerBase
         }
         catch (Stripe.StripeException) { /* dispatch already happened; metadata flag is best-effort */ }
 
-        return PromotionDispatchResponse(result);
+        return PromotionDispatchResponse(result, maxRecipients);
     }
 
-    private IActionResult PromotionDispatchResponse(RoyalApps.Areas.api.Models.NotificationsModel.NotificationCampaignResult result) => Ok(new
+    private IActionResult PromotionDispatchResponse(RoyalApps.Areas.api.Models.NotificationsModel.NotificationCampaignResult result, int? paidRecipients) => Ok(new
     {
         paid = true,
-        status = result.AcceptedContacts == 0 ? "delivery_failed" : result.AcceptedContacts == result.TargetedContacts ? "sent" : "partial",
+        status = result.AcceptedContacts == 0 ? "delivery_failed" : result.AcceptedContacts == (paidRecipients ?? result.TargetedContacts) ? "sent" : "partial",
         notificationsSent = result.AcceptedContacts,
-        notificationsTargeted = result.TargetedContacts,
+        notificationsTargeted = paidRecipients ?? result.TargetedContacts,
+        notificationsResolved = result.TargetedContacts,
         notificationsFailed = result.FailedContacts,
         notificationsNoDevice = result.NoDeviceContacts,
         inboxCount = result.InboxRecordsCreated,
