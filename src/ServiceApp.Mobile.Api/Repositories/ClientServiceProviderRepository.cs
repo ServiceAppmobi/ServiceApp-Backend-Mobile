@@ -24,6 +24,7 @@ public interface IClientOrderRepository
 public interface IServiceRepository
 {
     Guid RegisterServiceRequest(Guid contactId, RegisterServiceModel request);
+    Guid RegisterPromotionRequest(Guid contactId, Guid notificationId, RegisterServiceModel request);
     OrderSummaryModel GetServiceRequest(Guid orderId);
     ServiceProviderSummaryModel GetServiceProvider(Guid providerId);
     List<OrderSummaryModel> GetServiceProviderOpinions(Guid providerId);
@@ -280,7 +281,8 @@ public class ClientOrderRepository : IClientOrderRepository
         var service = _crmFactory.CreateOrganizationService();
         var order = service.Retrieve("new_zlecenieuslugi", request.OrderId,
             new ColumnSet("statuscode", "new_uslugazleconaprzez", "new_firmaprzyjmujacazlecenie"));
-        if (order.GetAttributeValue<OptionSetValue>("statuscode")?.Value != 100000000)
+        if (order.GetAttributeValue<EntityReference>("new_uslugazleconaprzez")?.Id != contactId ||
+            order.GetAttributeValue<OptionSetValue>("statuscode")?.Value != 100000000)
             return new BaseOperationResult(false);
 
         var existingQuery = new QueryExpression("new_opiniaklienta")
@@ -320,6 +322,12 @@ public class ClientOrderRepository : IClientOrderRepository
     public BaseOperationResult CloseOrder(Guid contactId, Guid orderId)
     {
         var service = _crmFactory.CreateOrganizationService();
+        var existing = service.Retrieve("new_zlecenieuslugi", orderId,
+            new ColumnSet("new_uslugazleconaprzez", "statuscode", "new_potwierdzenieprzyjeciazlecenia"));
+        if (existing.GetAttributeValue<EntityReference>("new_uslugazleconaprzez")?.Id != contactId ||
+            existing.GetAttributeValue<OptionSetValue>("statuscode")?.Value != 1 ||
+            existing.GetAttributeValue<bool?>("new_potwierdzenieprzyjeciazlecenia") != true)
+            return new BaseOperationResult(false, new ErrorMessage { Code = "039", Message = "Order is not available for this operation." });
         var entity = new Entity("new_zlecenieuslugi", orderId)
         {
             ["statuscode"] = new OptionSetValue(100000000) // Closed
@@ -331,6 +339,12 @@ public class ClientOrderRepository : IClientOrderRepository
     public BaseOperationResult DeletePendingOrder(Guid contactId, Guid orderId)
     {
         var service = _crmFactory.CreateOrganizationService();
+        var existing = service.Retrieve("new_zlecenieuslugi", orderId,
+            new ColumnSet("new_uslugazleconaprzez", "statuscode", "new_potwierdzenieprzyjeciazlecenia"));
+        if (existing.GetAttributeValue<EntityReference>("new_uslugazleconaprzez")?.Id != contactId ||
+            existing.GetAttributeValue<OptionSetValue>("statuscode")?.Value != 1 ||
+            existing.GetAttributeValue<bool?>("new_potwierdzenieprzyjeciazlecenia") == true)
+            return new BaseOperationResult(false, new ErrorMessage { Code = "039", Message = "Order is not available for this operation." });
         var entity = new Entity("new_zlecenieuslugi", orderId)
         {
             ["statuscode"] = new OptionSetValue(100000001) // Deleted
@@ -421,12 +435,42 @@ public class ServiceRepository : IServiceRepository
         _configuration = configuration;
     }
 
-    public Guid RegisterServiceRequest(Guid contactId, RegisterServiceModel request)
+    public Guid RegisterServiceRequest(Guid contactId, RegisterServiceModel request) =>
+        RegisterServiceRequestCore(contactId, request, null);
+
+    public Guid RegisterPromotionRequest(Guid contactId, Guid notificationId, RegisterServiceModel request) =>
+        RegisterServiceRequestCore(contactId, request, notificationId);
+
+    private Guid RegisterServiceRequestCore(Guid contactId, RegisterServiceModel request, Guid? promotionNotificationId)
     {
         if (request == null || request.ServiceTypeId == Guid.Empty)
             throw new ArgumentException("A valid serviceId is required.", nameof(request));
 
         var service = _crmFactory.CreateOrganizationService();
+        Guid? promotionAccountId = null;
+        if (promotionNotificationId.HasValue)
+        {
+            // The notification ID is a deterministic idempotency key scoped to
+            // this recipient. A repeated tap returns the original order.
+            var existing = new QueryExpression("new_zlecenieuslugi")
+            {
+                ColumnSet = new ColumnSet("new_uslugazleconaprzez"),
+                TopCount = 1
+            };
+            existing.Criteria.AddCondition("new_zlecenieuslugiid", ConditionOperator.Equal, promotionNotificationId.Value);
+            var prior = service.RetrieveMultiple(existing).Entities.FirstOrDefault();
+            if (prior != null)
+            {
+                if (prior.GetAttributeValue<EntityReference>("new_uslugazleconaprzez")?.Id != contactId)
+                    throw new InvalidOperationException("Promotion order does not belong to this client.");
+                return prior.Id;
+            }
+            if (request.ProviderIds == null || request.ProviderIds.Count != 1)
+                throw new ArgumentException("A single promoted provider is required.");
+            promotionAccountId = ResolveAccountOrPrimaryContact(service, request.ProviderIds[0]);
+            if (!promotionAccountId.HasValue || !ProviderOffersService(service, promotionAccountId.Value, request.ServiceTypeId))
+                throw new ArgumentException("The promoted service is no longer available.");
+        }
         var subject = service.Retrieve("subject", request.ServiceTypeId, new ColumnSet("title"));
         var subjectName = subject.GetAttributeValue<string>("title") ?? string.Empty;
 
@@ -442,7 +486,9 @@ public class ServiceRepository : IServiceRepository
         if (string.Equals(request.PlaceType, "100000001", StringComparison.Ordinal))
         {
             var contact = service.Retrieve("contact", contactId,
-                new ColumnSet("new_ulica", "new_miejscowosc", "new_kodpocztowy", "new_kraj", "new_latgeo", "new_lnggeo"));
+                new ColumnSet("new_ulica", "new_miejscowosc", "new_kodpocztowy", "new_kraj", "new_latgeo", "new_lnggeo", "address1_line2"));
+            if (promotionNotificationId.HasValue)
+                request.Number = contact.GetAttributeValue<string>("address1_line2") ?? request.Number;
             var savedStreet = contact.GetAttributeValue<EntityReference>("new_ulica");
             streetName = ResolveLookupName(service, savedStreet);
             cityId = contact.GetAttributeValue<EntityReference>("new_miejscowosc")?.Id;
@@ -501,6 +547,35 @@ public class ServiceRepository : IServiceRepository
         if (DateTime.TryParse(request.EndDateTime, CultureInfo.InvariantCulture, DateTimeStyles.AssumeLocal, out var end))
             order["new_datazakonczeniazlecenia"] = end;
 
+        if (promotionNotificationId.HasValue)
+        {
+            // Create the order and its provider assignment atomically. No
+            // successful response is possible without a visible provider request.
+            order.Id = promotionNotificationId.Value;
+            var requests = new OrganizationRequestCollection
+            {
+                new CreateRequest { Target = order },
+                new CreateRequest { Target = new Entity("new_z")
+                {
+                    ["new_name"] = "Informacja o zgłoszeniu",
+                    ["new_osobazglaszajaca"] = new EntityReference("contact", contactId),
+                    ["new_informacjawysanadofirmid"] = order.ToEntityReference(),
+                    ["statuscode"] = new OptionSetValue(1),
+                    ["new_potwierdzenieprzyjecia"] = false,
+                    ["new_informacjawysanado"] = new EntityReference("account", promotionAccountId.Value)
+                } }
+            };
+            if (!string.IsNullOrWhiteSpace(request.Description))
+                requests.Add(new CreateRequest { Target = new Entity("annotation")
+                {
+                    ["objectid"] = order.ToEntityReference(),
+                    ["subject"] = "Opis problemu",
+                    ["notetext"] = request.Description
+                } });
+            service.Execute(new ExecuteTransactionRequest { Requests = requests, ReturnResponses = false });
+            return order.Id;
+        }
+
         var orderId = service.Create(order);
 
         if (!string.IsNullOrWhiteSpace(request.Description))
@@ -543,7 +618,7 @@ public class ServiceRepository : IServiceRepository
                 Criteria = new FilterExpression()
             };
             accountQuery.Criteria.AddCondition("accountid", ConditionOperator.Equal, providerAccountId.Value);
-            accountQuery.Criteria.AddCondition("customertypecode", ConditionOperator.Equal, 100000001);
+            accountQuery.Criteria.AddCondition("businesstypecode", ConditionOperator.Equal, 100000001);
             var serviceLink = accountQuery.AddLink("new_swiadczona_usuga", "accountid", "new_klient", JoinOperator.Inner);
             serviceLink.LinkCriteria.AddCondition("new_swiadczona_usluga", ConditionOperator.Equal, request.ServiceTypeId);
             if (!service.RetrieveMultiple(accountQuery).Entities.Any()) continue;
@@ -584,6 +659,17 @@ public class ServiceRepository : IServiceRepository
         var entity = service.Retrieve(reference.LogicalName, reference.Id, new ColumnSet(true));
         return entity.GetAttributeValue<string>("new_name")
             ?? entity.GetAttributeValue<string>("name");
+    }
+
+    private static bool ProviderOffersService(IOrganizationService service, Guid accountId, Guid serviceId)
+    {
+        var query = new QueryExpression("account") { ColumnSet = new ColumnSet(false), TopCount = 1 };
+        query.Criteria.AddCondition("accountid", ConditionOperator.Equal, accountId);
+        query.Criteria.AddCondition("statecode", ConditionOperator.Equal, 0);
+        query.Criteria.AddCondition("businesstypecode", ConditionOperator.Equal, 100000001);
+        var link = query.AddLink("new_swiadczona_usuga", "accountid", "new_klient", JoinOperator.Inner);
+        link.LinkCriteria.AddCondition("new_swiadczona_usluga", ConditionOperator.Equal, serviceId);
+        return service.RetrieveMultiple(query).Entities.Any();
     }
 
     private static Guid? ResolveAccountOrPrimaryContact(IOrganizationService service, Guid accountOrContactId)
