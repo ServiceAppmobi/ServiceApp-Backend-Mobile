@@ -1,6 +1,9 @@
 using System.Security.Cryptography;
+using System.Text;
+using RoyalApps.Repositories;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Http.Extensions;
 using Newtonsoft.Json.Linq;
 using RoyalApps.Areas.api.Receptionist;
 
@@ -34,6 +37,7 @@ public class ReceptionistController : ApiControllerBase
             cfg["AppSettings:StripePublishableKey"],
             cfg["Stripe_Publishable_Key"],
             cfg["StripePublishableKey"],
+            cfg["Stripe:PublishableKey"],
             Environment.GetEnvironmentVariable("AppSettings__Stripe_Publishable_Key"),
             Environment.GetEnvironmentVariable("AppSettings__StripePublishableKey"),
             Environment.GetEnvironmentVariable("Stripe_Publishable_Key"),
@@ -44,15 +48,41 @@ public class ReceptionistController : ApiControllerBase
             ?? string.Empty;
     }
 
-    private static bool IsPaidSubscriptionStatus(string status) =>
-        string.Equals(status, "active", StringComparison.OrdinalIgnoreCase)
-        || string.Equals(status, "trialing", StringComparison.OrdinalIgnoreCase);
+    private static bool IsPaidSubscriptionStatus(string status) => string.Equals(status, "active", StringComparison.OrdinalIgnoreCase);
+
+    private static bool SubscriptionBelongsToTenant(ReceptionistTenantRecord tenant, Stripe.Subscription subscription) =>
+        tenant != null && subscription != null && !string.IsNullOrWhiteSpace(tenant.StripeCustomerId)
+        && tenant.StripeCustomerId == subscription.CustomerId && tenant.StripeSubscriptionId == subscription.Id
+        && (subscription.Metadata == null || !subscription.Metadata.TryGetValue("tenant_id", out var owner) || owner == tenant.TenantId);
+
+    public static bool PaidSubscription(Stripe.Subscription subscription, string priceId, string currency) =>
+        subscription != null && IsPaidSubscriptionStatus(subscription.Status)
+        && subscription.Items?.Data?.Count == 1 && subscription.Items.Data[0].Price?.Id == priceId
+        && subscription.LatestInvoice?.Status == "paid" && subscription.LatestInvoice.AmountPaid > 0
+        && subscription.LatestInvoice.AmountPaid == subscription.LatestInvoice.AmountDue
+        && subscription.LatestInvoice.PaymentIntent?.CustomerId == subscription.CustomerId
+        && AcceptancePayments.Captured(subscription.LatestInvoice.PaymentIntent, subscription.LatestInvoice.AmountPaid, currency)
+        && string.Equals(subscription.LatestInvoice.Currency, currency, StringComparison.OrdinalIgnoreCase)
+        && subscription.CurrentPeriodEnd > DateTime.UtcNow;
+
+    // Private tenant routes accept the authenticated owner or the tenant's
+    // high-entropy secret, not a caller-supplied tenant ID/device user ID alone.
+    private bool TenantAuthorized(ReceptionistTenantRecord tenant)
+    {
+        if (tenant == null) return false;
+        if (User.Identity?.IsAuthenticated == true && !string.IsNullOrWhiteSpace(UserId) && UserId == tenant.OwnerUserId) return true;
+        var supplied = Request.Headers["x-api-key"].ToString();
+        return !string.IsNullOrWhiteSpace(supplied) && !string.IsNullOrWhiteSpace(tenant.ApiKey)
+            && CryptographicOperations.FixedTimeEquals(Encoding.UTF8.GetBytes(supplied), Encoding.UTF8.GetBytes(tenant.ApiKey));
+    }
+
+    private static bool HasEntitlement(ReceptionistTenantRecord tenant) => ReceptionistMediaAccess.HasEntitlement(tenant);
 
     private static void ApplySubscriptionState(string tenantId, Stripe.Subscription subscription)
     {
         if (string.IsNullOrWhiteSpace(tenantId) || subscription == null) return;
         var tenant = ReceptionistStore.Instance.GetTenant(tenantId);
-        if (tenant == null) return;
+        if (!SubscriptionBelongsToTenant(tenant, subscription)) return;
 
         var priceId = subscription.Items?.Data?.FirstOrDefault()?.Price?.Id;
         var plan = ReceptionistStore.FindPlanByPriceId(priceId);
@@ -62,16 +92,16 @@ public class ReceptionistController : ApiControllerBase
         tenant.SubscriptionStatus = subscription.Status;
         tenant.CurrentPeriodEndUtc = subscription.CurrentPeriodEnd == default
             ? tenant.CurrentPeriodEndUtc : subscription.CurrentPeriodEnd;
-        tenant.PaidUntilUtc = tenant.CurrentPeriodEndUtc;
         tenant.CancelAtPeriodEnd = subscription.CancelAtPeriodEnd;
 
-        if (IsPaidSubscriptionStatus(subscription.Status))
+        if (plan != null && PaidSubscription(subscription, priceId, plan.Currency))
         {
             if (plan != null)
             {
                 tenant.PlanId = plan.Id;
                 tenant.MinutesLimit = plan.Minutes;
             }
+            tenant.PaidUntilUtc = tenant.CurrentPeriodEndUtc;
             tenant.PaymentFailed = false;
         }
         else if (string.Equals(subscription.Status, "canceled", StringComparison.OrdinalIgnoreCase)
@@ -86,6 +116,12 @@ public class ReceptionistController : ApiControllerBase
         else if (string.Equals(subscription.Status, "past_due", StringComparison.OrdinalIgnoreCase)
             || string.Equals(subscription.Status, "paused", StringComparison.OrdinalIgnoreCase))
         {
+            tenant.PaymentFailed = true;
+        }
+        else
+        {
+            // Incomplete, trialing or active with an unpaid/unknown invoice is
+            // never a verified payment. Do not extend the paid period.
             tenant.PaymentFailed = true;
         }
 
@@ -125,13 +161,12 @@ public class ReceptionistController : ApiControllerBase
     public IActionResult ProvisionTenant([FromBody] ReceptionistProvisionRequest req)
     {
         if (req == null) return BadRequest(new { error = "Request body is required." });
-        var ownerId = !string.IsNullOrWhiteSpace(UserId)
-            ? UserId
-            : (!string.IsNullOrWhiteSpace(req.UserId) ? req.UserId.Trim() : Guid.NewGuid().ToString("N"));
-
+        var authenticated = User.Identity?.IsAuthenticated == true && !string.IsNullOrWhiteSpace(UserId);
+        var ownerId = authenticated ? UserId : req.UserId?.Trim();
+        if (string.IsNullOrWhiteSpace(ownerId)) return Unauthorized();
         var existing = ReceptionistStore.Instance.GetTenantByOwner(ownerId);
-        if (existing != null)
-            return Ok(ToTenantInfo(existing));
+        if (existing != null) return TenantAuthorized(existing) ? Ok(ToTenantInfo(existing)) : Unauthorized();
+        if (!authenticated) return Unauthorized();
 
         var cfg = ReceptionistConfigDto.CreateDefault();
         if (!string.IsNullOrWhiteSpace(req.BusinessName)) cfg.BusinessName = req.BusinessName;
@@ -162,6 +197,7 @@ public class ReceptionistController : ApiControllerBase
     {
         var tenant = ReceptionistStore.Instance.GetTenant(tenantId);
         if (tenant == null) return NotFound(new { error = "Tenant not found." });
+        if (!TenantAuthorized(tenant)) return Unauthorized();
         return Ok(ToTenantInfo(tenant));
     }
 
@@ -172,6 +208,7 @@ public class ReceptionistController : ApiControllerBase
         if (config == null) return BadRequest(new { error = "Config is required." });
         var tenant = ReceptionistStore.Instance.GetTenant(tenantId);
         if (tenant == null) return NotFound(new { error = "Tenant not found." });
+        if (!TenantAuthorized(tenant)) return Unauthorized();
         tenant.Config = config;
         ReceptionistStore.Instance.SaveTenant(tenant);
         return Ok(tenant.Config);
@@ -185,6 +222,7 @@ public class ReceptionistController : ApiControllerBase
             return BadRequest(new { error = "Token is required." });
         var tenant = ReceptionistStore.Instance.GetTenant(tenantId);
         if (tenant == null) return NotFound(new { error = "Tenant not found." });
+        if (!TenantAuthorized(tenant)) return Unauthorized();
         if (string.Equals(req.Platform, "android", StringComparison.OrdinalIgnoreCase))
             tenant.FcmToken = req.Token.Trim();
         else
@@ -197,6 +235,7 @@ public class ReceptionistController : ApiControllerBase
     [Route("/api/tenants/{tenantId}/voices")]
     public IActionResult ListVoices([FromRoute] string tenantId)
     {
+        if (!TenantAuthorized(ReceptionistStore.Instance.GetTenant(tenantId))) return Unauthorized();
         return Ok(ReceptionistStore.CuratedVoices);
     }
 
@@ -206,6 +245,8 @@ public class ReceptionistController : ApiControllerBase
     {
         var tenant = ReceptionistStore.Instance.GetTenant(tenantId);
         if (tenant == null) return NotFound(new { error = "Tenant not found." });
+        if (!TenantAuthorized(tenant)) return Unauthorized();
+        if (!HasEntitlement(tenant)) return StatusCode(402, new { error = "A paid AI Receptionist subscription is required." });
         var token = await GeminiLiveHelper.CreateEphemeralTokenAsync(tenant.Config ?? ReceptionistConfigDto.CreateDefault());
         return Ok(token);
     }
@@ -214,6 +255,7 @@ public class ReceptionistController : ApiControllerBase
     [Route("/api/tenants/{tenantId}/voice-preview")]
     public async Task<IActionResult> VoicePreview([FromRoute] string tenantId, [FromBody] ReceptionistVoicePreviewRequest req)
     {
+        if (!TenantAuthorized(ReceptionistStore.Instance.GetTenant(tenantId))) return Unauthorized();
         var voice = string.IsNullOrWhiteSpace(req?.VoiceName) ? "Aoede" : req.VoiceName.Trim();
         var lang = string.IsNullOrWhiteSpace(req?.Language) ? "en-US" : req.Language.Trim();
         var text = string.IsNullOrWhiteSpace(req?.Text) ? GeminiLiveHelper.StandardGreeting(lang) : req.Text.Trim();
@@ -225,6 +267,7 @@ public class ReceptionistController : ApiControllerBase
     [Route("/api/tenants/{tenantId}/calls")]
     public IActionResult ListCalls([FromRoute] string tenantId)
     {
+        if (!TenantAuthorized(ReceptionistStore.Instance.GetTenant(tenantId))) return Unauthorized();
         return Ok(ReceptionistStore.Instance.ListCalls(tenantId));
     }
 
@@ -232,6 +275,7 @@ public class ReceptionistController : ApiControllerBase
     [Route("/api/tenants/{tenantId}/calls/{callId}")]
     public IActionResult UpdateCallStatus([FromRoute] string tenantId, [FromRoute] string callId, [FromBody] ReceptionistUpdateCallStatusRequest req)
     {
+        if (!TenantAuthorized(ReceptionistStore.Instance.GetTenant(tenantId))) return Unauthorized();
         var ok = ReceptionistStore.Instance.UpdateCallStatus(tenantId, callId, req?.Status ?? "reviewed");
         return ok ? Ok(new { tenantId, callId, status = req?.Status }) : NotFound();
     }
@@ -240,6 +284,7 @@ public class ReceptionistController : ApiControllerBase
     [Route("/api/tenants/{tenantId}/bookings")]
     public IActionResult ListBookings([FromRoute] string tenantId)
     {
+        if (!TenantAuthorized(ReceptionistStore.Instance.GetTenant(tenantId))) return Unauthorized();
         return Ok(ReceptionistStore.Instance.ListBookings(tenantId));
     }
 
@@ -249,6 +294,7 @@ public class ReceptionistController : ApiControllerBase
     {
         var tenant = ReceptionistStore.Instance.GetTenant(tenantId);
         if (tenant == null) return NotFound(new { error = "Tenant not found." });
+        if (!TenantAuthorized(tenant)) return Unauthorized();
         var number = string.IsNullOrWhiteSpace(tenant.TwilioNumber) ? ReceptionistStore.DefaultTwilioNumber() : tenant.TwilioNumber;
         return Ok(new ReceptionistForwardingDto
         {
@@ -265,6 +311,7 @@ public class ReceptionistController : ApiControllerBase
     {
         var tenant = ReceptionistStore.Instance.GetTenant(tenantId);
         if (tenant == null) return NotFound(new { error = "Tenant not found." });
+        if (!TenantAuthorized(tenant)) return Unauthorized();
         var calls = ReceptionistStore.Instance.ListCalls(tenantId, 5);
         var verified = calls != null && calls.Count > 0;
         return Ok(new { tenantId, verified, since });
@@ -274,6 +321,7 @@ public class ReceptionistController : ApiControllerBase
     [Route("/api/tenants/{tenantId}/calendar/google/url")]
     public IActionResult GetGoogleCalendarUrl([FromRoute] string tenantId)
     {
+        if (!TenantAuthorized(ReceptionistStore.Instance.GetTenant(tenantId))) return Unauthorized();
         return Ok(new { tenantId, url = string.Empty });
     }
 
@@ -291,10 +339,9 @@ public class ReceptionistController : ApiControllerBase
     {
         var tenant = ReceptionistStore.Instance.GetTenant(tenantId);
         if (tenant == null) return NotFound(new { error = "Tenant not found." });
+        if (!TenantAuthorized(tenant)) return Unauthorized();
         var minutesLeft = Math.Max(0, tenant.MinutesLimit - tenant.MinutesUsed);
-        var allowed = !string.Equals(tenant.PlanId, "free", StringComparison.OrdinalIgnoreCase)
-            && !tenant.PaymentFailed
-            && minutesLeft > 0;
+        var allowed = HasEntitlement(tenant);
         return Ok(new ReceptionistUsageDto
         {
             Allowed = allowed,
@@ -318,6 +365,9 @@ public class ReceptionistController : ApiControllerBase
     {
         try
         {
+            if (!TenantAuthorized(ReceptionistStore.Instance.GetTenant(tenantId))) return Unauthorized();
+            await StripeAccountGuard.ValidateAsync(HttpContext.RequestServices.GetRequiredService<IConfiguration>(), ct);
+            await using var gate = await PaymentOperationLock.AcquireAsync(HttpContext.RequestServices.GetRequiredService<IConfiguration>(), "receptionist:" + tenantId, ct);
             return await SubscribeNativeCore(tenantId, req, ct);
         }
         catch (Stripe.StripeException ex)
@@ -336,6 +386,7 @@ public class ReceptionistController : ApiControllerBase
     {
         var tenant = ReceptionistStore.Instance.GetTenant(tenantId);
         if (tenant == null) return NotFound(new { error = "Tenant not found." });
+        if (!TenantAuthorized(tenant)) return Unauthorized();
 
         var requestedCountry = !string.IsNullOrWhiteSpace(req?.Country) ? req.Country : tenant.Country;
         var normalizedCountry = ReceptionistStore.NormalizeCountry(requestedCountry);
@@ -346,6 +397,9 @@ public class ReceptionistController : ApiControllerBase
         if (plan == null || string.IsNullOrWhiteSpace(plan.StripePriceId))
             return BadRequest(new { error = "The selected monthly Stripe price is not configured for this country." });
 
+        var publishableKey = GetStripePublishableKey();
+        if (!(publishableKey.StartsWith("pk_live_") || publishableKey.StartsWith("pk_test_")))
+            return StatusCode(503, new { error = "Stripe account key is not configured." });
         var client = CreateStripeClient();
         var customerId = tenant.StripeCustomerId;
         // Preserve the tenant's existing customer ID. The established Stripe
@@ -373,7 +427,7 @@ public class ReceptionistController : ApiControllerBase
             ? (long)decimal.Round(stripePrice.UnitAmountDecimal.Value, 0, MidpointRounding.AwayFromZero)
             : stripePrice.UnitAmount ?? -1L;
         if (!stripePrice.Active
-            || stripePrice.Recurring == null
+            || stripePrice.Recurring == null || stripePrice.Recurring.IntervalCount != 1
             || !string.Equals(stripePrice.Recurring.Interval, "month", StringComparison.OrdinalIgnoreCase)
             || stripeAmountMinor != plan.AmountMinor
             || !string.Equals(stripePrice.Currency, plan.Currency, StringComparison.OrdinalIgnoreCase))
@@ -394,7 +448,9 @@ public class ReceptionistController : ApiControllerBase
         {
             try
             {
-                await new Stripe.CustomerService(client).GetAsync(customerId, cancellationToken: ct);
+                var existingCustomer = await new Stripe.CustomerService(client).GetAsync(customerId, cancellationToken: ct);
+                if (existingCustomer.Deleted == true || (existingCustomer.Metadata?.TryGetValue("tenant_id", out var owner) == true && owner != tenantId))
+                    return Conflict(new { error = "The stored Stripe customer does not belong to this tenant." });
             }
             catch (Stripe.StripeException ex) when (
                 string.Equals(ex.StripeError?.Code, "resource_missing", StringComparison.OrdinalIgnoreCase))
@@ -455,9 +511,12 @@ public class ReceptionistController : ApiControllerBase
             }
         }
 
+        if (subscription != null && !SubscriptionBelongsToTenant(tenant, subscription))
+            return Conflict(new { error = "The stored Stripe subscription does not belong to this tenant." });
+        if (subscription?.Status == "trialing" || subscription?.Status == "paused")
+            return Conflict(new { error = "The existing Stripe subscription requires reconciliation before a new payment." });
         var currentPriceId = subscription?.Items?.Data?.FirstOrDefault()?.Price?.Id;
-        if (subscription != null && IsPaidSubscriptionStatus(subscription.Status)
-            && string.Equals(currentPriceId, plan.StripePriceId, StringComparison.Ordinal))
+        if (subscription != null && PaidSubscription(subscription, plan.StripePriceId, plan.Currency))
         {
             ApplySubscriptionState(tenantId, subscription);
             return Ok(new
@@ -506,6 +565,7 @@ public class ReceptionistController : ApiControllerBase
         }
         else if (subscription != null
             && (string.Equals(subscription.Status, "incomplete", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(subscription.Status, "active", StringComparison.OrdinalIgnoreCase)
                 || string.Equals(subscription.Status, "past_due", StringComparison.OrdinalIgnoreCase))
             && string.Equals(currentPriceId, plan.StripePriceId, StringComparison.Ordinal))
         {
@@ -566,13 +626,12 @@ public class ReceptionistController : ApiControllerBase
         tenant.SubscriptionStatus = subscription.Status;
         tenant.Country = plan.Country ?? tenant.Country;
         tenant.Region = plan.Region ?? tenant.Region;
-        if (IsPaidSubscriptionStatus(subscription.Status))
-            ApplySubscriptionState(tenantId, subscription);
-        else
-            ReceptionistStore.Instance.SaveTenant(tenant);
+        ReceptionistStore.Instance.SaveTenant(tenant);
+        ApplySubscriptionState(tenantId, subscription);
+        var verifiedPaid = PaidSubscription(subscription, plan.StripePriceId, plan.Currency);
 
         var paymentIntentClientSecret = subscription.LatestInvoice?.PaymentIntent?.ClientSecret;
-        if (!IsPaidSubscriptionStatus(subscription.Status) && string.IsNullOrWhiteSpace(paymentIntentClientSecret))
+        if (!verifiedPaid && string.IsNullOrWhiteSpace(paymentIntentClientSecret))
             return StatusCode(StatusCodes.Status502BadGateway, new { error = "Stripe did not return the first subscription invoice payment secret. No payment has been confirmed." });
 
         var ephemeralKeySecret = string.Empty;
@@ -599,7 +658,7 @@ public class ReceptionistController : ApiControllerBase
             ephemeralKeySecret,
             paymentIntentClientSecret,
             subscriptionId = subscription.Id,
-            status = string.IsNullOrWhiteSpace(paymentIntentClientSecret) ? subscription.Status : "incomplete",
+            status = verifiedPaid ? "active" : "incomplete",
             publishableKey = GetStripePublishableKey(),
             amountMinor = plan.AmountMinor,
             currency = plan.Currency.ToUpperInvariant()
@@ -608,42 +667,18 @@ public class ReceptionistController : ApiControllerBase
 
     [HttpPost]
     [Route("/api/tenants/{tenantId}/billing/checkout")]
-    public async Task<IActionResult> CreateCheckout([FromRoute] string tenantId, [FromBody] ReceptionistCheckoutRequest req, CancellationToken ct)
+    public IActionResult CreateCheckout([FromRoute] string tenantId, [FromBody] ReceptionistCheckoutRequest req)
     {
-        var plan = ReceptionistStore.FindPlan(req?.Plan ?? "starter", req?.Country)
-            ?? ReceptionistStore.PlansForCountry(req?.Country).First();
-        var client = CreateStripeClient();
-
-        var sessionService = new Stripe.Checkout.SessionService(client);
-        var session = await sessionService.CreateAsync(new Stripe.Checkout.SessionCreateOptions
-        {
-            Mode = "subscription",
-            CustomerEmail = string.IsNullOrWhiteSpace(req?.Email) ? null : req.Email.Trim(),
-            SuccessUrl = "https://api-mobile-eu.propertiesplatform.com/health?checkout=success",
-            CancelUrl = "https://api-mobile-eu.propertiesplatform.com/health?checkout=cancel",
-            LineItems = new List<Stripe.Checkout.SessionLineItemOptions>
-            {
-                new()
-                {
-                    Quantity = 1,
-                    Price = plan.StripePriceId
-                }
-            },
-            Metadata = new Dictionary<string, string>
-            {
-                ["tenant_id"] = tenantId,
-                ["plan_id"] = plan.Id
-            }
-        }, cancellationToken: ct);
-
-        return Ok(new { tenantId, planId = plan.Id, sessionId = session.Id, url = session.Url });
+        if (!TenantAuthorized(ReceptionistStore.Instance.GetTenant(tenantId))) return Unauthorized();
+        return StatusCode(409, new { error = "Use the native Stripe subscription checkout." });
     }
 
     [HttpPost]
     [Route("/api/tenants/{tenantId}/billing/pix")]
     public IActionResult CreatePix([FromRoute] string tenantId, [FromBody] ReceptionistPixRequest req)
     {
-        return Ok(new { tenantId, plan = req?.Plan });
+        if (!TenantAuthorized(ReceptionistStore.Instance.GetTenant(tenantId))) return Unauthorized();
+        return StatusCode(409, new { error = "Use the native recurring Stripe subscription checkout." });
     }
 
     [HttpPost]
@@ -652,69 +687,27 @@ public class ReceptionistController : ApiControllerBase
     {
         var tenant = ReceptionistStore.Instance.GetTenant(tenantId);
         if (tenant == null) return NotFound(new { error = "Tenant not found." });
+        if (!TenantAuthorized(tenant)) return Unauthorized();
         if (req == null || string.IsNullOrWhiteSpace(req.Plan))
             return BadRequest(new { error = "Plan is required." });
 
         var plan = ReceptionistStore.FindPlan(req.Plan, req.Country ?? tenant.Country);
         if (plan == null) return BadRequest(new { error = "The selected plan is not configured." });
 
-        var client = CreateStripeClient();
-        if (!string.IsNullOrWhiteSpace(req.SubscriptionId))
-        {
-            var subscription = await new Stripe.SubscriptionService(client).GetAsync(
-                req.SubscriptionId,
-                new Stripe.SubscriptionGetOptions
-                {
-                    Expand = new List<string> { "items.data.price" }
-                }, cancellationToken: ct);
-
-            var metadataTenantId = subscription.Metadata != null && subscription.Metadata.TryGetValue("tenant_id", out var owner)
-                ? owner : null;
-            if (!string.Equals(metadataTenantId, tenantId, StringComparison.Ordinal)
-                && !string.Equals(tenant.StripeSubscriptionId, subscription.Id, StringComparison.Ordinal))
-                return Forbid();
-
-            if (IsPaidSubscriptionStatus(subscription.Status))
-            {
-                var actualPriceId = subscription.Items?.Data?.FirstOrDefault()?.Price?.Id;
-                if (!string.Equals(actualPriceId, plan.StripePriceId, StringComparison.Ordinal))
-                    return Conflict(new { tenantId, verified = false, status = "plan_mismatch" });
-                ApplySubscriptionState(tenantId, subscription);
-                return Ok(new { tenantId, verified = true, status = subscription.Status, plan = plan.Id });
-            }
-
-            ApplySubscriptionState(tenantId, subscription);
-            return Ok(new { tenantId, verified = false, status = subscription.Status, plan = tenant.PlanId });
-        }
-
-        if (!string.IsNullOrWhiteSpace(req.PaymentIntentId))
-        {
-            var intent = await new Stripe.PaymentIntentService(client).GetAsync(req.PaymentIntentId, cancellationToken: ct);
-            var intentTenantId = intent.Metadata != null && intent.Metadata.TryGetValue("tenant_id", out var owner)
-                ? owner : null;
-            var intentPlanId = intent.Metadata != null && intent.Metadata.TryGetValue("plan_id", out var planId)
-                ? planId : null;
-            if (!string.Equals(intentTenantId, tenantId, StringComparison.Ordinal)
-                || !string.Equals(intentPlanId, plan.Id, StringComparison.Ordinal))
-                return Forbid();
-            if (!string.Equals(intent.Status, "succeeded", StringComparison.OrdinalIgnoreCase))
-                return Ok(new { tenantId, verified = false, status = intent.Status, plan = tenant.PlanId });
-            if (intent.Amount != plan.AmountMinor
-                || !string.Equals(intent.Currency, plan.Currency, StringComparison.OrdinalIgnoreCase))
-                return Conflict(new { tenantId, verified = false, status = "amount_or_currency_mismatch" });
-
-            tenant.PlanId = plan.Id;
-            tenant.MinutesLimit = plan.Minutes;
-            tenant.SubscriptionStatus = "active";
-            tenant.PaymentFailed = false;
-            tenant.PaidUntilUtc = DateTime.UtcNow.AddMonths(1);
-            tenant.Country = plan.Country ?? tenant.Country;
-            tenant.Region = plan.Region ?? tenant.Region;
-            ReceptionistStore.Instance.SaveTenant(tenant);
-            return Ok(new { tenantId, verified = true, status = "active", plan = plan.Id });
-        }
-
-        return BadRequest(new { error = "A Stripe subscription ID or payment intent ID is required." });
+        await StripeAccountGuard.ValidateAsync(HttpContext.RequestServices.GetRequiredService<IConfiguration>(), ct);
+        await using var gate = await PaymentOperationLock.AcquireAsync(HttpContext.RequestServices.GetRequiredService<IConfiguration>(), "receptionist:" + tenantId, ct);
+        tenant = ReceptionistStore.Instance.GetTenant(tenantId);
+        if (!TenantAuthorized(tenant)) return Unauthorized();
+        if (string.IsNullOrWhiteSpace(req.SubscriptionId) || req.SubscriptionId != tenant.StripeSubscriptionId)
+            return BadRequest(new { error = "The tenant's Stripe subscription ID is required." });
+        var subscription = await new Stripe.SubscriptionService(CreateStripeClient()).GetAsync(req.SubscriptionId,
+            new Stripe.SubscriptionGetOptions { Expand = new List<string> { "items.data.price", "latest_invoice.payment_intent" } }, cancellationToken: ct);
+        if (!SubscriptionBelongsToTenant(tenant, subscription)) return Forbid();
+        if (subscription.Items?.Data?.FirstOrDefault()?.Price?.Id != plan.StripePriceId)
+            return Conflict(new { tenantId, verified = false, status = "plan_mismatch" });
+        var paid = PaidSubscription(subscription, plan.StripePriceId, plan.Currency);
+        ApplySubscriptionState(tenantId, subscription);
+        return Ok(new { tenantId, verified = paid, status = paid ? "active" : "payment_pending", plan = paid ? plan.Id : tenant.PlanId });
     }
 
     [HttpPost]
@@ -723,12 +716,20 @@ public class ReceptionistController : ApiControllerBase
     {
         var tenant = ReceptionistStore.Instance.GetTenant(tenantId);
         if (tenant == null) return NotFound(new { error = "Tenant not found." });
+        if (!TenantAuthorized(tenant)) return Unauthorized();
         if (string.IsNullOrWhiteSpace(tenant.StripeSubscriptionId))
             return BadRequest(new { tenantId, cancelled = false, error = "No active Stripe subscription is linked to this tenant." });
 
-        var subscription = await new Stripe.SubscriptionService(CreateStripeClient()).UpdateAsync(
+        await StripeAccountGuard.ValidateAsync(HttpContext.RequestServices.GetRequiredService<IConfiguration>(), ct);
+        await using var gate = await PaymentOperationLock.AcquireAsync(HttpContext.RequestServices.GetRequiredService<IConfiguration>(), "receptionist:" + tenantId, ct);
+        tenant = ReceptionistStore.Instance.GetTenant(tenantId);
+        if (!TenantAuthorized(tenant) || string.IsNullOrWhiteSpace(tenant.StripeSubscriptionId)) return Unauthorized();
+        var subscriptions = new Stripe.SubscriptionService(CreateStripeClient());
+        var current = await subscriptions.GetAsync(tenant.StripeSubscriptionId, cancellationToken: ct);
+        if (!SubscriptionBelongsToTenant(tenant, current)) return Forbid();
+        var subscription = await subscriptions.UpdateAsync(
             tenant.StripeSubscriptionId,
-            new Stripe.SubscriptionUpdateOptions { CancelAtPeriodEnd = true },
+            new Stripe.SubscriptionUpdateOptions { CancelAtPeriodEnd = true, Expand = new List<string> { "latest_invoice.payment_intent", "items.data.price" } },
             cancellationToken: ct);
         ApplySubscriptionState(tenantId, subscription);
         return Ok(new { tenantId, cancelled = subscription.CancelAtPeriodEnd, currentPeriodEndUtc = subscription.CurrentPeriodEnd });
@@ -787,16 +788,24 @@ public class ReceptionistController : ApiControllerBase
 
         if (!string.IsNullOrWhiteSpace(subscriptionId))
         {
+            await StripeAccountGuard.ValidateAsync(cfg, ct);
             var latest = await new Stripe.SubscriptionService(CreateStripeClient()).GetAsync(
                 subscriptionId,
                 new Stripe.SubscriptionGetOptions
                 {
-                    Expand = new List<string> { "items.data.price" }
+                    Expand = new List<string> { "items.data.price", "latest_invoice.payment_intent" }
                 }, cancellationToken: ct);
             var tenantId = latest.Metadata != null && latest.Metadata.TryGetValue("tenant_id", out var owner)
                 ? owner : ReceptionistStore.Instance.FindTenantByStripeSubscriptionId(subscriptionId)?.TenantId;
             if (!string.IsNullOrWhiteSpace(tenantId))
+            {
+                await using var gate = await PaymentOperationLock.AcquireAsync(cfg, "receptionist:" + tenantId, ct);
+                // Re-read after acquiring the lock: stale events cannot replace a
+                // newer subscription or undo a later payment.
+                latest = await new Stripe.SubscriptionService(CreateStripeClient()).GetAsync(subscriptionId,
+                    new Stripe.SubscriptionGetOptions { Expand = new List<string> { "items.data.price", "latest_invoice.payment_intent" } }, cancellationToken: ct);
                 ApplySubscriptionState(tenantId, latest);
+            }
         }
 
         return Ok(new { received = true });
@@ -807,10 +816,19 @@ public class ReceptionistController : ApiControllerBase
     [Route("/api/twilio/voice/{tenantId}")]
     public IActionResult TwilioVoiceWebhook([FromRoute] string tenantId = null)
     {
-        var host = Request.Host.Value;
-        var wsUrl = $"wss://{host}/Areas/api/Receptionist/TwilioMediaStreamHandler.ashx" +
-            (string.IsNullOrWhiteSpace(tenantId) ? string.Empty : $"?tenantId={Uri.EscapeDataString(tenantId)}");
-        var twiml = $"<?xml version=\"1.0\" encoding=\"UTF-8\"?><Response><Connect><Stream url=\"{wsUrl}\" /></Connect></Response>";
+        var secret = ReceptionistMediaAccess.AuthToken();
+        if (string.IsNullOrWhiteSpace(secret) || !Request.HasFormContentType) return Unauthorized();
+        var form = Request.Form.ToDictionary(x => x.Key, x => x.Value.ToString());
+        if (!new Twilio.Security.RequestValidator(secret).Validate(Request.GetDisplayUrl(), form, Request.Headers["X-Twilio-Signature"].ToString())) return Unauthorized();
+        // Never guess a tenant from the last updated user or a shared number.
+        var tenant = string.IsNullOrWhiteSpace(tenantId) ? null : ReceptionistStore.Instance.GetTenant(tenantId);
+        if (!HasEntitlement(tenant)) return Content("<Response><Hangup/></Response>", "application/xml");
+        var callSid = form.GetValueOrDefault("CallSid");
+        if (string.IsNullOrWhiteSpace(callSid)) return BadRequest();
+        var token = ReceptionistMediaAccess.Issue(tenantId, callSid, secret);
+        var escape = (string value) => System.Security.SecurityElement.Escape(value ?? string.Empty);
+        var wsUrl = "wss://api.serviceapp.mobi/Areas/api/Receptionist/TwilioMediaStreamHandler.ashx";
+        var twiml = $"<Response><Connect><Stream url=\"{wsUrl}\"><Parameter name=\"tenantId\" value=\"{escape(tenantId)}\"/><Parameter name=\"streamToken\" value=\"{escape(token)}\"/><Parameter name=\"callerPhone\" value=\"{escape(form.GetValueOrDefault("From"))}\"/></Stream></Connect></Response>";
         return Content(twiml, "application/xml");
     }
 
@@ -821,3 +839,4 @@ public class ReceptionistController : ApiControllerBase
         return Ok(new { received = true });
     }
 }
+

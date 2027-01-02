@@ -3,6 +3,7 @@ using System.Net.Http;
 using System.Text.Json;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Xrm.Sdk;
+using Microsoft.Xrm.Sdk.Messages;
 using Microsoft.Xrm.Sdk.Query;
 using RoyalApps.Areas.api.Models.NotificationsModel;
 using RoyalApps.Areas.API.Models;
@@ -310,22 +311,26 @@ public class ClientOrderRepository : IClientOrderRepository
     public BaseOperationResult CloseOrder(Guid contactId, Guid orderId)
     {
         var service = _crmFactory.CreateOrganizationService();
-        var entity = new Entity("new_zlecenieuslugi", orderId)
-        {
-            ["statuscode"] = new OptionSetValue(100000000) // Closed
-        };
-        service.Update(entity);
+        var parent = service.Retrieve("new_zlecenieuslugi", orderId, new ColumnSet("new_uslugazleconaprzez", "new_rozpoczeta_platnosc", "new_potwierdzenieprzyjeciazlecenia", "statuscode", "versionnumber"));
+        if (parent.GetAttributeValue<EntityReference>("new_uslugazleconaprzez")?.Id != contactId || parent.GetAttributeValue<bool?>("new_potwierdzenieprzyjeciazlecenia") != true)
+            return new BaseOperationResult(false);
+        var update = new Entity("new_zlecenieuslugi", orderId) { ["statuscode"] = new OptionSetValue(100000000) };
+        update.RowVersion = parent.RowVersion ?? parent.GetAttributeValue<long?>("versionnumber")?.ToString(CultureInfo.InvariantCulture);
+        if (string.IsNullOrWhiteSpace(update.RowVersion)) return new BaseOperationResult(false);
+        service.Execute(new Microsoft.Xrm.Sdk.Messages.UpdateRequest { Target = update, ConcurrencyBehavior = ConcurrencyBehavior.IfRowVersionMatches });
         return new BaseOperationResult(true);
     }
 
     public BaseOperationResult DeletePendingOrder(Guid contactId, Guid orderId)
     {
         var service = _crmFactory.CreateOrganizationService();
-        var entity = new Entity("new_zlecenieuslugi", orderId)
-        {
-            ["statuscode"] = new OptionSetValue(100000001) // Deleted
-        };
-        service.Update(entity);
+        var parent = service.Retrieve("new_zlecenieuslugi", orderId, new ColumnSet("new_uslugazleconaprzez", "new_rozpoczeta_platnosc", "new_potwierdzenieprzyjeciazlecenia", "statuscode", "versionnumber"));
+        if (parent.GetAttributeValue<EntityReference>("new_uslugazleconaprzez")?.Id != contactId || parent.GetAttributeValue<bool?>("new_rozpoczeta_platnosc") == true || parent.GetAttributeValue<bool?>("new_potwierdzenieprzyjeciazlecenia") == true)
+            return new BaseOperationResult(false);
+        var update = new Entity("new_zlecenieuslugi", orderId) { ["statuscode"] = new OptionSetValue(100000001) };
+        update.RowVersion = parent.RowVersion ?? parent.GetAttributeValue<long?>("versionnumber")?.ToString(CultureInfo.InvariantCulture);
+        if (string.IsNullOrWhiteSpace(update.RowVersion)) return new BaseOperationResult(false);
+        service.Execute(new Microsoft.Xrm.Sdk.Messages.UpdateRequest { Target = update, ConcurrencyBehavior = ConcurrencyBehavior.IfRowVersionMatches });
         return new BaseOperationResult(true);
     }
 
@@ -491,29 +496,33 @@ public class ServiceRepository : IServiceRepository
         if (DateTime.TryParse(request.EndDateTime, CultureInfo.InvariantCulture, DateTimeStyles.AssumeLocal, out var end))
             order["new_datazakonczeniazlecenia"] = end;
 
-        var orderId = service.Create(order);
+        // Commit the order, its attachments and provider dispatch records together.
+        // A failed CRM write must not leave an order without its notifications.
+        var orderId = Guid.NewGuid();
+        order.Id = orderId;
+        var writes = new OrganizationRequestCollection { new CreateRequest { Target = order } };
 
         if (!string.IsNullOrWhiteSpace(request.Description))
         {
-            service.Create(new Entity("annotation")
+            writes.Add(new CreateRequest { Target = new Entity("annotation")
             {
                 ["objectid"] = new EntityReference("new_zlecenieuslugi", orderId),
                 ["subject"] = "Opis problemu",
                 ["notetext"] = request.Description
-            });
+            } });
         }
 
         if (request.Photos != null)
         {
             foreach (var photo in request.Photos.Where(x => !string.IsNullOrWhiteSpace(x)))
             {
-                service.Create(new Entity("annotation")
+                writes.Add(new CreateRequest { Target = new Entity("annotation")
                 {
                     ["objectid"] = new EntityReference("new_zlecenieuslugi", orderId),
                     ["documentbody"] = photo,
                     ["filename"] = Guid.NewGuid().ToString("N") + ".jpg",
                     ["mimetype"] = "image/jpeg"
-                });
+                } });
             }
         }
 
@@ -521,10 +530,11 @@ public class ServiceRepository : IServiceRepository
         // supply this exact subject. The legacy mobile apps send provider
         // contact IDs; account IDs are also accepted for compatibility.
         var providerIds = (request.ProviderIds ?? new List<Guid>()).Distinct().ToList();
+        var dispatchedAccounts = new HashSet<Guid>();
         foreach (var providerId in providerIds)
         {
             var providerAccountId = ResolveAccountOrPrimaryContact(service, providerId);
-            if (!providerAccountId.HasValue) continue;
+            if (!providerAccountId.HasValue || !dispatchedAccounts.Add(providerAccountId.Value)) continue;
 
             var accountQuery = new QueryExpression("account")
             {
@@ -538,7 +548,7 @@ public class ServiceRepository : IServiceRepository
             serviceLink.LinkCriteria.AddCondition("new_swiadczona_usluga", ConditionOperator.Equal, request.ServiceTypeId);
             if (!service.RetrieveMultiple(accountQuery).Entities.Any()) continue;
 
-            service.Create(new Entity("new_z")
+            writes.Add(new CreateRequest { Target = new Entity("new_z")
             {
                 ["new_name"] = "Informacja o zgłoszeniu",
                 ["new_osobazglaszajaca"] = new EntityReference("contact", contactId),
@@ -546,9 +556,12 @@ public class ServiceRepository : IServiceRepository
                 ["statuscode"] = new OptionSetValue(1),
                 ["new_potwierdzenieprzyjecia"] = false,
                 ["new_informacjawysanado"] = new EntityReference("account", providerAccountId.Value)
-            });
+            } });
         }
 
+        if (writes.Count > 1000)
+            throw new ArgumentException("Too many attachments or recipients for a single service request.", nameof(request));
+        service.Execute(new ExecuteTransactionRequest { Requests = writes, ReturnResponses = false });
         return orderId;
     }
 
@@ -1035,64 +1048,16 @@ public class ProviderOrderRepository : IProviderOrderRepository
         return ClientOrderRepository.HydrateOrderDetails(service, new[] { entity }).FirstOrDefault();
     }
 
-    public BaseOperationResult AcceptOrder(Guid accountId, Guid orderId)
-    {
-        var service = _crmFactory.CreateOrganizationService();
-        accountId = ResolveProviderAccountId(service, accountId);
-        var dispatchQuery = new QueryExpression("new_z")
-        {
-            ColumnSet = new ColumnSet("new_potwierdzenieprzyjecia", "statuscode"),
-            TopCount = 1,
-            Criteria = new FilterExpression(LogicalOperator.And)
-        };
-        dispatchQuery.Criteria.AddCondition("new_informacjawysanado", ConditionOperator.Equal, accountId);
-        dispatchQuery.Criteria.AddCondition("new_informacjawysanadofirmid", ConditionOperator.Equal, orderId);
-        var dispatch = service.RetrieveMultiple(dispatchQuery).Entities.FirstOrDefault();
-        if (dispatch == null || dispatch.GetAttributeValue<OptionSetValue>("statuscode")?.Value == 100000000)
-            return new BaseOperationResult(false);
-
-        var order = service.Retrieve("new_zlecenieuslugi", orderId,
-            new ColumnSet("statuscode", "new_potwierdzenieprzyjeciazlecenia"));
-        var orderStatus = order.GetAttributeValue<OptionSetValue>("statuscode")?.Value;
-        if (orderStatus == 100000000 || orderStatus == 100000001
-            || order.GetAttributeValue<bool?>("new_potwierdzenieprzyjeciazlecenia") == true
-            || dispatch.GetAttributeValue<bool?>("new_potwierdzenieprzyjecia") == true)
-            return new BaseOperationResult(false);
-
-        // Mirror the legacy WebService acceptance transaction: mark the
-        // provider dispatch as accepted and flag the order as awaiting payment.
-        dispatch["new_potwierdzenieprzyjecia"] = true;
-        service.Update(dispatch);
-        var accepted = new Entity("new_zlecenieuslugi", orderId)
-        {
-            ["new_firmaprzyjmujacazlecenie"] = new EntityReference("account", accountId),
-            ["new_rozpoczeta_platnosc"] = true,
-            ["new_potwierdzenieprzyjeciazlecenia"] = true,
-            ["statuscode"] = new OptionSetValue(1)
-        };
-        service.Update(accepted);
-
-        var otherOffers = new QueryExpression("new_z")
-        {
-            ColumnSet = new ColumnSet(false),
-            Criteria = new FilterExpression(LogicalOperator.And)
-        };
-        otherOffers.Criteria.AddCondition("new_informacjawysanadofirmid", ConditionOperator.Equal, orderId);
-        var notConfirmed = otherOffers.Criteria.AddFilter(LogicalOperator.Or);
-        notConfirmed.AddCondition("new_potwierdzenieprzyjecia", ConditionOperator.Null);
-        notConfirmed.AddCondition("new_potwierdzenieprzyjecia", ConditionOperator.Equal, false);
-        foreach (var offer in service.RetrieveMultiple(otherOffers).Entities)
-        {
-            offer["statuscode"] = new OptionSetValue(100000000);
-            service.Update(offer);
-        }
-        return new BaseOperationResult(true);
-    }
+    // Acceptance is performed solely by AcceptancePayments after server verification.
+    public BaseOperationResult AcceptOrder(Guid accountId, Guid orderId) => new(false);
 
     public BaseOperationResult RejectOrder(Guid accountId, Guid orderId)
     {
         var service = _crmFactory.CreateOrganizationService();
         accountId = ResolveProviderAccountId(service, accountId);
+        var parent = service.Retrieve("new_zlecenieuslugi", orderId, new ColumnSet("new_firmaprzyjmujacazlecenie", "new_rozpoczeta_platnosc", "new_potwierdzenieprzyjeciazlecenia"));
+        if (parent.GetAttributeValue<EntityReference>("new_firmaprzyjmujacazlecenie")?.Id == accountId &&
+            (parent.GetAttributeValue<bool?>("new_rozpoczeta_platnosc") == true || parent.GetAttributeValue<bool?>("new_potwierdzenieprzyjeciazlecenia") == true)) return new BaseOperationResult(false);
         var dispatchQuery = new QueryExpression("new_z")
         {
             ColumnSet = new ColumnSet("statuscode"),
@@ -1127,17 +1092,7 @@ public class ProviderOrderRepository : IProviderOrderRepository
         return new BaseOperationResult(true);
     }
 
-    public BaseOperationResult MarkOrderAsPaid(Guid orderId)
-    {
-        var service = _crmFactory.CreateOrganizationService();
-        var entity = new Entity("new_zlecenieuslugi", orderId)
-        {
-            ["new_oplacone"] = true,
-            ["new_potwierdzenieprzyjeciazlecenia"] = true
-        };
-        service.Update(entity);
-        return new BaseOperationResult(true);
-    }
+    public BaseOperationResult MarkOrderAsPaid(Guid orderId) => new(false);
 
     public OrderAcceptCostModel GetOrderAcceptCost(Guid accountId)
     {
@@ -1179,3 +1134,4 @@ public class ProviderOrderRepository : IProviderOrderRepository
         };
     }
 }
+

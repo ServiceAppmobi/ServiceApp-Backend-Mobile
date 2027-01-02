@@ -172,9 +172,10 @@ public class PaymentRepository : IPaymentRepository
         {
             Product = product.Id,
             Active = true,
-            Limit = 1
+            Limit = 100
         }, cancellationToken: ct);
-        var price = prices.Data.FirstOrDefault();
+        var eligible = prices.Data.Where(p => p.Type == "one_time" && p.UnitAmount > 0).ToList();
+        var price = eligible.FirstOrDefault(p => p.Id == product.DefaultPriceId) ?? (eligible.Count == 1 ? eligible[0] : null);
         if (price == null || !price.UnitAmount.HasValue) return null;
 
         return new PromotionPriceInfo
@@ -197,7 +198,7 @@ public class PaymentRepository : IPaymentRepository
             Description = description,
             Metadata = metadata != null ? new Dictionary<string, string>(metadata) : null,
             AutomaticPaymentMethods = new PaymentIntentAutomaticPaymentMethodsOptions { Enabled = true }
-        }, cancellationToken: ct);
+        }, new RequestOptions { IdempotencyKey = metadata != null && metadata.TryGetValue("promotion_id", out var campaign) ? "mobile-promotion:" + campaign : null }, ct);
     }
 
     public async Task<Stripe.PaymentIntent> GetPaymentIntentAsync(string paymentIntentId, CancellationToken ct = default)
@@ -279,3 +280,4 @@ public class CheckoutRepository : ICheckoutRepository
         };
     }
 }
+

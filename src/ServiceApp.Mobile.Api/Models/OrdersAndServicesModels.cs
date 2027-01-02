@@ -226,13 +226,22 @@ public class ServiceGroupModel
 
 public class AcceptanceVerifyRequest
 {
+    // iOS and Android send the order identifier as "id"; retain OrderId and
+    // SessionId for compatibility with older clients.
+    public Guid Id { get; set; }
     public Guid OrderId { get; set; }
+    public string AcceptanceId { get; set; }
     public string SessionId { get; set; }
 }
 
 public class AcceptancePixRequest
 {
+    // Keep the mobile JSON contract aligned with both clients.
+    public Guid Id { get; set; }
     public Guid OrderId { get; set; }
+    public string AcceptanceId { get; set; }
+    public string PayerName { get; set; }
+    public string PayerEmail { get; set; }
     public string TaxId { get; set; }
 }
 
