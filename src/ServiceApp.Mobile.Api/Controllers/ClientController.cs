@@ -57,6 +57,10 @@ public class ClientController : ApiControllerBase
         var contactId = GetContactId();
         if (!contactId.HasValue) return ErrorResponse(CommonConsts.E501, HttpStatusCode.Unauthorized);
 
+        if (!request.RealizationDate.HasValue ||
+            (request.EndDateTime.HasValue && request.EndDateTime.Value < request.RealizationDate.Value))
+            return ErrorResponse(CommonConsts.E502, HttpStatusCode.BadRequest);
+
         var result = _clientRepository.SetDatesAndIssueDescription(contactId.Value, request);
         return result.IsSuccess ? NoContent() : BadRequest(result.ErrorMessage);
     }

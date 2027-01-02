@@ -8,6 +8,8 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Newtonsoft.Json.Linq;
 using RoyalApps.Areas.API.Models;
+using RoyalApps.Areas.api.Models.NotificationsModel;
+using Newtonsoft.Json;
 using RoyalApps.Infrastructure.Identity;
 using RoyalApps.Repositories;
 
@@ -20,6 +22,42 @@ public class MobileApiCompatibilityTests : IClassFixture<MobileApiCompatibilityT
     public MobileApiCompatibilityTests(TestWebAppFactory factory)
     {
         _factory = factory;
+    }
+
+    [Fact]
+    public async Task MobilePromotionWebhook_RejectsUnsignedEvent()
+    {
+        using var factory = _factory.WithWebHostBuilder(builder => builder.ConfigureAppConfiguration((_, cfg) =>
+            cfg.AddInMemoryCollection(new Dictionary<string, string?> { ["AppSettings:StripeMobileWebhookSecret"] = "whsec_local_test_only" })));
+        using var client = factory.CreateClient();
+        using var body = new StringContent("{\"type\":\"payment_intent.succeeded\"}", System.Text.Encoding.UTF8, "application/json");
+        var response = await client.PostAsync("/api/Payment/webhook", body);
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+    }
+
+    [Fact]
+    public void PromotionLink_RoundTripsProviderServiceAndExpiry()
+    {
+        var provider = Guid.NewGuid();
+        var service = Guid.NewGuid();
+        var expiry = DateTimeOffset.FromUnixTimeSeconds(1900000000);
+        var link = PromotionLink.Create(provider, service, expiry);
+        Assert.True(PromotionLink.TryParse(link, out var actualProvider, out var actualService, out var actualExpiry));
+        Assert.Equal(provider, actualProvider);
+        Assert.Equal(service, actualService);
+        Assert.Equal(expiry, actualExpiry);
+        Assert.False(PromotionLink.TryParse(link + "?provider=other", out _, out _, out _));
+        Assert.False(PromotionLink.TryParse("https://promotion/" + provider + "/" + service + "/1900000000", out _, out _, out _));
+    }
+
+    [Fact]
+    public void LegacyOrderIdAliases_AreDeserialized()
+    {
+        var id = Guid.NewGuid();
+        var body = "{\"id\":\"" + id + "\"}";
+        Assert.Equal(id, JsonConvert.DeserializeObject<DeleteOrderRequest>(body)!.OrderId);
+        Assert.Equal(id, JsonConvert.DeserializeObject<CloseOrderRequest>(body)!.OrderId);
+        Assert.Equal(id, JsonConvert.DeserializeObject<OrderOpinionRequest>(body)!.OrderId);
     }
 
     [Fact]
@@ -145,6 +183,68 @@ public class MobileApiCompatibilityTests : IClassFixture<MobileApiCompatibilityT
         req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
         var authResponse = await client.SendAsync(req);
         Assert.Equal(HttpStatusCode.NoContent, authResponse.StatusCode);
+    }
+
+    [Fact]
+    public void ReRequest_AcceptsExistingIosContract()
+    {
+        var orderId = Guid.NewGuid();
+        var payload = new JObject
+        {
+            ["id"] = orderId.ToString(),
+            ["startDateTime"] = "2027-01-03 10:00",
+            ["endDateTime"] = "2027-01-03 11:00",
+            ["issueDescription"] = "Test request"
+        };
+        var request = payload.ToObject<OrderRealizationDateRequest>();
+        Assert.NotNull(request);
+        Assert.Equal(orderId, request.OrderId);
+        Assert.Equal(new DateTime(2027, 1, 3, 10, 0, 0), request.RealizationDate);
+        Assert.Equal(new DateTime(2027, 1, 3, 11, 0, 0), request.EndDateTime);
+        Assert.Equal("Test request", request.Description);
+    }
+
+    [Fact]
+    public void ReRequest_PreservesCurrentOrderIdAndRealizationDateContract()
+    {
+        var orderId = Guid.NewGuid();
+        var payload = new JObject
+        {
+            ["orderId"] = orderId.ToString(),
+            ["realizationDate"] = "2027-01-03T10:00:00",
+            ["description"] = "Test request"
+        };
+        var request = payload.ToObject<OrderRealizationDateRequest>();
+        Assert.NotNull(request);
+        Assert.Equal(orderId, request.OrderId);
+        Assert.Equal(new DateTime(2027, 1, 3, 10, 0, 0), request.RealizationDate);
+        Assert.Equal("Test request", request.Description);
+    }
+
+    [Theory]
+    [InlineData("imageString")]
+    [InlineData("imageBase64")]
+    public void ProfilePhoto_AcceptsBothMobileContracts(string propertyName)
+    {
+        var request = new JObject { [propertyName] = "dGVzdA==" }
+            .ToObject<RoyalApps.Areas.api.Models.AccountModel.UploadUserPhoto>();
+        Assert.NotNull(request);
+        Assert.Equal("dGVzdA==", request.ImageBase64);
+    }
+
+    [Fact]
+    public void ProviderProfile_AcceptsNumericAreaAndSelectedServiceIds()
+    {
+        var serviceId = Guid.NewGuid().ToString();
+        var payload = new JObject
+        {
+            ["companyBusinessAreaId"] = 100000012,
+            ["providedServices"] = new JArray(new JObject { ["serviceId"] = serviceId })
+        };
+        var profile = payload.ToObject<RoyalApps.Areas.api.Models.AccountModel.UserProfileExtend>();
+        Assert.NotNull(profile);
+        Assert.Equal("100000012", profile.CompanyBusinessAreaId);
+        Assert.Equal(serviceId, Assert.Single(profile.ProvidedServices).serviceId);
     }
 
     public class TestWebAppFactory : WebApplicationFactory<Program>

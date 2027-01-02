@@ -1,4 +1,5 @@
 using System.Net;
+using Newtonsoft.Json.Linq;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using RoyalApps.Areas.api.Consts;
@@ -287,45 +288,112 @@ public class PaymentController : ApiControllerBase
             return Ok(new { paid = false, status = pendingStatus });
         }
 
-        if (metadata.TryGetValue("promotion_dispatched_utc", out var dispatchedAt) && !string.IsNullOrWhiteSpace(dispatchedAt))
-            return Ok(new { paid = true, status = "sent", notificationsSent = 0 });
+        return await DispatchVerifiedPromotionAsync(intent.Id, contactId, promotionId, false, ct);
+    }
 
-        Guid? serviceId = null;
-        if (metadata.TryGetValue("service_id", out var sid) && Guid.TryParse(sid, out var parsedSid))
-            serviceId = parsedSid;
-        double radiusKm = double.TryParse(metadata.GetValueOrDefault("radius_km"),
-            System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var r) ? r : 10d;
-        int? maxRecipients = int.TryParse(metadata.GetValueOrDefault("max_recipients"), out var mr) ? mr : null;
-        var description = metadata.GetValueOrDefault("description") ?? string.Empty;
+    // Same post-payment path for mobile verification and signed Stripe events.
+    // The lock avoids duplicate dispatch inside an API instance.
+    private static readonly SemaphoreSlim[] PromotionLocks =
+        Enumerable.Range(0, 128).Select(_ => new SemaphoreSlim(1, 1)).ToArray();
 
-        var result = await _campaignNotificationsRepository.DispatchPromotionAsync(
-            contactId, serviceId, description, radiusKm, maxRecipients, promotionId, Culture, ct);
-
+    private async Task<IActionResult> DispatchVerifiedPromotionAsync(string intentId, Guid contactId, Guid promotionId, bool fromWebhook, CancellationToken ct)
+    {
+        var gate = PromotionLocks[(promotionId.GetHashCode() & int.MaxValue) % PromotionLocks.Length];
+        await gate.WaitAsync(ct);
         try
         {
-            await _paymentRepository.UpdatePaymentIntentMetadataAsync(intent.Id, new Dictionary<string, string>
+            var intent = await _paymentRepository.GetPaymentIntentAsync(intentId, ct);
+            var metadata = intent.Metadata ?? new Dictionary<string, string>();
+            if (intent.Status != "succeeded" || metadata.GetValueOrDefault("purpose") != "service_promotion" ||
+                metadata.GetValueOrDefault("provider_id") != contactId.ToString("D") ||
+                metadata.GetValueOrDefault("promotion_id") != promotionId.ToString("D"))
+                return BadRequest(new { error = "Promotion payment is not confirmed." });
+            int? maxRecipients = int.TryParse(metadata.GetValueOrDefault("max_recipients"), out var mr) && mr > 0 ? mr : null;
+            if (metadata.TryGetValue("promotion_dispatched_utc", out var dispatchedAt) && !string.IsNullOrWhiteSpace(dispatchedAt))
+                return PromotionDispatchResponse(_campaignNotificationsRepository.GetCampaignResult(promotionId), maxRecipients);
+    
+            Guid? serviceId = null;
+            if (metadata.TryGetValue("service_id", out var sid) && Guid.TryParse(sid, out var parsedSid))
+                serviceId = parsedSid;
+            double radiusKm = double.TryParse(metadata.GetValueOrDefault("radius_km"),
+                System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var r) ? r : 10d;
+            var description = metadata.GetValueOrDefault("description") ?? string.Empty;
+    
+            DateTimeOffset? expiresUtc = DateTimeOffset.TryParse(metadata.GetValueOrDefault("valid_until"), out var expires) ? expires : null;
+            if (expiresUtc.HasValue && expiresUtc.Value <= DateTimeOffset.UtcNow)
+                return Ok(new { paid = true, status = "expired", notificationsSent = 0 });
+            var result = await _campaignNotificationsRepository.DispatchPromotionAsync(
+                contactId, serviceId, description, radiusKm, maxRecipients, promotionId, Culture, ct, expiresUtc);
+    
+            if (result.TargetedContacts > 0 && result.AcceptedContacts == (maxRecipients ?? result.TargetedContacts))
+            try
             {
-                ["promotion_dispatched_utc"] = DateTime.UtcNow.ToString("O", System.Globalization.CultureInfo.InvariantCulture),
-                ["promotion_campaign_id"] = result.CampaignId.ToString("D")
-            }, ct);
+                await _paymentRepository.UpdatePaymentIntentMetadataAsync(intent.Id, new Dictionary<string, string>
+                {
+                    ["promotion_dispatched_utc"] = DateTime.UtcNow.ToString("O", System.Globalization.CultureInfo.InvariantCulture),
+                    ["promotion_campaign_id"] = result.CampaignId.ToString("D")
+                }, ct);
+            }
+            catch (Stripe.StripeException) { /* dispatch already happened; metadata flag is best-effort */ }
+    
+            if (fromWebhook && result.AcceptedContacts < (maxRecipients ?? Math.Max(1, result.TargetedContacts)))
+                return StatusCode(503, new { received = false, status = "promotion_dispatch_incomplete" });
+            return PromotionDispatchResponse(result, maxRecipients);
         }
-        catch (Stripe.StripeException) { /* dispatch already happened; metadata flag is best-effort */ }
-
-        return Ok(new
-        {
-            paid = true,
-            status = "sent",
-            notificationsSent = result.TargetedContacts,
-            campaignId = result.CampaignId.ToString("D")
-        });
+        finally { gate.Release(); }
     }
+
+    private IActionResult PromotionDispatchResponse(RoyalApps.Areas.api.Models.NotificationsModel.NotificationCampaignResult result, int? paidRecipients) => Ok(new
+    {
+        paid = true,
+        status = result.AcceptedContacts == 0 ? "delivery_failed" : result.AcceptedContacts == (paidRecipients ?? result.TargetedContacts) ? "sent" : "partial",
+        notificationsSent = result.AcceptedContacts,
+        notificationsTargeted = paidRecipients ?? result.TargetedContacts,
+        notificationsResolved = result.TargetedContacts,
+        notificationsFailed = result.FailedContacts,
+        notificationsNoDevice = result.NoDeviceContacts,
+        inboxCount = result.InboxRecordsCreated,
+        campaignId = result.CampaignId.ToString("D")
+    });
 
     [HttpPost]
     [AllowAnonymous]
     [Route("/api/Payment/webhook")]
-    public IActionResult StripeWebhook()
+    public async Task<IActionResult> StripeWebhook([FromServices] IConfiguration configuration, CancellationToken ct)
     {
-        return Ok(new { received = true });
+        // This signing secret belongs specifically to /api/Payment/webhook.
+        // Never reuse the AI Receptionist endpoint's signing secret.
+        var secret = configuration["AppSettings:StripeMobileWebhookSecret"]
+            ?? configuration["PromotionWebhookSigningSecretLive"]
+            ?? Environment.GetEnvironmentVariable("STRIPE_MOBILE_WEBHOOK_SECRET");
+        if (string.IsNullOrWhiteSpace(secret))
+            return StatusCode(503, new { error = "Mobile webhook signing secret is not configured." });
+        string payload;
+        using (var reader = new StreamReader(Request.Body))
+            payload = await reader.ReadToEndAsync(ct);
+        JObject data;
+        try
+        {
+            Stripe.EventUtility.ConstructEvent(payload, Request.Headers["Stripe-Signature"].ToString(), secret,
+                throwOnApiVersionMismatch: false);
+            data = JObject.Parse(payload);
+        }
+        catch (Exception)
+        {
+            return BadRequest(new { error = "Invalid Stripe webhook signature or payload." });
+        }
+
+        if ((string)data["type"] != "payment_intent.succeeded")
+            return Ok(new { received = true });
+        var payment = data["data"]?["object"];
+        if ((string)payment?["metadata"]?["purpose"] != "service_promotion")
+            return Ok(new { received = true }); // No changes to any other payment flow.
+        if (!Guid.TryParse((string)payment?["metadata"]?["provider_id"], out var contactId) ||
+            !Guid.TryParse((string)payment?["metadata"]?["promotion_id"], out var promotionId) ||
+            string.IsNullOrWhiteSpace((string)payment?["id"]))
+            return BadRequest(new { error = "Invalid promotion metadata." });
+
+        return await DispatchVerifiedPromotionAsync((string)payment["id"], contactId, promotionId, true, ct);
     }
 
     [HttpGet]

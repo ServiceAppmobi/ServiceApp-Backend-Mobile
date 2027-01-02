@@ -1,5 +1,10 @@
 using System.Security.Cryptography;
 using System.Text;
+using System.Globalization;
+using Microsoft.Xrm.Sdk;
+using Microsoft.Xrm.Sdk.Query;
+using RoyalApps.Infrastructure.Crm;
+using RoyalApps.Areas.API.Models;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using RoyalApps.Areas.api.Models.NotificationsModel;
@@ -12,15 +17,21 @@ public sealed class NotificationInboxController : ApiControllerBase
     private readonly ICampaignNotificationsRepository _notifications;
     private readonly IUserDetailsRepository _userDetails;
     private readonly IConfiguration _configuration;
+    private readonly ICrmClientFactory _crmFactory;
+    private readonly IServiceRepository _services;
+    private readonly IAccountRepository _accounts;
 
     public NotificationInboxController(
         ICampaignNotificationsRepository notifications,
         IUserDetailsRepository userDetails,
-        IConfiguration configuration)
+        IConfiguration configuration, ICrmClientFactory crmFactory, IServiceRepository services, IAccountRepository accounts)
     {
         _notifications = notifications;
         _userDetails = userDetails;
         _configuration = configuration;
+        _crmFactory = crmFactory;
+        _services = services;
+        _accounts = accounts;
     }
 
     [HttpGet]
@@ -41,6 +52,72 @@ public sealed class NotificationInboxController : ApiControllerBase
         if (user == null || !Guid.TryParse(user.UserIdCrm, out var contactId))
             return Unauthorized();
         return _notifications.MarkRead(notificationId, contactId) ? NoContent() : NotFound();
+    }
+
+    [HttpGet]
+    [RoyalApps.Areas.api.Filters.ApiAuthorize]
+    public IActionResult GetPromotion([FromQuery] Guid notificationId)
+    {
+        if (!TryGetContact(out var contactId)) return Unauthorized();
+        var record = FindPromotion(contactId, notificationId);
+        if (record == null || !PromotionLink.TryParse(record.GetAttributeValue<string>("new_deeplink") ?? "", out _, out _, out var expires))
+            return NotFound();
+        if (expires <= DateTimeOffset.UtcNow) return StatusCode(410, new { error = "Promotion expired." });
+        var address = SavedAddress(contactId);
+        if (address == null) return BadRequest(new { error = "Complete your saved profile address first." });
+        return Ok(new { notificationId, title = record.GetAttributeValue<string>("new_title"), message = record.GetAttributeValue<string>("new_message"), address, expiresUtc = expires });
+    }
+
+    [HttpPost]
+    [RoyalApps.Areas.api.Filters.ApiAuthorize]
+    public IActionResult RequestPromotion([FromBody] PromotionOrderRequest request)
+    {
+        if (!TryGetContact(out var contactId)) return Unauthorized();
+        if (request == null || request.NotificationId == Guid.Empty || request.StartDateTime < DateTimeOffset.UtcNow.AddMinutes(-5) ||
+            request.EndDateTime <= request.StartDateTime || (request.Description?.Length ?? 0) > 4000)
+            return BadRequest(new { error = "Invalid order dates or description." });
+        var record = FindPromotion(contactId, request.NotificationId);
+        if (record == null || !PromotionLink.TryParse(record.GetAttributeValue<string>("new_deeplink") ?? "", out var provider, out var service, out var expires))
+            return NotFound();
+        if (expires <= DateTimeOffset.UtcNow) return StatusCode(410, new { error = "Promotion expired." });
+        var profile = _accounts.GetUserData(contactId, Culture);
+        if (FormatSavedAddress(profile) == null) return BadRequest(new { error = "Complete your saved profile address first." });
+        try
+        {
+            var orderId = _services.RegisterPromotionRequest(contactId, request.NotificationId, new RegisterServiceModel
+            {
+                ServiceTypeId = service, ProviderIds = new() { provider }, PlaceType = "100000001", Number = profile.Number, CountryId = profile.CountryId,
+                StartDateTime = request.StartDateTime.UtcDateTime.ToString("O", CultureInfo.InvariantCulture),
+                EndDateTime = request.EndDateTime.UtcDateTime.ToString("O", CultureInfo.InvariantCulture),
+                Description = request.Description ?? string.Empty
+            });
+            return Ok(new { orderId });
+        }
+        catch (ArgumentException) { return BadRequest(new { error = "Promoted service is no longer available." }); }
+    }
+
+    private bool TryGetContact(out Guid contactId)
+    {
+        contactId = Guid.Empty;
+        var user = _userDetails.GetByUserId(UserId);
+        return user != null && Guid.TryParse(user.UserIdCrm, out contactId);
+    }
+
+    private Entity? FindPromotion(Guid contactId, Guid notificationId)
+    {
+        var query = new QueryExpression("new_serviceappnotification") { ColumnSet = new ColumnSet("new_title", "new_message", "new_deeplink"), TopCount = 1 };
+        query.Criteria.AddCondition("new_contact", ConditionOperator.Equal, contactId);
+        query.Criteria.AddCondition("new_serviceappnotificationid", ConditionOperator.Equal, notificationId);
+        return _crmFactory.CreateOrganizationService().RetrieveMultiple(query).Entities.FirstOrDefault();
+    }
+
+    private string? SavedAddress(Guid contactId) => FormatSavedAddress(_accounts.GetUserData(contactId, Culture));
+
+    private static string? FormatSavedAddress(RoyalApps.Areas.api.Models.AccountModel.UserProfileExtend profile)
+    {
+        if (profile == null || string.IsNullOrWhiteSpace(profile.Street) || string.IsNullOrWhiteSpace(profile.City) ||
+            string.IsNullOrWhiteSpace(profile.Number) || string.IsNullOrWhiteSpace(profile.CountryId)) return null;
+        return string.Join(", ", new[] { profile.Street + " " + profile.Number, profile.PostalCode, profile.City }.Where(x => !string.IsNullOrWhiteSpace(x)));
     }
 
     // Intended for a server-side Dataverse/Power Automate flow. Store the key in a
