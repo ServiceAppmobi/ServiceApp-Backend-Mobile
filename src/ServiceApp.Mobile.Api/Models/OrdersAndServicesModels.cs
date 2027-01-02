@@ -49,7 +49,15 @@ public class OrderRealizationDateRequest
 {
     public Guid OrderId { get; set; }
     public DateTime? RealizationDate { get; set; }
+    public DateTime? EndDateTime { get; set; }
     public string Description { get; set; }
+
+    // Existing mobile releases send id/startDateTime/issueDescription.
+    [JsonProperty("id")]
+    public Guid LegacyId { set { if (OrderId == Guid.Empty) OrderId = value; } }
+
+    [JsonProperty("startDateTime")]
+    public DateTime? LegacyStartDateTime { set { if (!RealizationDate.HasValue) RealizationDate = value; } }
 
     [JsonProperty("issueDescription")]
     public string IssueDescription
