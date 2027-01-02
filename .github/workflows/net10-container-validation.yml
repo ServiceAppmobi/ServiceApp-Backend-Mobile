@@ -8,6 +8,7 @@ on:
       - fix/mobile-order-state-parity
       - release/notifications-native-stripe
       - fix/retry-dataverse-notification-schema
+      - fix/acceptance-payments-net10-20270102
 
 permissions:
   contents: read
