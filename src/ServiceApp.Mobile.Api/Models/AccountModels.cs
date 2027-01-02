@@ -64,6 +64,13 @@ public class TokenRequest
 public class UploadUserPhoto
 {
     public string ImageBase64 { get; set; }
+
+    // iOS uses imageString in the existing profile upload request.
+    [Newtonsoft.Json.JsonProperty("imageString")]
+    public string LegacyImageString
+    {
+        set { if (string.IsNullOrWhiteSpace(ImageBase64)) ImageBase64 = value; }
+    }
 }
 
 public class ServiceEnabledResponse
