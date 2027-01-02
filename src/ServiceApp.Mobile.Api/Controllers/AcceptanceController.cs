@@ -35,9 +35,12 @@ public class AcceptanceController : ApiControllerBase
     public Task<IActionResult> Verify([FromBody] AcceptanceVerifyRequest request, CancellationToken ct)
     {
         var id = request == null ? Guid.Empty : request.Id != Guid.Empty ? request.Id : request.OrderId;
-        return Run(id, async contact => await _payments.Verify(contact, id, request.AcceptanceId ?? request.SessionId, ct)
-            ? Ok(new { status = "accepted", paid = true, accepted = true, orderId = id })
-            : StatusCode(402, new { status = "payment_pending", paid = false, accepted = false, orderId = id }));
+        return Run(id, async contact =>
+        {
+            var result = await _payments.Verify(contact, id, request.AcceptanceId ?? request.SessionId, ct);
+            return result.Accepted ? Ok(new { status = "accepted", paid = result.Paid, accepted = true, orderId = id })
+                : StatusCode(402, new { status = "payment_pending", paid = false, accepted = false, orderId = id });
+        });
     }
 
     [HttpPost("/api/Provider/CancelAcceptance")]

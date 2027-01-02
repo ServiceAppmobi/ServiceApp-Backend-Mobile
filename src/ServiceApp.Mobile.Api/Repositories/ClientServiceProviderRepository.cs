@@ -310,22 +310,26 @@ public class ClientOrderRepository : IClientOrderRepository
     public BaseOperationResult CloseOrder(Guid contactId, Guid orderId)
     {
         var service = _crmFactory.CreateOrganizationService();
-        var entity = new Entity("new_zlecenieuslugi", orderId)
-        {
-            ["statuscode"] = new OptionSetValue(100000000) // Closed
-        };
-        service.Update(entity);
+        var parent = service.Retrieve("new_zlecenieuslugi", orderId, new ColumnSet("new_uslugazleconaprzez", "new_rozpoczeta_platnosc", "new_potwierdzenieprzyjeciazlecenia", "statuscode", "versionnumber"));
+        if (parent.GetAttributeValue<EntityReference>("new_uslugazleconaprzez")?.Id != contactId || parent.GetAttributeValue<bool?>("new_rozpoczeta_platnosc") == true || parent.GetAttributeValue<bool?>("new_potwierdzenieprzyjeciazlecenia") != true)
+            return new BaseOperationResult(false);
+        var update = new Entity("new_zlecenieuslugi", orderId) { ["statuscode"] = new OptionSetValue(100000000) };
+        update.RowVersion = parent.RowVersion ?? parent.GetAttributeValue<long?>("versionnumber")?.ToString(CultureInfo.InvariantCulture);
+        if (string.IsNullOrWhiteSpace(update.RowVersion)) return new BaseOperationResult(false);
+        service.Execute(new Microsoft.Xrm.Sdk.Messages.UpdateRequest { Target = update, ConcurrencyBehavior = ConcurrencyBehavior.IfRowVersionMatches });
         return new BaseOperationResult(true);
     }
 
     public BaseOperationResult DeletePendingOrder(Guid contactId, Guid orderId)
     {
         var service = _crmFactory.CreateOrganizationService();
-        var entity = new Entity("new_zlecenieuslugi", orderId)
-        {
-            ["statuscode"] = new OptionSetValue(100000001) // Deleted
-        };
-        service.Update(entity);
+        var parent = service.Retrieve("new_zlecenieuslugi", orderId, new ColumnSet("new_uslugazleconaprzez", "new_rozpoczeta_platnosc", "new_potwierdzenieprzyjeciazlecenia", "statuscode", "versionnumber"));
+        if (parent.GetAttributeValue<EntityReference>("new_uslugazleconaprzez")?.Id != contactId || parent.GetAttributeValue<bool?>("new_rozpoczeta_platnosc") == true || parent.GetAttributeValue<bool?>("new_potwierdzenieprzyjeciazlecenia") == true)
+            return new BaseOperationResult(false);
+        var update = new Entity("new_zlecenieuslugi", orderId) { ["statuscode"] = new OptionSetValue(100000001) };
+        update.RowVersion = parent.RowVersion ?? parent.GetAttributeValue<long?>("versionnumber")?.ToString(CultureInfo.InvariantCulture);
+        if (string.IsNullOrWhiteSpace(update.RowVersion)) return new BaseOperationResult(false);
+        service.Execute(new Microsoft.Xrm.Sdk.Messages.UpdateRequest { Target = update, ConcurrencyBehavior = ConcurrencyBehavior.IfRowVersionMatches });
         return new BaseOperationResult(true);
     }
 

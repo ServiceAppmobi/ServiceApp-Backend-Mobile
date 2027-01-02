@@ -55,6 +55,8 @@ public sealed class AcceptancePayments
         var feeRequired = contactFee.Value && countryFee.Value;
         var accepted = assigned == accountId && Flag(order, "new_potwierdzenieprzyjeciazlecenia")
             && (!feeRequired || Flag(order, "new_oplacone"));
+        if (assigned == accountId && Flag(order,"new_potwierdzenieprzyjeciazlecenia") && feeRequired && !Flag(order,"new_oplacone"))
+            throw new PaymentConflict("Legacy acceptance requires payment reconciliation before another charge.");
         if (!accepted && (order.GetAttributeValue<OptionSetValue>("statuscode")?.Value != 1 || offer.GetAttributeValue<OptionSetValue>("statuscode")?.Value != 1))
             throw new PaymentConflict("This service request is no longer available.");
         if (string.IsNullOrWhiteSpace(countryName)) throw new PaymentConflict("Order country name is missing.");
@@ -166,6 +168,7 @@ public sealed class AcceptancePayments
 
     public async Task<object> Checkout(Guid contactId, Guid orderId, CancellationToken ct)
     {
+        await StripeAccountGuard.ValidateAsync(_configuration, ct);
         await using var gate = await PaymentOperationLock.AcquireAsync(_configuration, "acceptance:" + orderId.ToString("D"), ct);
         var state = Read(contactId, orderId);
         if (state.Accepted) return Accepted(orderId, Flag(state.Order,"new_oplacone"));
@@ -199,21 +202,23 @@ public sealed class AcceptancePayments
         return new { orderId, accepted = false, paid = false, status = "pending_payment", paymentRequired = true, acceptanceId = intent.Id, paymentIntentId = intent.Id, clientSecret = intent.ClientSecret, publishableKey = key, currency = intent.Currency.ToUpperInvariant(), totalAmountMinor = intent.Amount, customerId = customer, ephemeralKeySecret = ephemeral, customer = new { id = customer, ephemeralKeySecret = ephemeral } };
     }
 
-    public async Task<bool> Verify(Guid contactId, Guid orderId, string intentId, CancellationToken ct)
+    public async Task<AcceptanceVerification> Verify(Guid contactId, Guid orderId, string intentId, CancellationToken ct)
     {
+        await StripeAccountGuard.ValidateAsync(_configuration, ct);
         await using var gate = await PaymentOperationLock.AcquireAsync(_configuration, "acceptance:" + orderId.ToString("D"), ct);
         var state = Read(contactId, orderId);
-        if (state.Accepted) return true;
+        if (state.Accepted) return new AcceptanceVerification(true, Flag(state.Order,"new_oplacone"));
         if (string.IsNullOrWhiteSpace(intentId)) throw new PaymentConflict("Acceptance payment ID is required.");
         var customer = await _accounts.AddUserToStripeAsync(contactId, ct);
         var intent = await _payments.GetPaymentIntentAsync(intentId, ct);
-        if (!await IsPaid(state, intent, customer, ct)) return false;
+        if (!await IsPaid(state, intent, customer, ct)) return new AcceptanceVerification(false, false);
         Complete(state, true);
-        return true;
+        return new AcceptanceVerification(true, true);
     }
 
     public async Task<object> Cancel(Guid contactId, Guid orderId, string intentId, CancellationToken ct)
     {
+        await StripeAccountGuard.ValidateAsync(_configuration, ct);
         await using var gate = await PaymentOperationLock.AcquireAsync(_configuration, "acceptance:" + orderId.ToString("D"), ct);
         var state = Read(contactId, orderId);
         if (state.Accepted) return Accepted(orderId, Flag(state.Order,"new_oplacone"));
@@ -232,6 +237,7 @@ public sealed class AcceptancePayments
 
     public async Task<object> Pix(Guid contactId, Guid orderId, string intentId, string payerName, string payerEmail, CancellationToken ct)
     {
+        await StripeAccountGuard.ValidateAsync(_configuration, ct);
         await using var gate = await PaymentOperationLock.AcquireAsync(_configuration, "acceptance:" + orderId.ToString("D"), ct);
         var state = Read(contactId, orderId);
         var customer = await _accounts.AddUserToStripeAsync(contactId, ct);
@@ -258,3 +264,5 @@ public sealed class AcceptancePayments
 }
 
 public sealed class PaymentConflict(string message) : Exception(message) { }
+
+public sealed record AcceptanceVerification(bool Accepted, bool Paid);

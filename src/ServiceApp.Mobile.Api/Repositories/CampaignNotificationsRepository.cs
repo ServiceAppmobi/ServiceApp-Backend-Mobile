@@ -101,11 +101,15 @@ public sealed class CampaignNotificationsRepository : ICampaignNotificationsRepo
             Criteria = new FilterExpression(LogicalOperator.And)
         };
         existingQuery.Criteria.AddCondition("new_campaignid", ConditionOperator.Equal, campaignId.ToString("D"));
-        var existingByContact = service.RetrieveMultiple(existingQuery).Entities
+        var existingByContact = RetrieveCampaignRows(service, existingQuery)
             .Where(e => e.GetAttributeValue<EntityReference>("new_contact") != null)
             .GroupBy(e => e.GetAttributeValue<EntityReference>("new_contact").Id)
             .ToDictionary(g => g.Key, g => g.First());
 
+        // Preserve the original recipients across retry/partial dispatch; do
+        // not let movement or new users expand a paid campaign beyond its cap.
+        if (request.PromotionMaxRecipients.HasValue)
+            targets = existingByContact.Keys.Concat(targets).Distinct().Take(request.PromotionMaxRecipients.Value).ToList();
         foreach (var contactId in targets)
         {
             existingByContact.TryGetValue(contactId, out var existing);
@@ -117,7 +121,9 @@ public sealed class CampaignNotificationsRepository : ICampaignNotificationsRepo
             var notificationId = existing?.Id ?? Guid.Empty;
             if (existing == null)
             {
-                var notification = new Entity("new_serviceappnotification")
+                // Deterministic CRM row ID as an additional duplicate barrier.
+                var bytes = System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes($"{campaignId:D}:{contactId:D}"));
+                var notification = new Entity("new_serviceappnotification", new Guid(bytes.AsSpan(0, 16)))
                 {
                     ["new_name"] = request.Title.Trim(),
                     ["new_title"] = request.Title.Trim(),
@@ -175,7 +181,7 @@ public sealed class CampaignNotificationsRepository : ICampaignNotificationsRepo
             Criteria = new FilterExpression(LogicalOperator.And)
         };
         totalsQuery.Criteria.AddCondition("new_campaignid", ConditionOperator.Equal, campaignId.ToString("D"));
-        var campaignRecords = service.RetrieveMultiple(totalsQuery).Entities;
+        var campaignRecords = RetrieveCampaignRows(service, totalsQuery);
         var pushAccepted = campaignRecords.Sum(e => e.GetAttributeValue<int?>("new_pushacceptedcount") ?? 0);
         var pushFailed = campaignRecords.Sum(e => e.GetAttributeValue<int?>("new_pushfailedcount") ?? 0);
 
@@ -187,6 +193,20 @@ public sealed class CampaignNotificationsRepository : ICampaignNotificationsRepo
             PushAccepted = pushAccepted,
             PushFailed = pushFailed
         };
+    }
+
+    private static List<Entity> RetrieveCampaignRows(IOrganizationService service, QueryExpression query)
+    {
+        var rows = new List<Entity>();
+        query.PageInfo = new PagingInfo { PageNumber = 1, Count = 5000 };
+        while (true)
+        {
+            var page = service.RetrieveMultiple(query);
+            rows.AddRange(page.Entities);
+            if (!page.MoreRecords) return rows;
+            query.PageInfo.PageNumber++;
+            query.PageInfo.PagingCookie = page.PagingCookie;
+        }
     }
 
     public int CountPromotionRecipients(Guid providerContactId, double radiusKm) =>
@@ -483,3 +503,4 @@ public sealed class CampaignNotificationsRepository : ICampaignNotificationsRepo
         IsRead = record.GetAttributeValue<bool?>("new_isread") ?? false
     };
 }
+

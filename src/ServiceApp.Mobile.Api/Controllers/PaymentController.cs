@@ -1,4 +1,6 @@
 using System.Net;
+using System.Globalization;
+using Newtonsoft.Json.Linq;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using RoyalApps.Areas.api.Consts;
@@ -45,7 +47,9 @@ public class PaymentController : ApiControllerBase
         if (request == null || request.Amount <= 0)
             return ErrorResponse(CommonConsts.E502, HttpStatusCode.BadRequest);
 
+        await StripeAccountGuard.ValidateAsync(HttpContext.RequestServices.GetRequiredService<IConfiguration>(), ct);
         var customerId = await GetStripeCustomerIdAsync(ct);
+        if (string.IsNullOrWhiteSpace(customerId)) return Unauthorized();
         var result = await _paymentRepository.CreatePaymentIntentAsync(customerId, request, ct);
         return Ok(result);
     }
@@ -58,6 +62,13 @@ public class PaymentController : ApiControllerBase
         if (string.IsNullOrWhiteSpace(paymentIntentId))
             return ErrorResponse(CommonConsts.E502, HttpStatusCode.BadRequest);
 
+        await StripeAccountGuard.ValidateAsync(HttpContext.RequestServices.GetRequiredService<IConfiguration>(), ct);
+        var customer = await GetStripeCustomerIdAsync(ct);
+        var intent = await _paymentRepository.GetPaymentIntentAsync(paymentIntentId, ct);
+        // Generic/legacy confirmation cannot confirm somebody else's PaymentIntent
+        // or bypass fulfillment-specific verification.
+        if (string.IsNullOrWhiteSpace(customer) || intent.CustomerId != customer || intent.Metadata?.ContainsKey("purpose") == true)
+            return Forbid();
         var result = await _paymentRepository.ConfirmPaymentIntentAsync(paymentIntentId, ct);
         return Ok(result);
     }
@@ -71,6 +82,7 @@ public class PaymentController : ApiControllerBase
             cfg["AppSettings:StripePublishableKey"],
             cfg["Stripe_Publishable_Key"],
             cfg["StripePublishableKey"],
+            cfg["Stripe:PublishableKey"],
             Environment.GetEnvironmentVariable("AppSettings__Stripe_Publishable_Key"),
             Environment.GetEnvironmentVariable("AppSettings__StripePublishableKey"),
             Environment.GetEnvironmentVariable("Stripe_Publishable_Key"),
@@ -100,6 +112,7 @@ public class PaymentController : ApiControllerBase
         if (details == null || !Guid.TryParse(details.UserIdCrm, out var contactId))
             return Unauthorized();
 
+        await StripeAccountGuard.ValidateAsync(HttpContext.RequestServices.GetRequiredService<IConfiguration>(), ct);
         var countryCode = RoyalApps.Areas.api.Receptionist.ReceptionistStore.NormalizeCountry(
             _accountRepository.GetCountryCode(contactId));
         var price = await _paymentRepository.FindPromotionPriceAsync(countryCode, ct);
@@ -158,8 +171,8 @@ public class PaymentController : ApiControllerBase
     {
         if (request == null || !request.ServiceTypeId.HasValue || request.ServiceTypeId == Guid.Empty)
             return BadRequest(new { error = "ServiceTypeId is required." });
-        if (!double.IsFinite(request.RadiusKm) || request.RadiusKm <= 0)
-            return BadRequest(new { error = "RadiusKm must be greater than zero." });
+        if (!double.IsFinite(request.RadiusKm) || request.RadiusKm < 1 || request.RadiusKm > 20015.1)
+            return BadRequest(new { error = "RadiusKm must be between 1 and 20015.1." });
         if (request.MaxRecipients.HasValue && request.MaxRecipients.Value <= 0)
             return BadRequest(new { error = "MaxRecipients must be greater than zero." });
 
@@ -167,6 +180,7 @@ public class PaymentController : ApiControllerBase
         if (details == null || !Guid.TryParse(details.UserIdCrm, out var contactId))
             return Unauthorized();
 
+        await StripeAccountGuard.ValidateAsync(HttpContext.RequestServices.GetRequiredService<IConfiguration>(), ct);
         var countryCode = RoyalApps.Areas.api.Receptionist.ReceptionistStore.NormalizeCountry(
             _accountRepository.GetCountryCode(contactId));
         var price = await _paymentRepository.FindPromotionPriceAsync(countryCode, ct);
@@ -180,9 +194,16 @@ public class PaymentController : ApiControllerBase
         if (billableCount <= 0)
             return BadRequest(new { error = "Brak odbiorców promocji w wybranym promieniu." });
 
-        var amountMinor = price.UnitAmountMinor * billableCount;
+        var amountMinor = checked(price.UnitAmountMinor * billableCount);
         var currency = price.Currency;
+        if (price.UnitAmountMinor <= 0 || billableCount < Constants_PromoteMinRecipients ||
+            (PromotionMinimumTotalMinor.TryGetValue(currency, out var minimum) && amountMinor < minimum))
+            return BadRequest(new { error = "Promotion must meet the minimum recipient count and payment amount." });
+        var key = GetStripePublishableKey();
+        if (!(key.StartsWith("pk_live_") || key.StartsWith("pk_test_")))
+            return StatusCode(503, new { error = "Stripe payment account key is not configured." });
         var customerId = await GetStripeCustomerIdAsync(ct);
+        if (string.IsNullOrWhiteSpace(customerId)) return StatusCode(503, new { error = "Stripe customer is not configured." });
         var promotionId = Guid.NewGuid();
         var validUntil = DateTime.UtcNow.AddDays(5);
         var description = (request.Message ?? string.Empty).Trim();
@@ -191,6 +212,10 @@ public class PaymentController : ApiControllerBase
         var metadata = new Dictionary<string, string>
         {
             ["purpose"] = "service_promotion",
+            ["price_id"] = price.PriceId,
+            ["unit_amount_minor"] = price.UnitAmountMinor.ToString(CultureInfo.InvariantCulture),
+            ["quote_currency"] = currency.ToLowerInvariant(),
+            ["country_code"] = countryCode,
             ["promotion_id"] = promotionId.ToString("D"),
             ["provider_id"] = contactId.ToString("D"),
             ["service_id"] = request.ServiceTypeId.Value.ToString("D"),
@@ -250,83 +275,106 @@ public class PaymentController : ApiControllerBase
     }
 
     [HttpPost]
-    [ApiAuthorize]
+    [ApiAuthorize(AccountType.ServiceProvider)]
     [Route("/api/Payment/verify-promotion-payment")]
     public async Task<IActionResult> VerifyPromotionPayment([FromBody] PromotionPaymentVerifyRequest request, CancellationToken ct)
     {
-        if (request == null || string.IsNullOrWhiteSpace(request.PromotionId) || string.IsNullOrWhiteSpace(request.PaymentIntentId))
+        if (request == null || !Guid.TryParse(request.PromotionId, out var promotionId) || string.IsNullOrWhiteSpace(request.PaymentIntentId))
             return BadRequest(new { error = "promotionId and paymentIntentId are required." });
-        if (!Guid.TryParse(request.PromotionId, out var promotionId))
-            return BadRequest(new { error = "promotionId must be a GUID." });
-
         var details = _userDetailsRepository.GetByUserId(UserId);
-        if (details == null || !Guid.TryParse(details.UserIdCrm, out var contactId))
-            return Unauthorized();
+        if (details == null || !Guid.TryParse(details.UserIdCrm, out var contactId)) return Unauthorized();
+        return await FulfillPromotion(contactId, promotionId, request.PaymentIntentId, Culture, ct);
+    }
 
-        Stripe.PaymentIntent intent;
-        try
-        {
-            intent = await _paymentRepository.GetPaymentIntentAsync(request.PaymentIntentId, ct);
-        }
-        catch (Stripe.StripeException)
-        {
-            return NotFound(new { error = "Payment intent not found." });
-        }
-
+    private async Task<IActionResult> FulfillPromotion(Guid contactId, Guid promotionId, string paymentIntentId, CultureInfo culture, CancellationToken ct)
+    {
+        var cfg = HttpContext.RequestServices.GetRequiredService<IConfiguration>();
+        await StripeAccountGuard.ValidateAsync(cfg, ct);
+        await using var gate = await PaymentOperationLock.AcquireAsync(cfg, "promotion:" + promotionId.ToString("D"), ct);
+        var intent = await _paymentRepository.GetPaymentIntentAsync(paymentIntentId, ct);
         var metadata = intent.Metadata ?? new Dictionary<string, string>();
-        var isPromotion = metadata.TryGetValue("purpose", out var purpose)
-            && purpose == "service_promotion";
-        var matchesPromotion = metadata.TryGetValue("promotion_id", out var pid) && pid == promotionId.ToString("D");
-        var matchesProvider = metadata.TryGetValue("provider_id", out var prid) && prid == contactId.ToString("D");
-        if (!isPromotion || !matchesPromotion || !matchesProvider)
-            return BadRequest(new { error = "Payment intent does not belong to this promotion." });
-
-        if (!string.Equals(intent.Status, "succeeded", StringComparison.OrdinalIgnoreCase))
+        var owner = await _accountRepository.AddUserToStripeAsync(contactId, ct);
+        if (string.IsNullOrWhiteSpace(owner) || intent.CustomerId != owner || metadata.GetValueOrDefault("purpose") != "service_promotion"
+            || metadata.GetValueOrDefault("promotion_id") != promotionId.ToString("D")
+            || metadata.GetValueOrDefault("provider_id") != contactId.ToString("D"))
+            return BadRequest(new { error = "Payment intent does not belong to this promotion and customer." });
+        if (intent.Status != "succeeded") return Ok(new { paid = false, status = "payment_pending" });
+        if (!Guid.TryParse(metadata.GetValueOrDefault("service_id"), out var serviceId)
+            || !double.TryParse(metadata.GetValueOrDefault("radius_km"), NumberStyles.Float, CultureInfo.InvariantCulture, out var radius) || !double.IsFinite(radius) || radius < 1 || radius > 20015.1
+            || !int.TryParse(metadata.GetValueOrDefault("max_recipients"), out var count) || count < 1 || count > 10000)
+            return Conflict(new { paid = false, status = "invalid_quote" });
+        long unit;
+        string currency = metadata.GetValueOrDefault("quote_currency");
+        if (!long.TryParse(metadata.GetValueOrDefault("unit_amount_minor"), NumberStyles.Integer, CultureInfo.InvariantCulture, out unit) || string.IsNullOrWhiteSpace(currency))
         {
-            var pendingStatus = intent.Status is "processing" or "requires_capture"
-                ? "dispatching"
-                : "payment_pending";
-            return Ok(new { paid = false, status = pendingStatus });
+            // Legacy intents created before quote metadata was added must still
+            // match the current authoritative country Stripe price.
+            var country = RoyalApps.Areas.api.Receptionist.ReceptionistStore.NormalizeCountry(_accountRepository.GetCountryCode(contactId));
+            var legacy = await _paymentRepository.FindPromotionPriceAsync(country, ct);
+            if (legacy == null) return Conflict(new { paid = false, status = "invalid_quote" });
+            unit = legacy.UnitAmountMinor; currency = legacy.Currency;
         }
+        if (unit <= 0 || unit > long.MaxValue / count || !AcceptancePayments.Captured(intent, unit * count, currency))
+            return Conflict(new { paid = false, status = "amount_or_currency_mismatch" });
 
-        if (metadata.TryGetValue("promotion_dispatched_utc", out var dispatchedAt) && !string.IsNullOrWhiteSpace(dispatchedAt))
-            return Ok(new { paid = true, status = "sent", notificationsSent = 0 });
+        if (!string.IsNullOrWhiteSpace(metadata.GetValueOrDefault("promotion_dispatched_utc")))
+            return Ok(new { paid = true, status = "sent", notificationsSent = int.TryParse(metadata.GetValueOrDefault("promotion_push_accepted"), out var sent) ? sent : 0 });
 
-        Guid? serviceId = null;
-        if (metadata.TryGetValue("service_id", out var sid) && Guid.TryParse(sid, out var parsedSid))
-            serviceId = parsedSid;
-        double radiusKm = double.TryParse(metadata.GetValueOrDefault("radius_km"),
-            System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var r) ? r : 10d;
-        int? maxRecipients = int.TryParse(metadata.GetValueOrDefault("max_recipients"), out var mr) ? mr : null;
-        var description = metadata.GetValueOrDefault("description") ?? string.Empty;
-
-        var result = await _campaignNotificationsRepository.DispatchPromotionAsync(
-            contactId, serviceId, description, radiusKm, maxRecipients, promotionId, Culture, ct);
-
-        try
+        var result = await _campaignNotificationsRepository.DispatchPromotionAsync(contactId, serviceId,
+            metadata.GetValueOrDefault("description") ?? string.Empty, radius, count, promotionId, culture, ct);
+        if (result.TargetedContacts != count)
+            return StatusCode(503, new { paid = true, status = "dispatching", notificationsSent = result.PushAccepted, targetedContacts = result.TargetedContacts, pushFailed = result.PushFailed });
+        // Every target now has a durable CRM inbox record; APNs/FCM acceptance
+        // is separately reported (it is not proof of device display).
+        await _paymentRepository.UpdatePaymentIntentMetadataAsync(intent.Id, new Dictionary<string, string>
         {
-            await _paymentRepository.UpdatePaymentIntentMetadataAsync(intent.Id, new Dictionary<string, string>
-            {
-                ["promotion_dispatched_utc"] = DateTime.UtcNow.ToString("O", System.Globalization.CultureInfo.InvariantCulture),
-                ["promotion_campaign_id"] = result.CampaignId.ToString("D")
-            }, ct);
-        }
-        catch (Stripe.StripeException) { /* dispatch already happened; metadata flag is best-effort */ }
-
-        return Ok(new
-        {
-            paid = true,
-            status = "sent",
-            notificationsSent = result.TargetedContacts,
-            campaignId = result.CampaignId.ToString("D")
-        });
+            ["promotion_dispatched_utc"] = DateTime.UtcNow.ToString("O", CultureInfo.InvariantCulture),
+            ["promotion_campaign_id"] = result.CampaignId.ToString("D"),
+            ["promotion_push_accepted"] = result.PushAccepted.ToString(CultureInfo.InvariantCulture),
+            ["promotion_targeted_contacts"] = result.TargetedContacts.ToString(CultureInfo.InvariantCulture),
+            ["promotion_push_failed"] = result.PushFailed.ToString(CultureInfo.InvariantCulture)
+        }, ct);
+        return Ok(new { paid = true, status = "sent", notificationsSent = result.PushAccepted, targetedContacts = result.TargetedContacts, pushFailed = result.PushFailed, campaignId = result.CampaignId.ToString("D") });
     }
 
     [HttpPost]
     [AllowAnonymous]
     [Route("/api/Payment/webhook")]
-    public IActionResult StripeWebhook()
+    public async Task<IActionResult> StripeWebhook(CancellationToken ct)
     {
+        var cfg = HttpContext.RequestServices.GetRequiredService<IConfiguration>();
+        var secret = cfg["AppSettings:StripePaymentWebhookSecret"] ?? cfg["Stripe:PaymentWebhookSecret"]
+            ?? cfg["AppSettings:StripeWebhookSecret"] ?? Environment.GetEnvironmentVariable("STRIPE_WEBHOOK_SECRET");
+        if (string.IsNullOrWhiteSpace(secret)) return StatusCode(503);
+        string payload;
+        using (var reader = new StreamReader(Request.Body)) payload = await reader.ReadToEndAsync(ct);
+        JObject evt;
+        try
+        {
+            Stripe.EventUtility.ConstructEvent(payload, Request.Headers["Stripe-Signature"].ToString(), secret, throwOnApiVersionMismatch: false);
+            evt = JObject.Parse(payload);
+        }
+        catch { return BadRequest(new { error = "Invalid Stripe webhook signature or payload." }); }
+        if ((string)evt["type"] != "payment_intent.succeeded") return Ok(new { received = true });
+        var intentId = (string)evt["data"]?["object"]?["id"];
+        if (string.IsNullOrWhiteSpace(intentId)) return BadRequest();
+        // Retrieve current state from the configured ServiceApp Stripe account;
+        // do not trust amounts or ownership in the webhook payload alone.
+        await StripeAccountGuard.ValidateAsync(cfg, ct);
+        var intent = await _paymentRepository.GetPaymentIntentAsync(intentId, ct);
+        var data = intent.Metadata ?? new Dictionary<string,string>();
+        if (data.GetValueOrDefault("purpose") == "service_request_acceptance")
+        {
+            if (!Guid.TryParse(data.GetValueOrDefault("provider_id"), out var provider) || !Guid.TryParse(data.GetValueOrDefault("order_id"), out var order)) return BadRequest();
+            var acceptance = HttpContext.RequestServices.GetRequiredService<AcceptancePayments>();
+            var result = await acceptance.Verify(provider, order, intent.Id, ct);
+            return result.Accepted && result.Paid ? Ok(new { received = true }) : StatusCode(503);
+        }
+        if (data.GetValueOrDefault("purpose") == "service_promotion")
+        {
+            if (!Guid.TryParse(data.GetValueOrDefault("provider_id"), out var provider) || !Guid.TryParse(data.GetValueOrDefault("promotion_id"), out var promotion)) return BadRequest();
+            return await FulfillPromotion(provider, promotion, intent.Id, CultureInfo.GetCultureInfo("en-US"), ct);
+        }
         return Ok(new { received = true });
     }
 
@@ -398,3 +446,4 @@ public class PaymentController : ApiControllerBase
         return await CreatePaymentIntent(paymentDetails, ct);
     }
 }
+
