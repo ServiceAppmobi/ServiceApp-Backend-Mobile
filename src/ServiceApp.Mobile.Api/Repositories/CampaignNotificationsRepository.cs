@@ -13,7 +13,8 @@ public interface ICampaignNotificationsRepository
     bool MarkRead(Guid notificationId, Guid contactId);
     int CountPromotionRecipients(Guid providerContactId, double radiusKm);
     List<Guid> ResolvePromotionRecipients(Guid providerContactId, double radiusKm);
-    Task<NotificationCampaignResult> DispatchPromotionAsync(Guid providerContactId, Guid? serviceId, string description, double radiusKm, int? maxRecipients, Guid campaignId, CultureInfo culture, CancellationToken cancellationToken = default);
+    Task<NotificationCampaignResult> DispatchPromotionAsync(Guid providerContactId, Guid? serviceId, string description, double radiusKm, int? maxRecipients, Guid campaignId, CultureInfo culture, CancellationToken cancellationToken = default, DateTimeOffset? expiresUtc = null);
+    NotificationCampaignResult GetCampaignResult(Guid campaignId);
     Task<NotificationCampaignResult> CreateCampaignAsync(CreateNotificationCampaignRequest request, CancellationToken cancellationToken = default);
 }
 
@@ -101,7 +102,7 @@ public sealed class CampaignNotificationsRepository : ICampaignNotificationsRepo
             Criteria = new FilterExpression(LogicalOperator.And)
         };
         existingQuery.Criteria.AddCondition("new_campaignid", ConditionOperator.Equal, campaignId.ToString("D"));
-        var existingByContact = service.RetrieveMultiple(existingQuery).Entities
+        var existingByContact = RetrieveAll(service, existingQuery)
             .Where(e => e.GetAttributeValue<EntityReference>("new_contact") != null)
             .GroupBy(e => e.GetAttributeValue<EntityReference>("new_contact").Id)
             .ToDictionary(g => g.Key, g => g.First());
@@ -169,24 +170,49 @@ public sealed class CampaignNotificationsRepository : ICampaignNotificationsRepo
             service.Update(pushUpdate);
         }
 
-        var totalsQuery = new QueryExpression("new_serviceappnotification")
-        {
-            ColumnSet = new ColumnSet("new_pushacceptedcount", "new_pushfailedcount"),
-            Criteria = new FilterExpression(LogicalOperator.And)
-        };
-        totalsQuery.Criteria.AddCondition("new_campaignid", ConditionOperator.Equal, campaignId.ToString("D"));
-        var campaignRecords = service.RetrieveMultiple(totalsQuery).Entities;
-        var pushAccepted = campaignRecords.Sum(e => e.GetAttributeValue<int?>("new_pushacceptedcount") ?? 0);
-        var pushFailed = campaignRecords.Sum(e => e.GetAttributeValue<int?>("new_pushfailedcount") ?? 0);
+        var result = GetCampaignResult(campaignId);
+        result.InboxRecordsCreated = created;
+        return result;
+    }
 
+    public NotificationCampaignResult GetCampaignResult(Guid campaignId)
+    {
+        var service = _crmFactory.CreateOrganizationService();
+        var query = new QueryExpression("new_serviceappnotification")
+        {
+            ColumnSet = new ColumnSet("new_contact", "new_pushstatus", "new_pushacceptedcount", "new_pushfailedcount")
+        };
+        query.Criteria.AddCondition("new_campaignid", ConditionOperator.Equal, campaignId.ToString("D"));
+        var records = RetrieveAll(service, query)
+            .Where(x => x.GetAttributeValue<EntityReference>("new_contact") != null)
+            .GroupBy(x => x.GetAttributeValue<EntityReference>("new_contact").Id)
+            .Select(g => g.OrderByDescending(x => x.GetAttributeValue<int?>("new_pushacceptedcount") ?? 0).First())
+            .ToList();
         return new NotificationCampaignResult
         {
             CampaignId = campaignId,
-            TargetedContacts = targets.Count,
-            InboxRecordsCreated = created,
-            PushAccepted = pushAccepted,
-            PushFailed = pushFailed
+            TargetedContacts = records.Count,
+            InboxRecordsCreated = records.Count,
+            PushAccepted = records.Sum(x => x.GetAttributeValue<int?>("new_pushacceptedcount") ?? 0),
+            PushFailed = records.Sum(x => x.GetAttributeValue<int?>("new_pushfailedcount") ?? 0),
+            AcceptedContacts = records.Count(x => (x.GetAttributeValue<int?>("new_pushacceptedcount") ?? 0) > 0),
+            FailedContacts = records.Count(x => x.GetAttributeValue<string>("new_pushstatus") == "Failed"),
+            NoDeviceContacts = records.Count(x => x.GetAttributeValue<string>("new_pushstatus") == "NoDevices")
         };
+    }
+
+    private static List<Entity> RetrieveAll(IOrganizationService service, QueryExpression query)
+    {
+        query.PageInfo = new PagingInfo { PageNumber = 1, Count = 5000 };
+        var results = new List<Entity>();
+        while (true)
+        {
+            var page = service.RetrieveMultiple(query);
+            results.AddRange(page.Entities);
+            if (!page.MoreRecords) return results;
+            query.PageInfo.PageNumber++;
+            query.PageInfo.PagingCookie = page.PagingCookie;
+        }
     }
 
     public int CountPromotionRecipients(Guid providerContactId, double radiusKm) =>
@@ -215,19 +241,26 @@ public sealed class CampaignNotificationsRepository : ICampaignNotificationsRepo
         var originLng = ReadCoordinate(provider, "new_lnggeo");
         if (!IsValidCoordinate(originLat, originLng)) return new List<Guid>();
 
-        // Legacy parity (ServiceApiRepository.GetPromotionRecipients): the audience is
-        // every registered contact with a known location inside the radius — including
-        // users who uninstalled the app. Campaign dispatch already creates an inbox
-        // record for every target and marks device-less contacts as "NoDevices" so the
-        // SMS fallback flow can reach them.
+        // Only active contacts with an active registered push device are
+        // billable promotion candidates. Optional CRM consent mapping further
+        // restricts this audience when a dedicated preference field exists.
         var contactsQuery = new QueryExpression("contact")
         {
-            ColumnSet = new ColumnSet("new_latgeo", "new_lnggeo"),
+            ColumnSet = new ColumnSet("contactid", "new_latgeo", "new_lnggeo"),
+            Distinct = true,
             PageInfo = new PagingInfo { PageNumber = 1, Count = 5000, ReturnTotalRecordCount = false },
             Criteria = new FilterExpression(LogicalOperator.And)
         };
         contactsQuery.Criteria.AddCondition("new_latgeo", ConditionOperator.NotNull);
         contactsQuery.Criteria.AddCondition("new_lnggeo", ConditionOperator.NotNull);
+        contactsQuery.Criteria.AddCondition("statecode", ConditionOperator.Equal, 0);
+        var consentField = _configuration["NotificationAudience:PromotionConsentField"];
+        if (!string.IsNullOrWhiteSpace(consentField))
+            contactsQuery.Criteria.AddCondition(consentField, ConditionOperator.Equal, true);
+        var deviceLink = contactsQuery.AddLink("new_urzadzenia", "contactid", "new_kontakt", JoinOperator.Inner);
+        deviceLink.LinkCriteria.AddCondition("statuscode", ConditionOperator.Equal, ActiveDeviceStatus);
+        deviceLink.LinkCriteria.AddCondition("new_handle", ConditionOperator.NotNull);
+        contactsQuery.AddOrder("contactid", OrderType.Ascending);
 
         // Distances are kept so callers can take the nearest N (paid promotion
         // quantity) instead of an arbitrary subset.
@@ -263,8 +296,14 @@ public sealed class CampaignNotificationsRepository : ICampaignNotificationsRepo
 
     public async Task<NotificationCampaignResult> DispatchPromotionAsync(
         Guid providerContactId, Guid? serviceId, string description, double radiusKm,
-        int? maxRecipients, Guid campaignId, CultureInfo culture, CancellationToken cancellationToken = default)
+        int? maxRecipients, Guid campaignId, CultureInfo culture, CancellationToken cancellationToken = default,
+        DateTimeOffset? expiresUtc = null)
     {
+        if (!serviceId.HasValue || serviceId.Value == Guid.Empty)
+            throw new ArgumentException("A promoted service is required.");
+        var expiration = expiresUtc ?? DateTimeOffset.UtcNow.AddDays(5);
+        if (expiration <= DateTimeOffset.UtcNow)
+            throw new ArgumentException("Promotion has expired.");
         var service = _crmFactory.CreateOrganizationService();
 
         var provider = service.Retrieve("contact", providerContactId, new ColumnSet("firstname", "lastname"));
@@ -306,6 +345,7 @@ public sealed class CampaignNotificationsRepository : ICampaignNotificationsRepo
             Title = title,
             Message = message,
             Language = "all",
+            DeepLink = PromotionLink.Create(providerContactId, serviceId.Value, expiration),
             PromotionProviderContactId = providerContactId,
             PromotionRadiusKm = radiusKm,
             PromotionMaxRecipients = maxRecipients
