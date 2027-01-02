@@ -78,7 +78,7 @@ public sealed class NotificationPushDispatcher : INotificationPushDispatcher
                 ["title"] = title,
                 ["body"] = body,
                 ["deepLink"] = deepLink ?? string.Empty,
-                ["type"] = "crm_campaign",
+                ["type"] = PromotionLink.TryParse(deepLink ?? string.Empty, out _, out _, out _) ? "service_promotion" : "crm_campaign",
                 ["notificationId"] = notificationId.ToString("D"),
                 ["campaignId"] = campaignId.ToString("D")
             },
@@ -117,7 +117,7 @@ public sealed class NotificationPushDispatcher : INotificationPushDispatcher
         {
             aps = new { alert = new { title, body }, sound = "default" },
             deepLink = deepLink ?? string.Empty,
-            type = "crm_campaign",
+            type = PromotionLink.TryParse(deepLink ?? string.Empty, out _, out _, out _) ? "service_promotion" : "crm_campaign",
             notificationId = notificationId.ToString("D"),
             campaignId = campaignId.ToString("D")
         });
