@@ -221,7 +221,77 @@ public class AccountRepository : IAccountRepository
         if (Guid.TryParse(profile.CountryId, out var countryId))
             entity["new_kraj"] = new EntityReference("new_panstwo", countryId);
 
-        service.Update(entity);
+        // A provider profile also contains account properties. Persist them
+        // on the existing account instead of returning success after saving
+        // only the contact (which leaves search radius and services stale).
+        var updates = new OrganizationRequestCollection
+        {
+            new UpdateRequest { Target = entity }
+        };
+        bool hasProviderFields = profile.CompanyName != null || profile.Nip != null ||
+            profile.CompanyDescription != null || profile.CompanyBusinessAreaId != null ||
+            profile.ProvidedServices?.Count > 0;
+        if (hasProviderFields)
+        {
+            var account = FindAccountByPrimaryContact(service, contactId);
+            if (account == null)
+                return new BaseOperationResult(false, new RoyalApps.Areas.API.Models.ErrorMessage
+                { Code = "502", Message = "No provider account linked to this profile." });
+
+            var accountUpdate = new Entity("account", account.Id);
+            if (profile.CompanyName != null) accountUpdate["name"] = profile.CompanyName;
+            if (profile.Nip != null) accountUpdate["new_nip"] = profile.Nip;
+            if (profile.CompanyDescription != null) accountUpdate["description"] = profile.CompanyDescription;
+            if (profile.CompanyBusinessAreaId != null)
+            {
+                if (!int.TryParse(profile.CompanyBusinessAreaId, NumberStyles.Integer, CultureInfo.InvariantCulture, out var areaId) ||
+                    string.IsNullOrWhiteSpace(GetOptionLabel(service, "account", "new_obszardzialalnosci", areaId)))
+                    return new BaseOperationResult(false, new RoyalApps.Areas.API.Models.ErrorMessage
+                    { Code = "502", Message = "Invalid companyBusinessAreaId." });
+                accountUpdate["new_obszardzialalnosci"] = new OptionSetValue(areaId);
+            }
+            if (accountUpdate.Attributes.Count > 0)
+                updates.Add(new UpdateRequest { Target = accountUpdate });
+
+            // Existing mobile forms require at least one selected service.
+            // Treat omitted/empty lists as no change, not as a request to
+            // erase the provider's entire service catalogue.
+            if (profile.ProvidedServices?.Count > 0)
+            {
+                var wanted = new HashSet<Guid>();
+                foreach (var item in profile.ProvidedServices)
+                {
+                    if (!Guid.TryParse(item?.serviceId, out var id) || id == Guid.Empty)
+                        return new BaseOperationResult(false, new RoyalApps.Areas.API.Models.ErrorMessage
+                        { Code = "502", Message = "Invalid providedServices serviceId." });
+                    wanted.Add(id);
+                }
+                var existing = service.RetrieveMultiple(new QueryExpression("new_swiadczona_usuga")
+                {
+                    ColumnSet = new ColumnSet("new_swiadczona_usluga"),
+                    Criteria = new FilterExpression
+                    {
+                        Conditions = { new ConditionExpression("new_klient", ConditionOperator.Equal, account.Id) }
+                    }
+                }).Entities;
+                var existingIds = existing.Select(x => x.GetAttributeValue<EntityReference>("new_swiadczona_usluga")?.Id)
+                    .Where(x => x.HasValue).Select(x => x.Value).ToHashSet();
+                foreach (var id in wanted.Except(existingIds))
+                    updates.Add(new CreateRequest { Target = new Entity("new_swiadczona_usuga")
+                    {
+                        ["new_klient"] = new EntityReference("account", account.Id),
+                        ["new_swiadczona_usluga"] = new EntityReference("subject", id)
+                    } });
+                foreach (var link in existing)
+                {
+                    var id = link.GetAttributeValue<EntityReference>("new_swiadczona_usluga")?.Id;
+                    if (id.HasValue && !wanted.Contains(id.Value))
+                        updates.Add(new DeleteRequest { Target = link.ToEntityReference() });
+                }
+            }
+        }
+
+        service.Execute(new ExecuteTransactionRequest { Requests = updates, ReturnResponses = false });
         return new BaseOperationResult(true);
     }
 
