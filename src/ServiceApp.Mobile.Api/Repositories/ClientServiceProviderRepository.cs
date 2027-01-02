@@ -311,7 +311,7 @@ public class ClientOrderRepository : IClientOrderRepository
     {
         var service = _crmFactory.CreateOrganizationService();
         var parent = service.Retrieve("new_zlecenieuslugi", orderId, new ColumnSet("new_uslugazleconaprzez", "new_rozpoczeta_platnosc", "new_potwierdzenieprzyjeciazlecenia", "statuscode", "versionnumber"));
-        if (parent.GetAttributeValue<EntityReference>("new_uslugazleconaprzez")?.Id != contactId || parent.GetAttributeValue<bool?>("new_rozpoczeta_platnosc") == true || parent.GetAttributeValue<bool?>("new_potwierdzenieprzyjeciazlecenia") != true)
+        if (parent.GetAttributeValue<EntityReference>("new_uslugazleconaprzez")?.Id != contactId || parent.GetAttributeValue<bool?>("new_potwierdzenieprzyjeciazlecenia") != true)
             return new BaseOperationResult(false);
         var update = new Entity("new_zlecenieuslugi", orderId) { ["statuscode"] = new OptionSetValue(100000000) };
         update.RowVersion = parent.RowVersion ?? parent.GetAttributeValue<long?>("versionnumber")?.ToString(CultureInfo.InvariantCulture);

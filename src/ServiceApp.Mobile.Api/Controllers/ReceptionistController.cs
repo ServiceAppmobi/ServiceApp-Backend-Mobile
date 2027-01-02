@@ -3,6 +3,7 @@ using System.Text;
 using RoyalApps.Repositories;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Http.Extensions;
 using Newtonsoft.Json.Linq;
 using RoyalApps.Areas.api.Receptionist;
 
@@ -75,9 +76,7 @@ public class ReceptionistController : ApiControllerBase
             && CryptographicOperations.FixedTimeEquals(Encoding.UTF8.GetBytes(supplied), Encoding.UTF8.GetBytes(tenant.ApiKey));
     }
 
-    private static bool HasEntitlement(ReceptionistTenantRecord tenant) => tenant != null
-        && tenant.SubscriptionStatus == "active" && !tenant.PaymentFailed && tenant.PaidUntilUtc > DateTime.UtcNow
-        && !string.Equals(tenant.PlanId, "free", StringComparison.OrdinalIgnoreCase) && tenant.MinutesLimit > tenant.MinutesUsed;
+    private static bool HasEntitlement(ReceptionistTenantRecord tenant) => ReceptionistMediaAccess.HasEntitlement(tenant);
 
     private static void ApplySubscriptionState(string tenantId, Stripe.Subscription subscription)
     {
@@ -817,10 +816,19 @@ public class ReceptionistController : ApiControllerBase
     [Route("/api/twilio/voice/{tenantId}")]
     public IActionResult TwilioVoiceWebhook([FromRoute] string tenantId = null)
     {
-        var host = Request.Host.Value;
-        var wsUrl = $"wss://{host}/Areas/api/Receptionist/TwilioMediaStreamHandler.ashx" +
-            (string.IsNullOrWhiteSpace(tenantId) ? string.Empty : $"?tenantId={Uri.EscapeDataString(tenantId)}");
-        var twiml = $"<?xml version=\"1.0\" encoding=\"UTF-8\"?><Response><Connect><Stream url=\"{wsUrl}\" /></Connect></Response>";
+        var secret = ReceptionistMediaAccess.AuthToken();
+        if (string.IsNullOrWhiteSpace(secret) || !Request.HasFormContentType) return Unauthorized();
+        var form = Request.Form.ToDictionary(x => x.Key, x => x.Value.ToString());
+        if (!new Twilio.Security.RequestValidator(secret).Validate(Request.GetDisplayUrl(), form, Request.Headers["X-Twilio-Signature"].ToString())) return Unauthorized();
+        // Never guess a tenant from the last updated user or a shared number.
+        var tenant = string.IsNullOrWhiteSpace(tenantId) ? null : ReceptionistStore.Instance.GetTenant(tenantId);
+        if (!HasEntitlement(tenant)) return Content("<Response><Hangup/></Response>", "application/xml");
+        var callSid = form.GetValueOrDefault("CallSid");
+        if (string.IsNullOrWhiteSpace(callSid)) return BadRequest();
+        var token = ReceptionistMediaAccess.Issue(tenantId, callSid, secret);
+        var escape = (string value) => System.Security.SecurityElement.Escape(value ?? string.Empty);
+        var wsUrl = "wss://api.serviceapp.mobi/Areas/api/Receptionist/TwilioMediaStreamHandler.ashx";
+        var twiml = $"<Response><Connect><Stream url=\"{wsUrl}\"><Parameter name=\"tenantId\" value=\"{escape(tenantId)}\"/><Parameter name=\"streamToken\" value=\"{escape(token)}\"/><Parameter name=\"callerPhone\" value=\"{escape(form.GetValueOrDefault("From"))}\"/></Stream></Connect></Response>";
         return Content(twiml, "application/xml");
     }
 

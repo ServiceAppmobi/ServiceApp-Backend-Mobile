@@ -56,11 +56,35 @@ namespace RoyalApps.Areas.api.Receptionist
             using (var geminiWs = new ClientWebSocket())
             using (var cts = new CancellationTokenSource(TimeSpan.FromMinutes(14)))
             {
+                // Wait for the authenticated Twilio start frame BEFORE opening
+                // a billable Gemini socket. An unpaid/missing tenant cannot run AI.
+                string firstStart = null;
+                using (var handshake = new CancellationTokenSource(TimeSpan.FromSeconds(15)))
+                {
+                    var buffer = new byte[32768];
+                    for (int attempt = 0; attempt < 3; attempt++)
+                    {
+                        var raw = await GeminiLiveHelper.ReceiveTextMessageAsync(_twilioWs, buffer, handshake.Token).ConfigureAwait(false);
+                        if (raw == null) return;
+                        var frame = JObject.Parse(raw);
+                        if ((string)frame["event"] != "start") continue;
+                        var start = frame["start"];
+                        var custom = start?["customParameters"];
+                        var tenantId = (string)custom?["tenantId"];
+                        if (!ReceptionistMediaAccess.Verify(tenantId, (string)start?["callSid"], (string)custom?["streamToken"], ReceptionistMediaAccess.AuthToken())) return;
+                        var tenant = ReceptionistStore.Instance.GetTenant(tenantId);
+                        if (!ReceptionistMediaAccess.HasEntitlement(tenant)) return;
+                        cts.CancelAfter(TimeSpan.FromMinutes(Math.Min(14, tenant.MinutesLimit - tenant.MinutesUsed)));
+                        firstStart = raw;
+                        break;
+                    }
+                }
+                if (firstStart == null) return;
                 var geminiUri = new Uri(GeminiLiveHelper.LiveWebSocketBaseUrl + "?key=" + Uri.EscapeDataString(apiKey));
                 await geminiWs.ConnectAsync(geminiUri, cts.Token).ConfigureAwait(false);
 
                 var twilioReady = new TaskCompletionSource<bool>();
-                var twilioLoop = Task.Run(() => PumpTwilioToGeminiAsync(geminiWs, twilioReady, cts));
+                var twilioLoop = Task.Run(() => PumpTwilioToGeminiAsync(geminiWs, twilioReady, cts, firstStart));
                 var geminiLoop = Task.Run(() => PumpGeminiToTwilioAsync(geminiWs, twilioReady, cts));
 
                 await Task.WhenAny(twilioLoop, geminiLoop).ConfigureAwait(false);
@@ -79,7 +103,7 @@ namespace RoyalApps.Areas.api.Receptionist
             PersistCompletedCall();
         }
 
-        private async Task PumpTwilioToGeminiAsync(ClientWebSocket geminiWs, TaskCompletionSource<bool> twilioReady, CancellationTokenSource cts)
+        private async Task PumpTwilioToGeminiAsync(ClientWebSocket geminiWs, TaskCompletionSource<bool> twilioReady, CancellationTokenSource cts, string firstStart)
         {
             var buffer = new byte[32768];
             var setupSent = false;
@@ -89,7 +113,8 @@ namespace RoyalApps.Areas.api.Receptionist
                 string raw;
                 try
                 {
-                    raw = await GeminiLiveHelper.ReceiveTextMessageAsync(_twilioWs, buffer, cts.Token).ConfigureAwait(false);
+                    raw = firstStart ?? await GeminiLiveHelper.ReceiveTextMessageAsync(_twilioWs, buffer, cts.Token).ConfigureAwait(false);
+                    firstStart = null;
                 }
                 catch
                 {
@@ -115,7 +140,8 @@ namespace RoyalApps.Areas.api.Receptionist
                     }
 
                     var tenant = ReceptionistStore.Instance.GetTenant(_tenantId);
-                    var cfg = tenant != null ? tenant.Config : ReceptionistConfigDto.CreateDefault();
+                    if (!ReceptionistMediaAccess.HasEntitlement(tenant)) break;
+                    var cfg = tenant.Config ?? ReceptionistConfigDto.CreateDefault();
 
                     if (!setupSent)
                     {
@@ -502,3 +528,4 @@ namespace RoyalApps.Areas.api.Receptionist
         }
     }
 }
+

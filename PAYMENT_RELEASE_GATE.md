@@ -1,0 +1,25 @@
+# Mobile payments release gate — ServiceApp S.L.
+
+These changes are intentionally not a production release until all checks below pass in a dedicated ServiceApp Stripe sandbox and staging environment. Do not copy secret values into GitHub, build logs, chat, mobile binary, or this file.
+
+## Required server configuration
+
+- Dedicated .NET 10 mobile API at `https://api.serviceapp.mobi`; independently verify deployment SHA and target infrastructure before cutover.
+- `Stripe__ExpectedAccountId` (or `AppSettings__StripeExpectedAccountId`): exact verified **ServiceApp S.L.** Stripe account ID, never Hexagon. Obtain from the authenticated Stripe account; do not guess.
+- The existing secret/restricted Stripe key and publishable key must belong to that same account and mode. The secret key must permit account identity read and the necessary payment/customer/catalog/billing operations. Sandbox and live account IDs/credentials must be configured separately.
+- Signed Stripe webhook endpoint `/api/Payment/webhook` for `payment_intent.succeeded` with dedicated `Stripe__PaymentWebhookSecret` (or `AppSettings__StripePaymentWebhookSecret`). `/api/billing/stripe-webhook` handles subscription/invoice lifecycle with its own configured webhook secret. Validate endpoint delivery, replay/retry, and alerts. Do not share signing secrets between different endpoints unless explicitly verified.
+- Existing shared `ConnectionStrings__DefaultConnection` must support transaction-owned SQL application locks (`sp_getapplock`); verify multi-instance serialization and timeout behavior. No local-lock fallback. Dataverse order table must support optimistic concurrency and transaction requests. Confirm fee flags and catalog product country mapping with real CRM records.
+- Twilio signed voice callbacks must point to `/api/twilio/voice/{tenantId}` for the correct tenant. The shared number/no-tenant route intentionally does not choose an arbitrary tenant. Confirm JWT ownership, correct tenant keys, and media token routing in staging; do not cut over phone traffic until routing is confirmed. No new anonymous tenant provisioning.
+
+## Required end-to-end checks
+
+For each iOS and Android build against the same staging API:
+
+1. Create a test service request. Accept a free request with explicit CRM fee waiver; it is accepted with `paid=false`. Paid request: create checkout, check that CRM remains unconfirmed, cancel/decline and verify no acceptance, then pay using Stripe sandbox card. Verify order/provider/customer/price/currency/captured minor amount and atomic CRM completion. Test duplicate taps, two providers, restart after successful payment, and repeated signed webhook. Test PIX QR/expiry, card/PIX sharing one PaymentIntent, cancellation, and delayed payment.
+2. Create promotion, compare recipient count and authoritative quoted price. Cancel a checkout and confirm Stripe cancellation, retry with original idempotency key, pay in sandbox. Verify signed webhook completes CRM inbox records and APNs/FCM dispatch. Record actual accepted/failed push counts; provider acceptance is not evidence that a phone displayed a push. Test retry and interruption with multiple instances (delivery and opt-out changes need explicit reconciliation; do not claim exactly-once push or automatically re-charge).
+3. Subscribe to AI Receptionist; confirm Stripe Price, recurring subscription, first invoice and captured PaymentIntent. Test declined/incomplete payment, plan mismatch, cross-tenant access, renewals, failed renewal and cancellation. Verify Gemini Live and Twilio do not start without valid entitlement. Verify supported recurring payment methods for the ServiceApp account (do not represent unsupported PIX recurring payment as successful).
+4. Review historical pending/paid legacy intents and any accepted-but-unpaid CRM records before cutover; the new endpoints intentionally reject legacy direct confirmation and ambiguous existing acceptance state. Reconcile or refund only through an authorized operator workflow. Existing non-primary provider login entitlements and historical anonymous receptionist tenants need compatibility review.
+5. Record test evidence: device/build identifier, staging API SHA, Stripe mode/account ID, payment ID/status/captured amount, CRM state, webhook event delivery and notification counts. Use sanitized identifiers and no customer PII in PRs.
+6. Production: verify live account ID/keys and signed webhooks, stage/canary, run authorized smoke tests and rollback readiness; do not create real charges or send real promotional pushes merely to test. Merge/release only after required tests and account/infrastructure access are confirmed.
+
+Known limits: server unit/compile tests do not establish end-to-end payment settlement. Abandoned acceptance reservations, legacy orphan payments, and partial/ambiguous delivery require operational reconciliation before release. A valid Stripe payment can still be followed by temporary downstream CRM/notification outage; webhook retry and manual recovery are mandatory.
